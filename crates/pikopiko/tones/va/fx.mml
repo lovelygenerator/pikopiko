@@ -1,0 +1,7 @@
+; va の音色集：展開の効果音（#include "@va/fx"）
+; noise_riser は帯域を絞ったノイズ。曲の側で %cutoff=120,%7680 のようにフィルターを動かして盛り上げる
+$noise_riser = @4 %ftype=2 %cutoff=30 %res=40 %rev=40 %drive=60 %gain=352
+; sweep_up は呼んだところから 4 小節（全音符 4 つ）かけてフィルターが開くノイズ
+$sweep_up = @4 %ftype=0 %cutoff=20 %res=30 %rev=30 %cutoff=120,%7680 %gain=139
+; down_sweep は呼んだところから 4 小節かけてフィルターが閉じるノイズ（盛り上がりの後の落ち）
+$down_sweep = @4 %ftype=0 %cutoff=120 %res=30 %rev=30 %cutoff=20,%7680 %gain=128

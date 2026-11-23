@@ -1,0 +1,7 @@
+; basic の音色集：プラック（#include "@basic/pluck"）。アルペジオ向け
+@env pulse_pluck = 15 13 11 9 8 7 6 5 4 3 2 1 0
+$pulse_pluck = @1 @env pulse_pluck @vib off @arp off @detune off
+@env echo_pluck = 15 12 9 7 5 4:2 3:3 2:4 0
+$echo_pluck = @2 @env echo_pluck @vib off @arp off @detune off
+@env tri_pluck = 15 12 9 7 5 4 3 2 1 0
+$tri_pluck = @3 @env tri_pluck @vib off @arp off @detune off

@@ -1,0 +1,10 @@
+; basic の音色集：リード（#include "@basic/lead"）。o5 前後の旋律で使う。音量は曲の v で決める
+@env pulse_lead = 15:2 14:2 13:4 * 12 / 10:4 8:6 6:8 4:8 2:8 1:8
+@vib pulse_lead = 20 55 25
+$pulse_lead = @1 @env pulse_lead @vib pulse_lead @arp off @detune off
+@env thin_lead = 15:3 13:6 * 12 / 9:4 7:6 5:8 3:8 2:8 1:8
+@vib thin_lead = 12 60 15
+$thin_lead = @0 @env thin_lead @vib thin_lead @arp off @detune off
+@env square_lead = 15:2 14:4 * 13 / 9:6 6:8 4:10 2:10 1:10
+@vib square_lead = 30 40 20
+$square_lead = @2 @env square_lead @vib square_lead @arp off @detune off

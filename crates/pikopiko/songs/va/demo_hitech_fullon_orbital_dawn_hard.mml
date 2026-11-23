@@ -1,0 +1,116 @@
+; デモ曲：Hi-Tech Full-On「Orbital Dawn（軌道の夜明け）」（148BPM、嬰ヘ短調（和声的短音階）、128 小節 ≒ 3.5 分）
+; 物語：単独で地球を回る宇宙船が、惑星の夜の側から昼の側へ抜ける。
+;   夜の側 1-16（冷たいレーダーの音だけ。ベースのフィルターが少しずつ開く）
+;   → 巡航 17-32（計器のアルペジオ、通信の途切れ）→ 警報 33-48（主音を連打するフック A、太陽のフレア）
+;   → 地平線 49-56（キックが抜け、光の合唱が初めて聞こえる）→ 上昇 57-64（スネアロールとライザー、計器が開く）
+;   → 日の出 65-96（3+3+2 で跳ぶフック B。後半は 16 分のゲートと合唱を重ねる）
+;   → まぶしさ 97-104（合唱とレーダーだけ、後半でキックが戻る）→ 光の中 105-120（フック A と B を続けて）
+;   → 周回軌道 121-128（レーダーが戻り、遠ざかる）
+; 和音は 2 小節ずつ F#m → D → E → C#。ループ再生では巡航（17 小節目）へ戻る。
+; 書き出し: cargo run -p pikopiko-cli -- render crates/pikopiko/songs/va/demo_hitech_fullon_orbital_dawn_hard.mml -o orbital_dawn_hard.wav --rate 48000
+; 版：hard（音符とトラックは元の版と同じで、音色のマクロの % パラメータだけを、歪み・強い共振・粗いビットで攻撃的にした）
+#synth va
+#title Orbital Dawn (hi-tech full-on psytrance, hard)
+
+; ---- 音色 ----
+$od_kick = @5 %decay=26 %gain=100
+; ベース：短いプラックの 16 分。サブで下を支え、キックで深く沈める
+$od_bass = @0 %cutoff=50 %res=40 %fenv=70 %fdecay=5 %decay=8 %sustain=15 %release=2 %drive=55 %sub=40 %duck=95 %gain=85
+$od_hat = @7 %decay=3 %pan=10 %gain=140
+$od_ohat = @7 %decay=12 %pan=6 %gain=120
+$od_clap = @6 %decay=14 %rev=25
+$od_snare = @8 %decay=12 %rev=25
+$od_crash = @10 %decay=160 %rev=30
+; レーダーの音：サイン波に近い FM を深いディレイで遠くへ
+$od_ping = @12 %fm_ratio=141 %fm_index=30 %fm_env=50 %fm_decay=6 %decay=40 %sustain=0 %release=60 %dly=80 %rev=60 %pan=11 %gain=95 %drive=40
+; 計器の音：細い矩形波の 16 分のアルペジオ。フィルターを 4 小節でゆっくり揺らす
+$od_tele = @2 %pw=15 %cutoff=55 %res=60 %fenv=40 %fdecay=4 %decay=6 %sustain=20 %release=3 %lfo_dest=1 %lfo_depth=25 %lfo_sync=16 %dly=30 %duck=60 %pan=5 %gain=80 %drive=45 %crush_bits=8
+; リード：スーパーソウ＋1 オクターブ上の細い矩形波。付点 8 分のディレイ
+$od_lead = @1 %voices=9 %detune=35 %width=80 %hpf=35 %cutoff=112 %res=35 %fenv=50 %fdecay=6 %decay=15 %sustain=55 %release=10 %osc2=2 %pw=35 %osc2_oct=3 %osc2_mix=30 %dly=35 %rev=30 %duck=45 %gain=90 %drive=45 %crush_bits=10
+$od_lead2 = @2 %pw=15 %cutoff=85 %fenv=30 %fdecay=8 %decay=12 %sustain=40 %release=6 %duck=50 %gain=62 %drive=50 %crush_bits=7
+$od_pad = @1 %voices=11 %detune=50 %width=100 %hpf=35 %cutoff=70 %attack=80 %release=110 %lfo_dest=1 %lfo_depth=20 %lfo_sync=32 %cho=30 %rev=55 %duck=70 %gain=50 %phaser=50 %ph_rate=8 %drive=30
+; 光の合唱：フォルマントで「あ」から「お」へゆっくり揺れる声。シマーで上に光を足す
+$od_choir = @1 %voices=5 %formant=90 %vowel=0 %formant_shift=17 %lfo_dest=7 %lfo_depth=60 %lfo_sync=2 %attack=90 %release=120 %shimmer=15 %rev=70 %duck=40 %gain=50 %drive=35
+; 朝日のゲート：16 分で刻む明るい和音
+$od_gate = @1 %voices=7 %hpf=50 %cutoff=100 %lfo_dest=2 %lfo_wave=3 %lfo_depth=100 %lfo_sync=1 %release=10 %pan=8 %dly=25 %rev=35 %duck=60 %gain=70 %drive=50 %res=30 %crush_bits=9
+; 太陽のフレア：FM のザップを 3 オクターブ半上から落とす
+$od_flare = @12 %fm_ratio=200 %fm_index=70 %fm_env=60 %fm_decay=5 %penv=90 %pdecay=5 %decay=12 %sustain=0 %release=6 %dly=45 %rev=35 %pan=12 %gain=100 %fm_fb=40 %crush_bits=6
+; 通信の途切れ：バンドパスのノイズを 32 分で刻む
+$od_burst = @4 %ftype=2 %cutoff=90 %res=55 %decay=3 %sustain=0 %release=1 %crush_bits=4 %pan=3 %dly=30 %gain=150 %crush_rate=6
+$od_riser = @4 %ftype=2 %res=40 %rev=40 %gain=70
+
+; ---- フレーズ ----
+$roll = o2 l16 [r f+ f+ f+]4 @bar
+$roll8 = [$roll]7 o2 l16 [r f+ f+ f+]2 r a a a r b > c+ e < @bar
+$rollp = o2 l16 [r f+ f+ f+]8 [r d d d]8 [r e e e]8 [r c+ c+ c+]6 r c+ c+ c+ r c+ f g+ @bar
+; レーダー：2 小節に 1 回
+$ping2 = o6 f+16 r8. r4 r2 r1 @bar
+; 計器のアルペジオ（F#m の形。k で和音へ移す）
+$tele = o4 l16 f+ a > c+ < a f+ a > c+ e < f+ a > c+ < a > f+ e c+ < a @bar
+$tele8 = [$tele]2 k-4 [$tele]2 k-2 [$tele]2 k-5 [$tele]2 k0 @bar
+; 警報のフック：主音を 16 分で連打して、上の音で急かす
+$alA = o5 l16 f+ f+ > c+ < f+ a f+ > c+ < f+ f+ f+ > d < f+ > c+ < f+ a g+ f+ f+ > c+ < f+ a f+ > c+ < f+ > e8 d8 c+8 < b8 f+ f+ > d < f+ a f+ > d < f+ f+ f+ > e < f+ > d < f+ a f+ f+ f+ > d < f+ a f+ > d < f+ > c+4 < a4 g+ g+ b g+ > e < g+ b g+ g+ g+ > e < g+ > f+ < g+ > e < g+ g+ g+ b g+ > e < g+ b g+ > g+8 f+8 e8 d8 < f f g+ f > c+ < f g+ f f f > c+ < f > d < f > c+ < f l8 g+ f+ f g+ > c+4 < c+4 @bar
+; 日の出のフック：3+3+2 のリズムで和音の上へ跳び、伸ばす音で開ける
+$sunB = o5 c+8. f+8. a8 > c+4 < b8 a8 g+8. a8. b8 > c+2 < d8. f+8. a8 > d4 c+8 < b8 a8. b8. > c+8 d4 e4 < e8. g+8. b8 > e4 d8 c+8 c+8. < b8. a8 b4 g+4 f8. g+8. > c+8 f4 e8 d8 c+8. < b8. a8 g+4 f4 @bar
+; 光の合唱の旋律
+$choir8 = o5 f+1 f+2 a2 a1 a2 b2 b1 b2 g+2 g+1 f1 @bar
+$pad8 = o4 ['c+ f+ a'1]2 ['d f+ a'1]2 ['e g+ b'1]2 ['c+ f g+'1]2 @bar
+$gate8 = o5 ['c+ f+ a'1]2 ['d f+ a'1]2 ['e g+ b'1]2 ['c+ f g+'1]2 @bar
+$flare2 = o5 l16 r2 r4 r8 c+ r r1 @bar
+$burst4 = [r1]3 r2 r4 [c32]8 @bar
+$hat1 = o5 l16 [v6 c v8 c v11 c v8 c]4 @bar
+$ohat1 = o5 l8 [r c]4 @bar
+$clap1 = o4 l4 [r c]2 @bar
+$kick1 = o1 l4 [f+]4 @bar
+; スネアロール 8 小節
+$roll8s = o4 v5 [c4]8 v7 [c8]16 v10 [c16]32 v13 [c32]56 r4 @bar
+$roll4s = o4 v6 [c8]16 v10 [c16]16 v13 [c32]24 r4 @bar
+
+; ---- トラック ----
+; キック。全体の音圧とサイドチェインの戻りもここで決める
+A t148 $od_kick v15 %sat=15 %master=85 %duck_release=10 %dly_steps=3 %dly_fb=35 %rev_size=80 @bar 1 @mark night [$kick1]16 * @bar 17 @mark cruise [$kick1]16 @bar 33 @mark alarm [$kick1]16 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]7 o1 l4 f+ f+ r2 @bar 65 @mark sunrise [$kick1]16 @bar 81 @mark sunrise2 [$kick1]15 o1 l4 f+ f+ r2 @bar 97 @mark glare [r1]4 [$kick1]3 o1 l4 f+ f+ r2 @bar 105 @mark fullsun [$kick1]16 @bar 121 @mark orbit [$kick1]8
+
+; ローリングベース（夜の側はフィルターを閉じて始める）
+B $od_bass v14 @bar 1 @mark night %cutoff=25 %cutoff=50,%30720 [$roll8]2 @bar 17 @mark cruise [$roll8]2 @bar 33 @mark alarm [$rollp]2 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]8 @bar 65 @mark sunrise [$rollp]2 @bar 81 @mark sunrise2 [$rollp]2 @bar 97 @mark glare [r1]4 $roll $roll $roll $roll @bar 105 @mark fullsun [$rollp]2 @bar 121 @mark orbit %cutoff=20,%15360 $roll8
+
+; 16 分のハット
+C $od_hat @bar 1 @mark night [r1]8 [$hat1]8 @bar 17 @mark cruise [$hat1]16 @bar 33 @mark alarm [$hat1]16 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]4 [$hat1]4 @bar 65 @mark sunrise [$hat1]16 @bar 81 @mark sunrise2 [$hat1]16 @bar 97 @mark glare [r1]4 [$hat1]4 @bar 105 @mark fullsun [$hat1]16 @bar 121 @mark orbit [$hat1]4 [r1]4
+
+; 裏拍のオープンハット
+D $od_ohat v10 @bar 1 @mark night [r1]12 [$ohat1]4 @bar 17 @mark cruise [$ohat1]16 @bar 33 @mark alarm [$ohat1]16 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]8 @bar 65 @mark sunrise [$ohat1]16 @bar 81 @mark sunrise2 [$ohat1]16 @bar 97 @mark glare [r1]8 @bar 105 @mark fullsun [$ohat1]16 @bar 121 @mark orbit [$ohat1]8
+
+; クラップ（2・4 拍）
+E $od_clap v10 @bar 1 @mark night [r1]16 @bar 17 @mark cruise [$clap1]16 @bar 33 @mark alarm [$clap1]16 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]8 @bar 65 @mark sunrise [$clap1]16 @bar 81 @mark sunrise2 [$clap1]16 @bar 97 @mark glare [r1]8 @bar 105 @mark fullsun [$clap1]16 @bar 121 @mark orbit [$clap1]4 [r1]4
+
+; 展開の頭のクラッシュとスネアロール
+F $od_crash v11 @bar 1 @mark night [r1]16 @bar 17 @mark cruise o4 c1 [r1]15 @bar 33 @mark alarm o4 c1 [r1]15 @bar 49 @mark horizon o4 c1 [r1]7 @bar 57 @mark rise $od_snare $roll8s @bar 65 @mark sunrise $od_crash v12 o4 c1 [r1]15 @bar 81 @mark sunrise2 o4 c1 [r1]15 @bar 97 @mark glare [r1]4 $od_snare $roll4s @bar 105 @mark fullsun $od_crash v12 o4 c1 [r1]15 @bar 121 @mark orbit o4 c1 [r1]7
+
+; 計器のアルペジオ（巡航で入り、ビルドで開く）
+G $od_tele v11 @bar 1 @mark night [r1]16 @bar 17 @mark cruise %cutoff=35 %cutoff=60,%30720 [$tele8]2 @bar 33 @mark alarm v9 [$tele8]2 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise v11 %cutoff=40 %cutoff=95,%15360 $tele8 @bar 65 @mark sunrise [r1]16 @bar 81 @mark sunrise2 v10 %cutoff=70 [$tele8]2 @bar 97 @mark glare [r1]8 @bar 105 @mark fullsun v9 [$tele8]2 @bar 121 @mark orbit %cutoff=30,%15360 $tele8
+
+; レーダー（夜の側と、光に包まれる直前）
+H $od_ping v12 @bar 1 @mark night [$ping2]8 @bar 17 @mark cruise [$ping2]8 @bar 33 @mark alarm [r1]16 @bar 49 @mark horizon [$ping2]4 @bar 57 @mark rise [r1]8 @bar 65 @mark sunrise [r1]16 @bar 81 @mark sunrise2 [r1]16 @bar 97 @mark glare [$ping2]4 @bar 105 @mark fullsun [r1]16 @bar 121 @mark orbit [$ping2]4
+
+; メインのリード（警報のフック A → 日の出のフック B）
+I $od_lead v13 %pan=7 @bar 1 @mark night [r1]16 @bar 17 @mark cruise [r1]16 @bar 33 @mark alarm %cutoff=75 %cutoff=112,%15360 [$alA]2 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]8 @bar 65 @mark sunrise %cutoff=112 [$sunB]2 @bar 81 @mark sunrise2 [$sunB]2 @bar 97 @mark glare [r1]8 @bar 105 @mark fullsun $alA $sunB @bar 121 @mark orbit [r1]8
+
+; リードの重ね（矩形波、1 オクターブ下）
+J $od_lead2 v10 %pan=10 k-12 @bar 1 @mark night [r1]16 @bar 17 @mark cruise [r1]16 @bar 33 @mark alarm [$alA]2 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]8 @bar 65 @mark sunrise [$sunB]2 @bar 81 @mark sunrise2 [$sunB]2 @bar 97 @mark glare [r1]8 @bar 105 @mark fullsun $alA $sunB @bar 121 @mark orbit [r1]8
+
+; パッド
+K $od_pad v11 q8 @bar 1 @mark night [r1]16 @bar 17 @mark cruise [r1]16 @bar 33 @mark alarm [$pad8]2 @bar 49 @mark horizon $pad8 @bar 57 @mark rise $pad8 @bar 65 @mark sunrise [$pad8]2 @bar 81 @mark sunrise2 [$pad8]2 @bar 97 @mark glare $pad8 @bar 105 @mark fullsun [$pad8]2 @bar 121 @mark orbit [r1]8
+
+; 光の合唱（地平線から日が昇るところで初めて出す）
+L $od_choir v12 %pan=9 @bar 1 @mark night [r1]16 @bar 17 @mark cruise [r1]16 @bar 33 @mark alarm [r1]16 @bar 49 @mark horizon $choir8 @bar 57 @mark rise v11 $choir8 @bar 65 @mark sunrise [r1]16 @bar 81 @mark sunrise2 v8 [$choir8]2 @bar 97 @mark glare v11 $choir8 @bar 105 @mark fullsun v9 [$choir8]2 @bar 121 @mark orbit [r1]8
+
+; 朝日のゲート
+M $od_gate v9 q8 @bar 1 @mark night [r1]16 @bar 17 @mark cruise [r1]16 @bar 33 @mark alarm [r1]16 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]8 @bar 65 @mark sunrise [r1]16 @bar 81 @mark sunrise2 [$gate8]2 @bar 97 @mark glare [r1]8 @bar 105 @mark fullsun [$gate8]2 @bar 121 @mark orbit [r1]8
+
+; 太陽のフレア（右）
+N $od_flare v11 @bar 1 @mark night [r1]16 @bar 17 @mark cruise [r1]16 @bar 33 @mark alarm [$flare2]8 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]8 @bar 65 @mark sunrise [$flare2]8 @bar 81 @mark sunrise2 [$flare2]8 @bar 97 @mark glare [r1]8 @bar 105 @mark fullsun [$flare2]8 @bar 121 @mark orbit [r1]8
+
+; 通信の途切れ（左）
+O $od_burst v11 o6 @bar 1 @mark night [r1]16 @bar 17 @mark cruise [$burst4]4 @bar 33 @mark alarm [$burst4]4 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]8 @bar 65 @mark sunrise [$burst4]4 @bar 81 @mark sunrise2 [r1]16 @bar 97 @mark glare [r1]8 @bar 105 @mark fullsun [$burst4]4 @bar 121 @mark orbit [r1]8
+
+; ライザー
+P $od_riser v11 o4 @bar 1 @mark night [r1]16 @bar 17 @mark cruise [r1]16 @bar 33 @mark alarm [r1]16 @bar 49 @mark horizon [r1]8 @bar 57 @mark rise [r1]4 %cutoff=20 %cutoff=120,%7680 c1^1^1^1 @bar 65 @mark sunrise [r1]16 @bar 81 @mark sunrise2 [r1]16 @bar 97 @mark glare [r1]4 %cutoff=20 %cutoff=120,%7680 c1^1^1^1 @bar 105 @mark fullsun [r1]16 @bar 121 @mark orbit [r1]8

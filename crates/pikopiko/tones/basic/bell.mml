@@ -1,0 +1,9 @@
+; basic の音色集：ベル（#include "@basic/bell"）。o5 前後の単音の旋律で使う
+@env chip_bell = 15 13 11 10 9:2 8:2 7:3 6:3 5:4 4:4 3:5 2:6 1:8 0
+$chip_bell = @0 @env chip_bell @vib off @arp off @detune off
+@env tri_bell = 15 12 10 8:2 6:3 5:4 4:5 3:6 2:8 1:10 0
+@detune tri_bell = 1200:2 0
+$tri_bell = @3 @env tri_bell @vib off @arp off @detune tri_bell
+@env soft_bell = 12 11 10 9 8:2 7:2 6:3 5:3 4:4 3:5 2:6 1:8 0
+@detune soft_bell = 1200:3 0
+$soft_bell = @1 @env soft_bell @vib off @arp off @detune soft_bell

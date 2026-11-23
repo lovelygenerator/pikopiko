@@ -1,0 +1,6 @@
+; AY / YM の音色集をまとめて読む（#include "@ay/all"）
+#include "@ay/lead"
+#include "@ay/pluck"
+#include "@ay/bell"
+#include "@ay/bass"
+#include "@ay/drums"

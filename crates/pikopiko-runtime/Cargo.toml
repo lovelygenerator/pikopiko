@@ -1,0 +1,55 @@
+[package]
+name = "pikopiko-runtime"
+description = "no_std, heap-free runtime for pikopiko: synth trait, event-binary sequencer, effects and built-in synths (AY-3-8912, buzzer, sfx)."
+documentation = "https://docs.rs/pikopiko-runtime"
+readme = "README.md"
+keywords = ["chiptune", "synth", "no-std", "embedded", "audio"]
+categories = ["multimedia::audio", "no-std::no-alloc", "embedded"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# docs.rs では利用者の機能をすべて入れて文書にする（testing はテスト専用なので入れない）
+[package.metadata.docs.rs]
+features = ["ay", "buzzer", "sn76489", "apu2a03", "scc", "dmg", "sfx", "alloc", "libm"]
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+default = ["ay", "buzzer"]
+# 音源 AY-3-8912 / YM2149（synth::ay）
+ay = []
+# 圧電ブザーの音源（synth::buzzer）
+buzzer = []
+# TI SN76489 の音源（synth::sn76489。SMS・メガドライブ・ゲームギアなどの PSG）
+sn76489 = []
+# ファミコンの 2A03（synth::apu2a03。パルス 2・三角波・ノイズ）
+apu2a03 = []
+# コナミの SCC（synth::scc。32 バイトの波形メモリ 5 チャンネル）
+scc = []
+# ゲームボーイ（synth::dmg。パルス 2・波形メモリ・ノイズ）
+dmg = []
+# 効果音音源 sfx の合成エンジン（synth::sfx。整数だけ、ヒープなし）
+sfx = []
+# Vec・String を返す便利な関数（synth::sfx の render_vec・SfxParams::to_text）
+alloc = []
+# libm による決定的な三角関数・指数関数（kit::m）と、それを使う状態変数フィルター（kit::dsp::Svf）・
+# 出力の EQ（output）
+libm = ["dep:libm"]
+# テスト専用：確保を数えるグローバルアロケータ（kit::testing、文書には出さない）。std が要る。
+# dev-dependencies からだけ使う。利用者の API ではないので、版の互換は保たない
+testing = []
+
+[dependencies]
+libm = { version = "0.2", optional = true }
+
+[build-dependencies]
+# locales/*.ftl を静的な表にする
+pikopiko-textgen = { workspace = true }
+
+[dev-dependencies]
+pikopiko-runtime = { path = ".", features = ["ay", "buzzer", "sn76489", "apu2a03", "scc", "dmg", "sfx", "alloc", "libm"] }
+
+[lints]
+workspace = true

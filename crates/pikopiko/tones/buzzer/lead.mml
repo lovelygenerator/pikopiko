@@ -1,0 +1,7 @@
+; buzzer の音色集：リード（#include "@buzzer/lead"）。o4〜o6 の旋律で使う。音量は変わらないので、波形（デューティ比）・ビブラート・アルペジオで音色を作る
+@vib buzz_lead = 18 45 22
+$buzz_lead = @0 @vib buzz_lead @arp off @detune off
+@vib buzz_thin_lead = 12 50 18
+$buzz_thin_lead = @2 @vib buzz_thin_lead @arp off @detune off
+@arp buzz_octave_lead = * 0:2 12:2
+$buzz_octave_lead = @1 @vib off @arp buzz_octave_lead @detune off

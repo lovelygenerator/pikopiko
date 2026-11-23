@@ -1,0 +1,51 @@
+; デモ曲:電脳空間のトランス(138BPM、イ短調、Am - F - C - G)
+; 構成:イントロ 8小節(キック・ハイハット・ベース・アルペジオ)
+;       → A 8小節(パッドとクラップが入る)→ B 8小節(リードが入る)
+; ループ再生ではイントロの後(9小節目)へ戻る。
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_trance.mml -o demo_trance.wav --rate 48000 --loops 1
+#synth va
+
+; ---- フレーズ(1小節 = 16分音符16個) ----
+; ベース:拍の頭を空けて、キックの隙間を埋める「ローリングベース」
+$bass = [r16 a16 a16 a16]8 [r16 f16 f16 f16]8 [r16 >c16 c16 c16<]8 [r16 g16 g16 g16]8
+
+; アルペジオ:16分音符で和音を上下する
+$arp_am = [o5 a o6 c e a e c o5 a o6 e]4
+$arp_f  = [o5 a o6 c f a f c o5 a o6 f]4
+$arp_c  = [o5 g o6 c e g e c o5 g o6 e]4
+$arp_g  = [o5 g b o6 d g d o5 b g o6 d]4
+$arp = $arp_am $arp_f $arp_c $arp_g
+
+; パッド:和音を3トラックに分ける(Am = a c e、F = a c f、C = g c e、G = g b d)
+$pad1 = o4 a1^1 a1^1 g1^1 g1^1
+$pad2 = o5 c1^1 c1^1 c1^1 o4 b1^1
+$pad3 = o5 e1^1 f1^1 e1^1 d1^1
+
+; リード:8小節のメロディ
+$lead = e4. d8 c4 d4 e4. g8 a2 a4. g8 f4 e4 f2 e4 c4 e4. d8 c4 d4 e4. g8 >c2< b4. a8 g4 a4 b2 >d4< b4
+
+; ---- トラック ----
+; キック。拍ごとに鳴り、ほかのトラックの duck(サイドチェイン)の起点になる
+A t138 @5 v15 %decay=45 %gain=110 o1 [a4]32 * [a4]64
+
+; クラップ(A から)
+B @6 v12 %decay=18 %rev=30 o4 [r1]8 [r4 c4 r4 c4]16
+
+; オープンハイハット(裏拍)と、16分のクローズドハイハット
+C @7 v10 %decay=10 %pan=10 o5 [r8 c8]96
+D @7 v7 %decay=2 %pan=6 o5 [[c16]16]24
+
+; ベース。キックのたびに沈む
+E @0 v13 %cutoff=52 %res=25 %fenv=35 %fdecay=9 %sustain=60 %decay=12 %release=3 %duck=75 q6 o2 l16 [$bass]3
+
+; アルペジオ(プラック音)。ディレイで空間に散らす
+I @1 v12 %gain=130 %cutoff=38 %res=20 %fenv=70 %fdecay=12 %sustain=0 %decay=18 %release=12 %duck=55 %dly=35 %rev=35 %pan=9 l16 [$arp]3
+
+; パッド(A から)。ゆっくり立ち上がり、キックに合わせてうねる
+F @1 v10 %cutoff=85 %attack=40 %release=80 %duck=85 %rev=55 %detune=45 %pan=6 [r1]8 [$pad1]2
+G @1 v10 %cutoff=85 %attack=40 %release=80 %duck=85 %rev=55 %detune=45 [r1]8 [$pad2]2
+H @1 v10 %cutoff=85 %attack=40 %release=80 %duck=85 %rev=55 %detune=45 %pan=10 [r1]8 [$pad3]2
+
+; リード(B から)。2トラックを1オクターブ違いで重ねる
+J @1 v12 %detune=40 %width=90 %cutoff=110 %attack=1 %release=25 %duck=40 %rev=45 %dly=25 q7 o5 [r1]16 $lead
+K @1 v10 %detune=50 %width=100 %cutoff=95 %attack=1 %release=25 %duck=40 %rev=45 q7 o4 [r1]16 $lead

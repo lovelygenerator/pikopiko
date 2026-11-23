@@ -1,0 +1,123 @@
+; デモ曲：Hi-Tech Full-On「Abyssal Signal（深海の信号）」（150BPM、ニのドリア、128 小節 ≒ 3.4 分）
+; 物語：無人の探査機が海溝を潜り、光る生き物の群れと信号で交信して、一緒に水面へ上がる。
+;   潜行 1-16（ソナーと泡。ベースのフィルターが少しずつ開く）→ 深度 3000m 17-32（うねるアシッド）
+;   → 発光 33-48（金属的な FM の粒。後半で探査機が D・D・A・C の信号を送り、生き物が声で答える）
+;   → 交信 49-56（キックが抜け、呼びかけと答えだけ）→ 共鳴 57-64（スネアロールとライザー）
+;   → 群れの舞 65-96（D を連打するフック。後半は母音を揺らすリードが一緒に歌い、答えと泡が重なる）
+;   → 静けさ 97-104（鼓動とソナー、最後の交信）→ 上昇 105-120（3+3+2 で跳ぶフックと合唱。信号は 1 オクターブ上）
+;   → 水面 121-128（ソナーが戻り、静かに終わる）
+; 和音は 2 小節ずつ Dm → C → G → Am。ループ再生では深度 3000m（17 小節目）へ戻る。
+; 書き出し: cargo run -p pikopiko-cli -- render crates/pikopiko/songs/va/demo_hitech_fullon_abyssal_signal_hard.mml -o abyssal_signal_hard.wav --rate 48000
+; 版：hard（音符とトラックは元の版と同じで、音色のマクロの % パラメータだけを、歪み・強い共振・粗いビットで攻撃的にした）
+#synth va
+#title Abyssal Signal (hi-tech full-on psytrance, hard)
+
+; ---- 音色 ----
+$as_kick = @5 %decay=28 %gain=100
+; ベース：丸めのプラック。水の圧力のように低く
+$as_bass = @0 %cutoff=44 %res=40 %fenv=65 %fdecay=6 %decay=9 %sustain=18 %release=2 %drive=50 %sub=35 %duck=95 %gain=75
+$as_hat = @7 %decay=3 %pan=10 %gain=130
+; シェイカー：ハイパスのノイズ
+$as_shaker = @4 %ftype=1 %cutoff=110 %decay=4 %sustain=0 %release=2 %pan=5 %gain=150
+$as_clap = @6 %decay=16 %rev=35
+$as_snare = @8 %decay=12 %rev=30
+$as_crash = @10 %decay=170 %rev=40
+; ソナー：サイン波を深いディレイとリバーブで
+$as_sonar = @3 %attack=1 %decay=60 %sustain=0 %release=80 %dly=75 %rev=70 %pan=8 %gain=90 %drive=60 %crush_bits=8
+; 泡：1 オクターブ下から一瞬で上がるサイン波。毎回ちがう左右に
+$as_bubble = @3 %penv=24 %pdecay=4 %decay=6 %sustain=0 %release=4 %dly=30 %rev=50 %lfo_dest=3 %lfo_wave=4 %lfo_sync=1 %lfo_depth=80 %gain=70 %drive=40
+; アシッド：4 小節でゆっくりうねる、水の中のような共振
+$acid = @0 %cutoff=45 %res=88 %fenv=50 %fdecay=7 %decay=9 %sustain=30 %release=3 %drive=70 %lfo_dest=1 %lfo_wave=0 %lfo_sync=4 %lfo_depth=45 %duck=60 %dly=25 %pan=9 %gain=65
+; 探査機の信号：素直な矩形波
+$as_probe = @2 %pw=50 %cutoff=95 %decay=20 %sustain=30 %release=30 %dly=50 %rev=45 %pan=5 %gain=70
+; 生き物の声：フォルマントの母音を 16 分ごとに変える。出だしで少し上ずる
+$as_creature = @1 %voices=3 %formant=95 %vowel=0 %formant_shift=20 %penv=62 %pdecay=3 %lfo_dest=7 %lfo_wave=4 %lfo_sync=1 %lfo_depth=90 %attack=3 %decay=30 %sustain=40 %release=40 %dly=50 %rev=55 %pan=11 %gain=85 %drive=50 %crush_bits=8
+; 発光：金属的な FM の粒
+$as_glint = @12 %fm_ratio=350 %fm_index=30 %fm_env=60 %fm_decay=6 %decay=25 %sustain=0 %release=40 %dly=45 %rev=55 %pan=12 %duck=30 %gain=70 %fm_fb=35 %crush_bits=8
+; リード：スーパーソウ＋1 オクターブ上の細い矩形波
+$as_lead = @1 %voices=9 %detune=35 %width=80 %hpf=35 %cutoff=110 %res=35 %fenv=55 %fdecay=6 %decay=15 %sustain=55 %release=10 %osc2=2 %pw=35 %osc2_oct=3 %osc2_mix=30 %dly=35 %rev=35 %duck=45 %gain=90 %drive=45 %crush_bits=10
+; しゃべるリード：母音を 8 分ごとに揺らす鋸歯状波（群れが歌う）
+$as_talk = @0 %formant=80 %vowel=200 %formant_shift=19 %lfo_dest=7 %lfo_depth=75 %lfo_sync=1 %decay=12 %sustain=50 %release=8 %drive=55 %dly=30 %duck=50 %pan=10 %gain=62
+$as_pad = @1 %voices=11 %detune=50 %width=100 %hpf=35 %cutoff=65 %attack=90 %release=120 %lfo_dest=1 %lfo_depth=20 %lfo_sync=32 %cho=35 %rev=60 %duck=70 %gain=50 %drive=35 %phaser=55 %ph_rate=6
+; 深海の合唱：「う」の母音の声
+$as_choir = @1 %voices=5 %formant=90 %vowel=200 %formant_shift=16 %lfo_dest=7 %lfo_depth=50 %lfo_sync=4 %attack=100 %release=120 %shimmer=30 %rev=70 %duck=40 %gain=50 %drive=40
+$as_riser = @4 %ftype=2 %res=40 %rev=40 %gain=70
+
+; ---- フレーズ ----
+$roll = o2 l16 [r d d d]4 @bar
+$roll8 = [$roll]7 o2 l16 r d d d r f f f r a a a r > c < a f @bar
+$rollp = o2 l16 [r d d d]8 [r c c c]8 o1 [r g g g]8 [r a a a]6 r a a a r > c d e < @bar
+$sonar2 = o6 d16 r8. r4 r2 r1 @bar
+$bubble2 = o6 l16 r8 c r r4 g r8 > c < r4 r4 r8. e r8 a r r4 @bar
+$acid2 = o3 l16 d d > d < d f d a d d d > c < d g d e d d d > d < d f d a d > e < d > d < d c d < a > d < @bar
+; 探査機の呼びかけ（D・D・A・C の信号）
+$call = o5 l16 d r d r a8 r8 > c8. < a r4 [r1]1 @bar
+; 生き物の答え（同じリズムで下がって返す）
+$answer = [r1]1 o5 l16 f r e r d8 r8 a8. g r4 @bar
+; 発光の粒：和音の音の 16 分
+$glint8 = o5 l16 [d a > d < a f a > c < a]4 [c g > c < g e g > e < g]4 [d g b g > d < g b g]4 [c e a e > c < e a e]4 @bar
+; 群れのフック：D を連打し、ドリアの B で明るさを差す
+$swarmH = o5 l16 d d a d > c < d a d d d > d < d > c < d a b d d a d > c < d a d > f8 e8 d8 c8 o5 c c g c > c < c g c c c > e < c > d < c g a c c g c > c < c g c > e4 d4 o5 d d b d > d < d b d d d > g < d > f < d > d < b d d b d > g < d b d > a8 g8 f8 d8 o5 e e a e > c < e a e e e > e < e > d < e a b l8 a b > c d e d c < b @bar
+; 上昇のフック：3+3+2 で和音の上へ跳び、水面へ向かって伸ばす
+$ascentU = o5 d8. f8. a8 > d4 c8 < a8 b8. a8. g8 a2 e8. g8. > c8 e4 d8 c8 < b8. > c8. d8 e2 o5 d8. g8. b8 > d4 c8 < b8 > c8. < b8. a8 g2 c8. e8. a8 > c4 < b8 a8 b8. > c8. d8 e4 f4 @bar
+$pad8 = o4 ['d f a'1]2 ['e g > c <'1]2 ['d g b'1]2 ['c e a'1]2 @bar
+$choir8 = o5 a1 a2 g2 g1 e1 d1 d2 b2 c1 e1 @bar
+$hat1 = o5 l16 [v6 c v8 c v11 c v8 c]4 @bar
+$shk1 = o5 l16 [r c c c]4 @bar
+$clap1 = o4 l4 [r c]2 @bar
+$kick1 = o1 l4 [d]4 @bar
+; 静けさの中の鼓動（1 小節に 1 回）
+$pulse1 = o1 l4 d r2. @bar
+$roll8s = o4 v5 [c4]8 v7 [c8]16 v10 [c16]32 v13 [c32]56 r4 @bar
+
+; ---- トラック ----
+; キック。全体の音圧と、深い残響（rev_size・rev_damp）もここで決める
+A t150 $as_kick v15 %sat=15 %master=85 %duck_release=10 %dly_steps=3 %dly_fb=40 %rev_size=90 %rev_damp=60 @bar 1 @mark descent [$kick1]16 * @bar 17 @mark depth [$kick1]16 @bar 33 @mark lights [$kick1]16 @bar 49 @mark contact [r1]8 @bar 57 @mark build [r1]7 o1 l4 d d r2 @bar 65 @mark swarm [$kick1]16 @bar 81 @mark swarm2 [$kick1]15 o1 l4 d d r2 @bar 97 @mark silence [$pulse1]4 [$kick1]3 o1 l4 d d r2 @bar 105 @mark ascent [$kick1]16 @bar 121 @mark surface [$kick1]6 [r1]2
+
+; ローリングベース（潜っていくように、フィルターを少しずつ開く）
+B $as_bass v14 @bar 1 @mark descent %cutoff=20 %cutoff=44,%30720 [$roll8]2 @bar 17 @mark depth [$roll8]2 @bar 33 @mark lights [$rollp]2 @bar 49 @mark contact [r1]8 @bar 57 @mark build [r1]8 @bar 65 @mark swarm [$rollp]2 @bar 81 @mark swarm2 [$rollp]2 @bar 97 @mark silence [r1]4 $roll $roll $roll $roll @bar 105 @mark ascent [$rollp]2 @bar 121 @mark surface %cutoff=20,%15360 $roll $roll $roll $roll $roll $roll [r1]2
+
+; 16 分のハット（深度 3000m から）
+C $as_hat @bar 1 @mark descent [r1]16 @bar 17 @mark depth [$hat1]16 @bar 33 @mark lights [$hat1]16 @bar 49 @mark contact [r1]8 @bar 57 @mark build [r1]4 [$hat1]4 @bar 65 @mark swarm [$hat1]16 @bar 81 @mark swarm2 [$hat1]16 @bar 97 @mark silence [r1]4 [$hat1]4 @bar 105 @mark ascent [$hat1]16 @bar 121 @mark surface [$hat1]4 [r1]4
+
+; シェイカー
+D $as_shaker v10 @bar 1 @mark descent [r1]8 [$shk1]8 @bar 17 @mark depth [$shk1]16 @bar 33 @mark lights [$shk1]16 @bar 49 @mark contact [r1]8 @bar 57 @mark build [r1]8 @bar 65 @mark swarm [$shk1]16 @bar 81 @mark swarm2 [$shk1]16 @bar 97 @mark silence [r1]8 @bar 105 @mark ascent [$shk1]16 @bar 121 @mark surface [r1]8
+
+; クラップ（深い残響）
+E $as_clap v10 @bar 1 @mark descent [r1]16 @bar 17 @mark depth [$clap1]16 @bar 33 @mark lights [$clap1]16 @bar 49 @mark contact [r1]8 @bar 57 @mark build [r1]8 @bar 65 @mark swarm [$clap1]16 @bar 81 @mark swarm2 [$clap1]16 @bar 97 @mark silence [r1]8 @bar 105 @mark ascent [$clap1]16 @bar 121 @mark surface [$clap1]4 [r1]4
+
+; クラッシュとスネアロール
+F $as_crash v11 @bar 1 @mark descent [r1]16 @bar 17 @mark depth o4 c1 [r1]15 @bar 33 @mark lights o4 c1 [r1]15 @bar 49 @mark contact o4 c1 [r1]7 @bar 57 @mark build $as_snare $roll8s @bar 65 @mark swarm $as_crash v12 o4 c1 [r1]15 @bar 81 @mark swarm2 o4 c1 [r1]15 @bar 97 @mark silence o4 c1 [r1]7 @bar 105 @mark ascent o4 c1 [r1]15 @bar 121 @mark surface o4 c1 [r1]7
+
+; アシッド
+G $acid v12 @bar 1 @mark descent [r1]16 @bar 17 @mark depth %cutoff=25 %cutoff=45,%30720 [$acid2]8 @bar 33 @mark lights v10 [$acid2]8 @bar 49 @mark contact v7 %cutoff=15 [$acid2]4 @bar 57 @mark build v12 %cutoff=90,%15360 [$acid2]4 @bar 65 @mark swarm v10 %cutoff=45 [$acid2]8 @bar 81 @mark swarm2 [$acid2]8 @bar 97 @mark silence [r1]8 @bar 105 @mark ascent [$acid2]8 @bar 121 @mark surface [r1]8
+
+; ソナー
+H $as_sonar v12 @bar 1 @mark descent [$sonar2]8 @bar 17 @mark depth [$sonar2]8 @bar 33 @mark lights [r1]16 @bar 49 @mark contact [$sonar2]4 @bar 57 @mark build [r1]8 @bar 65 @mark swarm [r1]16 @bar 81 @mark swarm2 [r1]16 @bar 97 @mark silence [$sonar2]4 @bar 105 @mark ascent [r1]16 @bar 121 @mark surface [$sonar2]4
+
+; 泡
+I $as_bubble v10 @bar 1 @mark descent [r1]8 [$bubble2]4 @bar 17 @mark depth [$bubble2]8 @bar 33 @mark lights [$bubble2]8 @bar 49 @mark contact [$bubble2]4 @bar 57 @mark build [r1]8 @bar 65 @mark swarm [r1]16 @bar 81 @mark swarm2 [$bubble2]8 @bar 97 @mark silence [r1]8 @bar 105 @mark ascent [r1]16 @bar 121 @mark surface [$bubble2]4
+
+; 探査機の信号（呼びかけ）
+J $as_probe v11 @bar 1 @mark descent [r1]16 @bar 17 @mark depth [r1]16 @bar 33 @mark lights [r1]8 [$call]4 @bar 49 @mark contact [$call]4 @bar 57 @mark build [$call]2 [r1]4 @bar 65 @mark swarm [r1]16 @bar 81 @mark swarm2 [r1]16 @bar 97 @mark silence [$call]4 @bar 105 @mark ascent k12 v9 [$call]8 k0 @bar 121 @mark surface [r1]8
+
+; 生き物の声（答え）
+K $as_creature v12 @bar 1 @mark descent [r1]16 @bar 17 @mark depth [r1]16 @bar 33 @mark lights [r1]8 [$answer]4 @bar 49 @mark contact [$answer]4 @bar 57 @mark build [$answer]2 [r1]4 @bar 65 @mark swarm [r1]16 @bar 81 @mark swarm2 v10 [$answer]8 @bar 97 @mark silence [$answer]4 @bar 105 @mark ascent v10 [$answer]8 @bar 121 @mark surface [r1]8
+
+; メインのリード（群れのフック → 上昇のフック）
+L $as_lead v13 %pan=7 @bar 1 @mark descent [r1]16 @bar 17 @mark depth [r1]16 @bar 33 @mark lights [r1]16 @bar 49 @mark contact [r1]8 @bar 57 @mark build [r1]8 @bar 65 @mark swarm %cutoff=80 %cutoff=110,%15360 [$swarmH]2 @bar 81 @mark swarm2 [$swarmH]2 @bar 97 @mark silence [r1]8 @bar 105 @mark ascent [$ascentU]2 @bar 121 @mark surface [r1]8
+
+; しゃべるリード（群れが一緒に歌う、1 オクターブ下）
+M $as_talk v11 k-12 @bar 1 @mark descent [r1]16 @bar 17 @mark depth [r1]16 @bar 33 @mark lights [r1]16 @bar 49 @mark contact [r1]8 @bar 57 @mark build [r1]8 @bar 65 @mark swarm [r1]16 @bar 81 @mark swarm2 [$swarmH]2 @bar 97 @mark silence [r1]8 @bar 105 @mark ascent [$ascentU]2 @bar 121 @mark surface [r1]8
+
+; パッド
+N $as_pad v11 q8 @bar 1 @mark descent [r1]16 @bar 17 @mark depth [r1]16 @bar 33 @mark lights [$pad8]2 @bar 49 @mark contact $pad8 @bar 57 @mark build $pad8 @bar 65 @mark swarm [$pad8]2 @bar 81 @mark swarm2 [$pad8]2 @bar 97 @mark silence $pad8 @bar 105 @mark ascent [$pad8]2 @bar 121 @mark surface [r1]8
+
+; 深海の合唱
+O $as_choir v11 %pan=9 @bar 1 @mark descent [r1]16 @bar 17 @mark depth [r1]16 @bar 33 @mark lights [r1]16 @bar 49 @mark contact $choir8 @bar 57 @mark build $choir8 @bar 65 @mark swarm [r1]16 @bar 81 @mark swarm2 [r1]16 @bar 97 @mark silence $choir8 @bar 105 @mark ascent v9 [$choir8]2 @bar 121 @mark surface [r1]8
+
+; 発光の粒（光る生き物が現れる）
+P $as_glint v10 @bar 1 @mark descent [r1]16 @bar 17 @mark depth [r1]16 @bar 33 @mark lights [$glint8]2 @bar 49 @mark contact [r1]8 @bar 57 @mark build [r1]8 @bar 65 @mark swarm v8 [$glint8]2 @bar 81 @mark swarm2 [r1]16 @bar 97 @mark silence [r1]8 @bar 105 @mark ascent [r1]16 @bar 121 @mark surface [r1]8
+
+; ライザー
+Q $as_riser v11 o4 @bar 1 @mark descent [r1]16 @bar 17 @mark depth [r1]16 @bar 33 @mark lights [r1]16 @bar 49 @mark contact [r1]8 @bar 57 @mark build [r1]4 %cutoff=20 %cutoff=120,%7680 c1^1^1^1 @bar 65 @mark swarm [r1]16 @bar 81 @mark swarm2 [r1]16 @bar 97 @mark silence [r1]8 @bar 105 @mark ascent [r1]16 @bar 121 @mark surface [r1]8

@@ -1,0 +1,6 @@
+; va の音色集のドラムをまとめて読む（#include "@va/drums"）
+#include "@va/kick"
+#include "@va/snare"
+#include "@va/hat"
+#include "@va/crash"
+#include "@va/tom"

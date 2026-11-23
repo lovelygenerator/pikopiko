@@ -1,0 +1,124 @@
+; デモ曲：Artcore「Glass Requiem」（178BPM、ハ短調 → 最後のドロップで嬰ハ短調へ半音上げ、52 小節 ≒ 70 秒）
+; 構成：イントロ 1-4（ピアノのアルペジオと合唱）→ ビルド 5-8（ブレイクが入り、ライザーとスネアロール）
+;       → ドロップ A 9-16 → ドロップ A' 17-24（最後の小節はスタッターとテープストップ）
+;       → ブレイクダウン 25-32（ハーフタイム。後半でビルド）→ ドロップ B 33-48（半音上げ、合唱と弦を重ねる）
+;       → アウトロ 49-52
+; 和音（ドロップ）：Cm Ab Bb Eb Fm Db（ナポリの和音）Bb G
+; 和音（ブレイクダウン）：Ab Bb Gm Cm Fm Bb Eb G
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_artcore_glass_requiem.mml -o glass_requiem.wav --rate 44100
+#synth va rrev_lead=300
+#title Glass Requiem (artcore demo)
+#include "@va/keys"
+#include "@va/strings"
+#include "@va/vocal"
+
+; ---- 音色 ----
+; ハードコアのキック：歪ませて頭を固く
+$ac_kick = @5 %decay=34 %drive=55 %tdrive=40 %gain=150
+$ac_snare = @8 %decay=18 %rev=22 %tdrive=25 %gain=270
+$ac_ghost = @8 %decay=8 %pan=7 %gain=260
+$ac_hat = @7 %decay=3 %pan=10 %gain=260
+$ac_ride = @10 %decay=40 %pan=5 %rev=15 %gain=170
+$ac_crash = @10 %decay=180 %rev=35 %gain=110
+; ピアノ（リード）：音色集のグランドピアノを少し明るく
+$ac_piano = $grand_piano %add_tilt=6 %add_strike=90 %exc=35 %rev=35 %dly=15 %gain=95
+; ピアノ（伴奏のアルペジオ）：少し暗く、左へ
+$ac_piano_arp = $grand_piano %add_tilt=10 %pan=5 %rev=40 %duck=40 %exc=20 %gain=40
+; リードの重ね：明るいスーパーソウ
+$ac_saw = @1 %voices=9 %detune=35 %width=90 %hpf=40 %cutoff=105 %attack=1 %decay=30 %sustain=70 %release=12 %rev=30 %dly=25 %duck=45 %exc=20 %gain=110
+; ベース：裏拍のリース風（鋸歯状波 2 つをずらす）とサブ
+$ac_bass = @0 %osc2=1 %osc2_fine=58 %osc2_mix=70 %cutoff=62 %res=20 %fenv=35 %fdecay=8 %decay=20 %sustain=60 %release=4 %drive=40 %sub=50 %duck=90 %gain=42
+$ac_strings = $string_section %duck=50 %exc=20
+$ac_choir = $ah_voice %attack=40 %release=80 %rev=60 %duck=35 %gain=55
+; オーケストラヒット風の和音（弦とスーパーソウを短く）
+$ac_hit = @1 %voices=11 %detune=40 %width=100 %cutoff=110 %fenv=40 %fdecay=10 %decay=25 %sustain=0 %release=20 %drive=30 %rev=50 %gain=220
+$ac_riser = @4 %ftype=2 %res=45 %rev=45 %gain=200
+
+; ---- ピアノの旋律（ドロップ、8 小節） ----
+$la1 = o5 l16 c d e- g > c < g e- d c4 e-8 g8 @bar
+$la2 = l16 a- g f e- c8 e-8 a-4 g8 f8 @bar
+$la3 = l16 f g a- b- > d < b- a- g f4 d8 f8 @bar
+$la4 = e-4. d16 e-16 g4 b-4 @bar
+$la5 = l16 a- g f e- f g a- b- > c4 < b-8 a-8 @bar
+$la6 = a-4 f8 a-8 > d-4 c8 < a-8 @bar
+$la7 = b-8 a-8 g8 f8 g16 a-16 b-16 > c16 d8 e-8 < @bar
+$la8 = o6 d4 < b4 l16 g a- b > c d f e- d @bar
+$la8end = o6 c2 < g4 e-8 d8 @bar
+; スタッター（音を細かく刻み直す）
+$la8glitch = o6 c8 [c32]4 < g16 g16 [g32]4 > [c32]4 r4 r8 @bar
+$leadA = $la1 $la2 $la3 $la4 $la5 $la6 $la7 $la8
+$leadA2 = $la1 $la2 $la3 $la4 $la5 $la6 $la7 $la8end
+$leadAg = $la1 $la2 $la3 $la4 $la5 $la6 $la7 $la8glitch
+
+; ---- ブレイクダウンの旋律 ----
+$lb = o5 e-2 c4 e-4 f2. d4 d4 e-8 f8 g2 g2 > c2 < a-2 g4 f4 f2 d4 f4 g2 b-4 > e-4 < d2 < b2 > @bar
+
+; ---- アルペジオ（1 小節ずつ、16 分） ----
+$aCm = l16 [o4 c g > c e- g e- c < g]2
+$aAb = l16 [o3 a- > e- a- > c e- c < a- e-]2
+$aBb = l16 [o3 b- > f b- > d f d < b- f]2
+$aEb = l16 [o4 e- b- > e- g b- g e- < b-]2
+$aFm = l16 [o3 f > c f a- > c < a- f c]2
+$aDb = l16 [o3 d- > a- > d- f a- f d- < a-]2
+$aG = l16 [o3 g > d g b > d < b g d]2
+$arpA = $aCm $aAb $aBb $aEb $aFm $aDb $aBb $aG @bar
+; ブレイクダウンは 8 分でゆったり
+$aHalfAb = l8 [o3 a- > e- a- > c]2
+$aHalfBb = l8 [o3 b- > f b- > d]2
+$aHalfGm = l8 [o3 g > d g b-]2
+$aHalfCm = l8 [o3 c g > c e-]2
+$aHalfFm = l8 [o3 f > c f a-]2
+$aHalfEb = l8 [o3 e- b- > e- g]2
+$aHalfG = l8 [o3 g > d g b]2
+$arpHalf = $aHalfAb $aHalfBb $aHalfGm $aHalfCm $aHalfFm $aHalfBb $aHalfEb $aHalfG @bar
+
+; ---- 和音 ----
+$padA = o4 l1 'c e- g' 'c e- a-' 'd f b-' 'e- g b-' 'c f a-' 'd- f a-' 'd f b-' 'd g b' @bar
+$padB = o4 l1 'c e- a-' 'd f b-' 'd g b-' 'c e- g' 'c f a-' 'd f b-' 'e- g b-' 'd g b' @bar
+; ヒット：小節の頭に短く
+$hitA = o5 l4 'c e- g' r2. 'c e- a-' r2. 'd f b-' r2. 'e- g b-' r2. 'c f a-' r2. 'd- f a-' r2. 'd f b-' r2. 'd g b' r4 'd g b'8 'd g b'8 r4 @bar
+
+; ---- ベース（裏拍） ----
+$bA = l8 [o2 r c]4 [o1 r a-]4 [o1 r b-]4 [o2 r e-]4 [o2 r f]4 [o2 r d-]4 [o1 r b-]4 [o1 r g]4 @bar
+$bB = l2 o1 a- a- b- b- g g o2 c c o2 f f o1 b- b- o2 e- e- o1 g g @bar
+
+; ---- ドラム（1 小節ずつ） ----
+$k4 = o1 l4 g g g g @bar
+$brk = l16 r r r r v13 c r r v6 c r c r r v13 c r v6 c r @bar
+$brk2 = l16 r r r r v13 c r r v6 c r c r v9 c v13 c c v8 c c @bar
+$brk8 = [$brk $brk $brk $brk2]2 @bar
+$hat16 = o5 l16 [v6 c v8 c v11 c v8 c]4 @bar
+$roll4 = o4 v6 [c8]16 v9 [c16]16 v11 [c16]8 v13 [c32]16 @bar
+$half = o1 l4 g r g8 g8 r4 @bar
+
+; ---- トラック ----
+; キック。全体の音圧とサイドチェインもここで決める
+A t178 $ac_kick v15 %sat=20 %bass_boost=3 %mst_mbc=30 %master=85 %duck_release=8 %dly_steps=3 %dly_fb=30 %rev_size=85 @bar 1 @mark intro [r1]4 @bar 5 @mark build [r1]3 o1 l4 g g r2 @bar 9 @mark dropA [$k4]7 o1 l8 g g g g g g g r @bar 17 @mark dropA2 [$k4]7 o1 l16 g g r8 g g r8 r2 @bar 25 @mark breakdown [r1]4 [$half]3 r1 @bar 33 @mark dropB [$k4]7 o1 l8 g g g g g g g r @bar 41 [$k4]8 @bar 49 @mark outro o1 g1 [r1]3
+; ブレイクビーツのスネア（ゴーストつき）。ビルドとブレイクダウンの後半はロール
+B $ac_snare o4 @bar 1 [r1]4 @bar 5 %rrev=60 %rrev_len=250 [r1]4 @bar 9 %rrev=0 $brk8 @bar 17 [$brk]3 $brk2 [$brk]3 l16 r r r r v13 c r r v6 c r c r r r r r r @bar 25 [r1]2 o4 l4 [r v12 c]2 [r v12 c]2 @bar 29 v8 $roll4 @bar 33 [$brk8]2 @bar 49 [r1]4
+; ゴースト（16 分の細かい打ち込み、右寄せ）
+C $ac_ghost o4 @bar 1 [r1]8 @bar 9 [l16 [r v4 c v5 c r]4]16 @bar 25 [r1]8 @bar 33 [l16 [r v4 c v5 c r]4]16 @bar 49 [r1]4
+; ハイハット
+D $ac_hat @bar 1 [r1]4 @bar 5 %cutoff=60 %cutoff=127,%7680 [$hat16]4 @bar 9 [$hat16]15 r1 @bar 25 [r1]4 [$hat16]4 @bar 33 [$hat16]16 @bar 49 [r1]4
+; ライド（ドロップの 4 分）
+E $ac_ride v10 o5 @bar 1 [r1]8 @bar 9 [l4 c c c c]16 @bar 25 [r1]8 @bar 33 [l4 c c c c]16 @bar 49 [r1]4
+; クラッシュとビルドのスネアロール
+F $ac_crash v12 o4 @bar 1 c1 [r1]3 @bar 5 $ac_snare $roll4 @bar 9 $ac_crash v12 c1 [r1]7 @bar 17 c1 [r1]7 @bar 25 c1 [r1]7 @bar 33 c1 [r1]7 @bar 41 c1 [r1]7 @bar 49 c1 [r1]3
+; ベース（ブレイクダウンは伸ばす。最後のドロップで半音上げ）
+G $ac_bass v13 @bar 1 [r1]8 @bar 9 $bA @bar 17 [o2 l8 r c]4 [o1 r a-]4 [o1 r b-]4 [o2 r e-]4 [o2 r f]4 [o2 r d-]4 [o1 r b-]4 o1 g4 %tstop=100,%960 g2. %tstop=0 @bar 25 q8 $bB q7 @bar 33 k1 [$bA]2 @bar 49 k1 o2 c1 [r1]3
+; ピアノのリード
+H $ac_piano v14 %pan=9 @bar 1 [r1]4 @bar 5 [r1]4 @bar 9 $leadA @bar 17 $leadAg @bar 25 v12 $lb @bar 33 v14 k1 $leadA @bar 41 $leadA2 @bar 49 k1 o5 'c e- g'1 [r1]3
+; ピアノのリードを 1 オクターブ上で重ねる（A' と最後のドロップ）
+I $ac_piano v10 %pan=11 k12 @bar 1 [r1]16 @bar 17 $leadAg @bar 25 [r1]8 @bar 33 k13 $leadA @bar 41 $leadA2 @bar 49 [r1]4
+; スーパーソウの重ね
+J $ac_saw v11 %pan=7 @bar 1 [r1]8 @bar 9 $leadA @bar 17 $leadA2 @bar 25 [r1]8 @bar 33 k1 $leadA @bar 41 $leadA2 @bar 49 [r1]4
+; ピアノのアルペジオ（イントロからずっと）。A' の終わりでテープストップ
+K $ac_piano_arp v12 @bar 1 $aCm $aAb $aBb $aG @bar 5 %cutoff=127 $aCm $aAb $aBb $aG @bar 9 $arpA @bar 17 $aCm $aAb $aBb $aEb $aFm $aDb $aBb o3 l16 g > d g b %tstop=100,%960 > d < b g d > d < b g d > d < b g d %tstop=0 @bar 25 $arpHalf @bar 33 k1 [$arpA]2 @bar 49 k1 l16 [o4 c g > c e- g e- c < g]2 o4 'c g'2. r4 [r1]2
+; 弦（ドロップとブレイクダウン）
+L $ac_strings v11 q8 %pan=6 @bar 1 [r1]8 @bar 9 [$padA]2 @bar 25 $padB @bar 33 k1 [$padA]2 @bar 49 [r1]4
+; 合唱（イントロ・ブレイクダウン・最後のドロップ）
+M $ac_choir v11 q8 %pan=10 @bar 1 o4 l1 'c e- g' 'c e- a-' 'd f b-' 'd g b' @bar 5 [r1]4 @bar 9 [r1]16 @bar 25 $padB @bar 33 k1 [$padA]2 @bar 49 k1 o4 'c e- g'1 [r1]3
+; オーケストラヒット風の和音
+N $ac_hit v12 %pan=8 @bar 1 [r1]8 @bar 9 $hitA [r1]8 @bar 25 [r1]8 @bar 33 k1 $hitA $hitA @bar 49 [r1]4
+; ライザー（ビルドとブレイクダウンの後半）
+O $ac_riser v11 o4 @bar 1 [r1]4 @bar 5 %cutoff=15 %cutoff=120,%7680 c1^1^1^1 @bar 9 [r1]16 @bar 25 [r1]4 %cutoff=15 %cutoff=120,%7680 c1^1^1^1 @bar 33 [r1]20

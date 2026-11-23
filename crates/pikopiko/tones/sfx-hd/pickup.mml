@@ -1,0 +1,4 @@
+; sfx-hd の音色集：取得音（コイン・アイテム）（#include "@sfx-hd/pickup"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が基準の高さ）
+$hd_pickup = @4
+$hd_coin = @4 %l1_pitch=91 %l1_pend=91 %l1_decay=120 %l2_pitch=96 %l2_pend=96 %l2_delay=60 %l2_decay=350 %l3_src=0
+$hd_ding = @4 %l1_pitch=98 %l1_pend=98 %l1_decay=200 %l2_pitch=105 %l2_pend=105 %l2_delay=90 %l2_decay=500 %l3_src=0

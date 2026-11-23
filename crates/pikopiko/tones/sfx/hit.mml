@@ -1,0 +1,4 @@
+; sfx の音色集：ダメージ・ヒット（#include "@sfx/hit"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が %freq の高さ）
+$hit = @4
+$hit_noise = @4 %wave=3 %freq=70 %slide=60 %decay=18 %hpf=20
+$hit_heavy = @4 %wave=3 %freq=40 %slide=40 %decay=30 %sustain=20 %lpf=70

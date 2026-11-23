@@ -1,0 +1,17 @@
+[package]
+name = "pikopiko-textgen"
+description = "Build-time helper for pikopiko: turns the crate's Fluent (.ftl) messages into static tables."
+keywords = ["mml", "chiptune", "i18n", "fluent", "build"]
+documentation = "https://docs.rs/pikopiko-textgen"
+readme = "README.md"
+categories = ["internationalization", "localization", "development-tools::build-utils"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

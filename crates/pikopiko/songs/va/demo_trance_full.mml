@@ -1,0 +1,74 @@
+; デモ曲：フルトラックのトランス（138BPM、イ短調、104 小節 ≒ 3 分）
+; 和音（1 小節ずつ）：Am - F - C - G - Am - F - G - E
+; 構成：イントロ 1-16 → グルーヴ 17-32 → ブレイクダウン 33-48（ベルが主旋律）
+;       → ビルドアップ 49-56（ライザー・スネアロール・リードが入る）→ ドロップ 57-88 → アウトロ 89-104
+; 音色はすべてプリセット（取扱説明書の「拡張音源 va」のプリセット）をマクロで使う
+; 書き出し: cargo run -p pikopiko-cli -- render crates/pikopiko/songs/va/demo_trance_full.mml -o demo_trance_full.wav --rate 48000
+#synth va
+#title Neon Horizon (trance demo)
+
+@vib lead = 30 55 25
+
+; ---- 音色 ----
+$song_kick = @5 %decay=45 %gain=110
+$song_clap = @6 %decay=25 %rev=25
+$song_hat_closed = @7 %decay=4 %pan=10
+$song_hat_open = @7 %decay=25 %pan=6
+$song_snare = @8 %decay=30 %rev=20
+$song_crash = @10 %decay=180 %rev=30
+$song_rolling_bass = @0 %cutoff=55 %fenv=40 %fdecay=10 %res=20 %decay=12 %sustain=40 %release=5 %sub=60 %duck=80 %drive=20
+$song_trance_pluck = @1 %voices=9 %detune=35 %width=70 %cutoff=35 %fenv=80 %fdecay=18 %res=25 %decay=25 %sustain=0 %release=15 %rev=30 %dly=35 %duck=50
+$song_supersaw_pad = @1 %voices=15 %detune=55 %width=100 %hpf=25 %cutoff=85 %attack=60 %release=120 %rev=50 %cho=40 %duck=60 %gain=70
+$song_trance_gate = @1 %voices=9 %detune=40 %width=90 %cutoff=95 %lfo_dest=2 %lfo_depth=100 %lfo_wave=3 %lfo_sync=1 %rev=30 %gain=80
+$song_trance_lead = @1 %voices=11 %detune=45 %width=85 %hpf=35 %cutoff=100 %fenv=25 %fdecay=25 %res=15 %osc2=1 %osc2_oct=3 %osc2_fine=54 %osc2_mix=35 %lfo_dest=1 %lfo_depth=25 %lfo_sync=32 %release=25 %rev=40 %dly=35 %cho=30 %gain=85
+$song_fm_bell = @12 %fm_ratio=140 %fm_index=15 %fm_env=50 %fm_decay=40 %decay=150 %sustain=0 %release=150 %rev=45
+$song_noise_riser = @4 %ftype=2 %cutoff=30 %res=40 %rev=40 %gain=70
+
+; ---- フレーズ ----
+; 和音(8 小節)
+$chords = l1 'a > c e' 'a > c f' 'g > c e' 'g b > d' 'a > c e' 'a > c f' 'g b > d' 'g+ b > e'
+
+; ローリングベース(8 小節、16 分の裏で転がす)
+$bassline = l16 [r a a a]4 [r f f f]4 [r > c c c <]4 [r g g g]4 [r a a a]4 [r f f f]4 [r g g g]4 [r e e e]4
+
+; アルペジオ(8 小節)
+$arp = l16 [a > c e a e c < a > e <]2 [a > c f a f c < a > f <]2 [g > c e g e c < g > e <]2 [g b > d g d < b g b]2 [a > c e a e c < a > e <]2 [a > c f a f c < a > f <]2 [g b > d g d < b g b]2 [g+ b > e g+ e < b g+ b]2
+
+; 主旋律 A(8 小節、3-3-2 のリズムで駆け上がる)
+$melA = a8. > c8. e8 d8. c8. < b8 > c4. < a8 r8 a8 > c8 d8 < > e8. g8. e8 d8. c8. d8 < > d4 < b4 g4 > d8 e8 < a8. > c8. e8 d8. c8. < b8 > c4. f8 e8. d8. c8 < > d8. e8. d8 < b8. g8. b8 g+4. a8 b4 > d4 <
+; 主旋律 B(8 小節、1 オクターブ上で盛り上げ、E で次へつなぐ)
+$melB = > e8. e8. d8 c8. d8. e8 < > f4. e8 c4 < a4 > g8. g8. f8 e8. d8. c8 < > d2 < b4 > d4 < > e8. e8. d8 c8. d8. e8 < > a4. g8 f4 e4 < > d8. e8. f8 e8. d8. < b8 g+4. b8 > e2 <
+
+; ---- トラック ----
+; キック。全体の音圧もここで決める
+A t138 $song_kick %bass_boost=4 %sat=15 %master=85 %rev_pre=20 %dly_lowcut=40 %rev_size=80 v15 o1 [a4]128 [r1]24 [a4]128 [a4]64
+
+; クラップ・ハイハット
+B $song_clap v12 o4 [r1]16 [r4 c4]32 [r1]24 [r4 c4]64 [r4 c4]16 [r1]8
+C $song_hat_closed v8 o5 [r1]8 [[c16]16]24 [r1]24 [[c16]16]48
+D $song_hat_open v10 o5 [r1]16 [r8 c8]64 [r1]24 [r8 c8]128 [r8 c8]48 [r1]4
+E $song_crash v11 o4 [r1]16 c1 [r1]39 c1 [r1]15 c1 [r1]15 c1 [r1]15
+
+; ベース(9 小節目から。イントロでフィルターを開く)
+F $song_rolling_bass %gain=70 v13 q6 o2 [r1]8 %cutoff=30 %cutoff=55,%15360 [$bassline]3 [r1]24 [$bassline]4 [$bassline]2
+
+; アルペジオ(全編。フィルターで展開を作る)
+G $song_trance_pluck v11 %pan=10 o5 %cutoff=18 %cutoff=40,%30720 [$arp]2 [$arp]2 %cutoff=28 [$arp]2 %cutoff=25 %cutoff=85,%15360 $arp %cutoff=50 [$arp]4 %cutoff=15,%30720 [$arp]2
+
+; パッド(グルーヴからアウトロの前半まで)
+H $song_supersaw_pad v10 q8 o4 [r1]16 [$chords]2 [$chords]3 [$chords]4 $chords [r1]8
+
+; トランスゲート(ドロップ)
+I $song_trance_gate v8 q8 o5 [r1]56 [$chords]4 [r1]16
+
+; ベル(ブレイクダウンで主旋律、ドロップ後半で 1 オクターブ上を重ねる)
+J $song_fm_bell v10 %dly=30 o5 [r1]32 $melA $melB [r1]24 v5 o6 $melA $melB [r1]16
+
+; リード(ビルドアップでフィルターを開きながら入り、ドロップで全開)
+K $song_trance_lead @vib lead %gain=115 v13 q7 o5 [r1]48 %cutoff=55 %cutoff=100,%15360 $melA [$melA $melB]2 [r1]16
+L $song_trance_lead @vib lead v10 %pan=5 %detune=55 q7 o4 [r1]56 [$melA $melB]2 [r1]16
+M $song_trance_lead @vib lead v8 %pan=11 %cutoff=110 q7 o6 [r1]72 $melA $melB [r1]16
+
+; スネアロールとライザー(ビルドアップ)
+N $song_snare o4 [r1]48 v6 [c8]16 v8 [c16]32 v10 [c16]32 v12 [c32]32 v14 [c32]24 r4 [r1]48
+O $song_noise_riser %gain=130 v14 o4 [r1]48 %cutoff=20 %cutoff=110,%15360 c1^1^1^1^1^1^1^1 [r1]48

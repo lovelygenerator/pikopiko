@@ -1,0 +1,5 @@
+; buzzer の音色集：ベース（#include "@buzzer/bass"）。o3 前後で使う。ブザーは低い音が出にくいので高めの音域で使う
+$buzz_bass = @0 @vib off @arp off @detune off
+$buzz_pulse_bass = @1 @vib off @arp off @detune off
+@arp buzz_walk_bass = * 0:3 12:3
+$buzz_walk_bass = @0 @vib off @arp buzz_walk_bass @detune off

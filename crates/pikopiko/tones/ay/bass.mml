@@ -1,0 +1,9 @@
+; AY / YM の音色集：ベース（#include "@ay/bass"）。o2 前後で使う
+@env ay_bass = 15 * 14 / 8 3 0
+$ay_bass = @0 @env ay_bass @vib off @arp off @detune off
+@env ay_pluck_bass = 15 14 13 12 * 11 / 6 2 0
+@arp ay_pluck_bass = 12 0
+$ay_pluck_bass = @0 @env ay_pluck_bass @vib off @arp ay_pluck_bass @detune off
+@env ay_thin_bass = 15 13 * 11 / 5 2 0
+@arp ay_thin_bass = 12
+$ay_thin_bass = @0 @env ay_thin_bass @vib off @arp ay_thin_bass @detune off

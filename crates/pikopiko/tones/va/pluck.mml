@@ -1,0 +1,6 @@
+; va の音色集：プラック（#include "@va/pluck"）。アルペジオ向け
+$trance_pluck = @1 %voices=9 %detune=35 %width=70 %cutoff=35 %fenv=80 %fdecay=18 %res=25 %decay=25 %sustain=0 %release=15 %rev=30 %dly=35 %duck=50 %gain=248
+$arp_square = @2 %pw=25 %cutoff=70 %fenv=50 %fdecay=12 %decay=15 %sustain=20 %release=8 %dly=30 %rev=20 %gain=141
+$kawaii_pluck = @2 %pw=30 %penv=60 %pdecay=2 %cutoff=70 %fenv=50 %fdecay=12 %decay=20 %sustain=0 %release=10 %dly=30 %rev=25 %duck=40 %gain=135
+$saw_pluck = @0 %cutoff=40 %fenv=70 %fdecay=14 %res=20 %decay=20 %sustain=0 %release=12 %rev=25 %dly=30 %gain=199
+$pizzicato = @0 %poly=1 %humanize=20 %body=90 %attack=0 %decay=18 %sustain=0 %release=15 %cutoff=80 %fenv=30 %fdecay=8 %rev=30 %gain=179

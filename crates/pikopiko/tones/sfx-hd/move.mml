@@ -1,0 +1,4 @@
+; sfx-hd の音色集：動き（風切り音・ダッシュ）（#include "@sfx-hd/move"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が基準の高さ）
+$hd_whoosh = @7
+$hd_dash = @7 %length=45 %l1_cut=80 %l1_cend=118
+$hd_swipe = @7 %length=25 %l1_cut=100 %l1_cend=40

@@ -1,0 +1,4 @@
+; sfx-hd の音色集：爆発（#include "@sfx-hd/explosion"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が基準の高さ）
+$hd_explosion = @2
+$hd_explosion_big = @2 %length=160 %l2_pend=24 %drive=60 %rev=50 %rev_size=90
+$hd_explosion_small = @2 %length=45 %l2_pitch=55 %l2_pend=36 %rev=25 %rev_size=40

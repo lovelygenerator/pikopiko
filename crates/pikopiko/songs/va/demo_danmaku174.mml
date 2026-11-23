@@ -1,0 +1,102 @@
+; デモ曲：弾幕シューティングの戦闘曲（174BPM、ニ短調、40 小節 ≒ 55 秒）
+; 構成：イントロ 1-4 → A 5-12（主旋律）→ A' 13-20（後半で上昇して B へ）
+;       → B 21-28（Gm から展開し、A の和音で駆け上がる）→ ブレイク 29-32（キックが抜け、ライザーとスネアロール）
+;       → サビ 33-40（主旋律をオクターブで重ねる）。ループ再生では A（5 小節目）へ戻る。
+; ループのつなぎ：サビの最後の小節は A の和音（ドミナント）で、旋律が導音 g+ から A の頭の a へ入る。
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_danmaku174.mml -o demo_danmaku174.wav --rate 48000 --loops 1
+#synth va
+#title Bullet Storm (danmaku shmup battle demo)
+
+; ---- 音色 ----
+$dm_kick = @5 %decay=30 %gain=130 %drive=20
+$dm_snare = @8 %decay=14 %rev=20 %gain=150
+$dm_hat = @7 %decay=3 %pan=10 %gain=130
+$dm_ohat = @7 %decay=12 %pan=6
+$dm_crash = @10 %decay=160 %rev=30
+; ベース：歪ませた鋸歯状波に 1 オクターブ下のサイン波。16 分で転がしてキックで沈める
+$dm_bass = @0 %osc2=1 %osc2_fine=54 %osc2_mix=60 %cutoff=60 %res=25 %fenv=40 %fdecay=6 %decay=10 %sustain=50 %release=3 %drive=45 %sub=75 %comp=40 %duck=85 %gain=60
+; ベースの中域（スーパーソウを 1 オクターブ上に重ね、低音は削って左右に広げる）
+$dm_bass_mid = @1 %voices=5 %detune=30 %width=80 %hpf=45 %cutoff=75 %res=15 %fenv=30 %fdecay=6 %decay=10 %sustain=50 %release=3 %drive=25 %duck=85 %gain=80
+$dm_pad = @1 %voices=13 %detune=50 %width=100 %hpf=35 %cutoff=88 %osc2=1 %osc2_oct=3 %osc2_fine=53 %osc2_mix=30 %attack=20 %release=70 %cho=35 %rev=50 %duck=75 %gain=65
+; アルペジオ：細い矩形波のプラックに付点 8 分のディレイ
+$dm_arp = @2 %pw=35 %osc2=1 %osc2_oct=3 %osc2_fine=52 %osc2_mix=35 %cho=25 %cutoff=70 %res=20 %fenv=50 %fdecay=8 %decay=10 %sustain=0 %release=6 %dly=40 %rev=25 %duck=50 %pan=11 %gain=65
+; リード：細めの矩形波にずらした鋸歯状波を重ねる。音を切らずにつなぎ（q8）、伸ばした音の途中からビブラート。跳躍はポルタメントで滑らせる
+$dm_lead = @2 %pw=30 %osc2=1 %osc2_fine=56 %osc2_mix=45 %cutoff=100 %fenv=20 %fdecay=20 %res=15 %attack=3 %decay=50 %sustain=85 %release=25 %lfo_dest=0 %lfo_depth=12 %lfo_rate=58 %lfo_key=1 %lfo_fade=25 %drive=15 %dly=30 %rev=35 %cho=25 %duck=25 %gain=55
+; リードの厚み（1 オクターブ下のスーパーソウ）
+$dm_lead_thick = @1 %voices=9 %detune=40 %width=90 %cutoff=90 %attack=3 %release=25 %duck=35 %rev=35 %gain=55
+$dm_riser = @4 %ftype=2 %res=40 %rev=40 %gain=70
+
+; ---- ドラムの小節 ----
+$kb = g4 g4 g4 g8. g16
+$sn = r4 c4 r4 c4
+$fill = r4 c4 c8 c16 c16 [c32]8
+
+; ---- ベース（1 小節ずつ） ----
+$bDm = o2 l16 [d d > d < d]4
+$bBb = o1 l16 [a+ a+ > a+ < a+]4
+$bC = o2 l16 [c c > c < c]4
+$bAm = o1 l16 [a a > a < a]4
+$bA = o1 l16 [a a > a < a]2 l8 a > a c+ e <
+$bGm = o1 l16 [g g > g < g]4
+$bF = o1 l16 [f f > f < f]4
+$bEb = o1 l16 [d+ d+ > d+ < d+]4
+
+; ---- アルペジオ（1 小節ずつ、16 分） ----
+$aDm = o5 l16 [d f a > d < a f > d < f]2
+$aBb = o4 l16 [a+ > d f a+ f d a+ d <]2
+$aC = o5 l16 [c e g > c < g e > c < e]2
+$aAm = o4 l16 [a > c e a e c a c <]2
+$aA = o4 l16 [a > c+ e a e c+ a c+ <]2
+$aGm = o4 l16 [g a+ > d g d < a+ > g < a+]2
+$aF = o4 l16 [f a > c f c < a > f < a]2
+$aEb = o4 l16 [g a+ > d+ g d+ < a+ > g < a+]2
+
+; ---- 和音の進行（8 小節） ----
+$progA = $aDm $aBb $aC $aAm $aDm $aBb $aC $aA
+$progA2 = $aDm $aBb $aC $aAm $aDm $aBb $aC $aC
+$progB = $aGm $aBb $aF $aC $aGm $aBb $aEb $aA
+$bassA = $bDm $bBb $bC $bAm $bDm $bBb $bC $bA
+$bassA2 = $bDm $bBb $bC $bAm $bDm $bBb $bC $bC
+$bassB = $bGm $bBb $bF $bC $bGm $bBb $bEb $bA
+$padA = o4 l1 'd f a' 'd f a+' 'e g > c <' 'e a > c <' 'd f a' 'd f a+' 'e g > c <' 'e a > c+ <'
+$padA2 = o4 l1 'd f a' 'd f a+' 'e g > c <' 'e a > c <' 'd f a' 'd f a+' 'e g > c <' 'e g > c <'
+$padB = o4 l1 'd g a+' 'd f a+' 'f a > c <' 'e g > c <' 'd g a+' 'd f a+' 'd+ g a+' 'e a > c+ <'
+
+; ---- リード ----
+; 順次進行と伸ばす音を中心にし、跳躍はポルタメント { } で滑らせる。音域は d5〜e6
+; A の前半（Dm - Bb - C - Am）
+$leadA1 = o4 l8 > d4 e f a4. g < > f4 d f a+4. a < > g4 e g {a+ > c}4. < a+ < > a2^8 g e c <
+; A の後半（Dm - Bb - C - A）。最後は e から A の頭の d へ 1 音下りて戻る
+$leadA2 = o4 l8 > d4 e f a4. > d < < > > d4 c < a+ a4. f < > g4 a a+ > c4 e4 < < > > c+4. < b a4 g+ e <
+; A' の後半（Dm - Bb - C - C）。B の頭の d へつなぐ
+$leadA3 = o4 l8 > f4 e d e4. f < > d4 c d f4. d < > e4 d e g4. e < > f4 e d c4 c+4 <
+; B（Gm - Bb - F - C - Gm - Bb - Eb - A）。最後は e を 1 オクターブ滑り上げる
+$leadB = o4 l8 > d4 f g a+4. a < > g4 f d f4. d < > c4 d f a4. g < > e2^8 d e g < > a+4 a g > d4. c < < > a+4 a a+ > c4 d4 < < > > d+4 d c < a+4 g4 < > {e > e}2 < c+ d e g+ <
+
+; ---- トラック ----
+; キック。全体の音圧とサイドチェインの戻りもここで決める。ブレイクの最後の小節は 8 分で詰める
+A t174 $dm_kick v15 %bass_boost=4 %sat=20 %master=80 %duck_release=9 %dly_steps=3 %dly_fb=35 o1 [$kb]4 * [$kb]24 [r1]3 [g8]8 [$kb]8
+; スネア。8 小節目ごとにフィル、ブレイクの後半は 8 分 → 16 分 → 32 分のロール
+B $dm_snare v13 o4 [r1]2 $sn $fill [[$sn]7 $fill]3 [r1]2 v8 [c8]8 v10 [c16]8 v12 [c32]16 v12 [$sn]7 $fill
+; ハイハット（16 分のクローズドと裏拍のオープン）。ブレイクの前半は抜く
+C $dm_hat v9 o5 [[c16]16]28 [r1]2 [[c16]16]10
+D $dm_ohat v10 o5 [[r8 c8]4]28 [r1]4 [[r8 c8]4]8
+; クラッシュ（セクションの頭）
+E $dm_crash v11 o4 [r1]4 c1 [r1]7 c1 [r1]7 c1 [r1]7 [r1]4 c1 [r1]7
+; ベース。ブレイクでは伸ばして息をつく
+F $dm_bass v14 q7 $bDm $bBb $bC $bA $bassA $bassA2 $bassB q8 o1 a+1 > c1 d1 < a1 q7 $bassA
+P $dm_bass_mid v12 %pan=8 q7 k12 $bDm $bBb $bC $bA $bassA $bassA2 $bassB q8 o1 a+1 > c1 d1 < a1 q7 $bassA
+; パッド。1 オクターブ上を左右に分けて重ねる
+G $dm_pad v11 [r1]4 $padA $padA2 $padB o4 l1 'd f a+' 'e g > c <' 'd f a' 'e a > c+ <' $padA
+Q $dm_pad v9 %pan=3 %hpf=55 k12 [r1]4 $padA $padA2 $padB o4 l1 'd f a+' 'e g > c <' 'd f a' 'e a > c+ <' $padA
+R $dm_pad v9 %pan=13 %hpf=55 %detune=60 k12 [r1]4 $padA $padA2 $padB o4 l1 'd f a+' 'e g > c <' 'd f a' 'e a > c+ <' $padA
+; アルペジオ。イントロでフィルターを開いていく
+H $dm_arp v11 %cutoff=30 %cutoff=70,%7680 $aDm $aBb $aC $aA $progA $progA2 $progB $aBb $aC $aDm $aA $progA
+; リード
+J $dm_lead v13 %pan=7 q8 [r1]4 $leadA1 $leadA2 $leadA1 $leadA3 $leadB [r1]4 $leadA1 $leadA2
+; リードの厚み（1 オクターブ下）
+K $dm_lead_thick v10 %pan=9 q8 k-12 [r1]4 $leadA1 $leadA2 $leadA1 $leadA3 $leadB [r1]4 $leadA1 $leadA2
+; サビだけ同じ高さのスーパーソウを重ねて厚くする
+L $dm_lead_thick v9 %pan=8 %voices=11 %detune=55 %width=100 %cutoff=100 %cho=30 q8 [r1]32 $leadA1 $leadA2
+; ライザー（ブレイクの 4 小節）
+N $dm_riser v11 o4 [r1]28 %cutoff=15 %cutoff=120,%7680 c1^1^1^1 [r1]8

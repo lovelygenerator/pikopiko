@@ -1,0 +1,10 @@
+; basic の音色集：スネア（#include "@basic/snare"）。ノイズの細かさを高さで決める
+@env noise_snare = 15 13 11 9 7 5 4 3 2 1 0
+@arp noise_snare = 36
+$noise_snare = @4 @env noise_snare @vib off @arp noise_snare @detune off
+@env tone_snare = 15 12 9 7 5 3 2 1 0
+@arp tone_snare = 24 12 0
+$tone_snare = @1 @env tone_snare @vib off @arp tone_snare @detune off
+@env short_snare = 15 9 4 1 0
+@arp short_snare = 48
+$short_snare = @4 @env short_snare @vib off @arp short_snare @detune off

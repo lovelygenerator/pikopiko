@@ -1,0 +1,6 @@
+; basic の音色集をまとめて読む（#include "@basic/all"）
+#include "@basic/lead"
+#include "@basic/pluck"
+#include "@basic/bell"
+#include "@basic/bass"
+#include "@basic/drums"

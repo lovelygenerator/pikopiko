@@ -1,0 +1,54 @@
+; デモ曲2:180BPM の重低音ハードトランス(ホ短調、Em - C - G - D)
+; 構成:イントロ 8小節 → ビルドアップ 8小節(キックが抜け、フィルターが開き、クラップが加速)
+;       → ドロップ 16小節(全パート)。ループ再生ではビルドアップ(9小節目)へ戻る。
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_hyper180.mml -o demo_hyper180.wav --rate 48000 --loops 1
+#synth va
+
+; ---- フレーズ(和音は2小節ずつ) ----
+; ベース:裏拍の8分音符で跳ねる。%sub で1オクターブ下の重低音を足す
+$bass = [r8 e8]8 [r8 c8]8 [r8 g8]8 [r8 d8]8
+
+; アルペジオ(16分音符)
+$arp_em = [o5 e g b o6 e g e o5 b g]4
+$arp_c  = [o5 e g o6 c e g e c o5 g]4
+$arp_g  = [o5 d g b o6 d g d o5 b g]4
+$arp_d  = [o5 d f+ a o6 d f+ d o5 a f+]4
+$arp = $arp_em $arp_c $arp_g $arp_d
+
+; パッド(Em = e g b、C = e g c、G = d g b、D = d f+ a)
+$pad1 = o4 e1^1 e1^1 d1^1 d1^1
+$pad2 = o4 g1^1 g1^1 g1^1 f+1^1
+$pad3 = o4 b1^1 >c1^1< b1^1 a1^1
+
+; リード(8小節)
+$lead = b4 b8 a8 g4 e4 f+8 g8 a8 b8 >e4< b4 >c4 c8< b8 a4 g4 e8 g8 b8 >c8 e4 d4< d4 g8 a8 b4 >d4< >d8 c8< b8 a8 g4 b4 a4 f+8 g8 a4 >d4< >d8 e8 f+8 e8 d4< a4
+
+; ---- トラック ----
+; キック。全体の音圧(bass_boost、sat、master)とサイドチェインの戻り(duck_release)もここで決める
+A t180 @5 v15 %decay=32 %drive=35 %gain=110 %bass_boost=6 %sat=25 %master=80 %duck_release=11 o1 [e4]32 * [r1]8 [e4]64
+
+; クラップ。ビルドアップでは8分 → 16分 → 32分と加速し、最後の1拍は無音
+B @6 v12 %decay=16 %rev=30 o4 [r1]4 [r4 c4 r4 c4]4 [r1]4 v8 [c8]8 v10 [c8]8 v12 [c16]16 v14 [c32]24 r4 v12 [r4 c4 r4 c4]16
+
+; ハイハット(裏拍のオープンと16分のクローズド)
+C @7 v12 %decay=9 %pan=10 o5 [r8 c8]32 [r1]8 [r8 c8]64
+D @7 v9 %decay=2 %pan=6 o5 [[c16]16]8 [r1]4 [[c16]16]4 [[c16]16]16
+
+; ベース。鋸歯状波を歪ませ、サイン波の重低音を重ねる
+E @0 v14 %cutoff=58 %res=30 %fenv=45 %fdecay=7 %sustain=50 %decay=10 %release=3 %drive=45 %sub=70 %duck=80 q7 o2 $bass [r1]8 $bass $bass
+
+; アルペジオ。ビルドアップでは2小節ごとにフィルターを開いていく
+I @1 v12 %gain=130 %res=25 %fenv=70 %fdecay=10 %sustain=0 %decay=14 %release=10 %duck=55 %dly=35 %rev=35 %pan=9 %drive=15 l16 [r1]8 %cutoff=25 $arp_em %cutoff=40 $arp_c %cutoff=55 $arp_g %cutoff=75 $arp_d %cutoff=45 [$arp]2
+
+; パッド。ビルドアップではうねらせず、ドロップでキックに合わせてうねる
+F @1 v11 %cutoff=90 %attack=30 %release=60 %rev=55 %detune=50 %sub=20 %pan=5 [r1]8 $pad1 %duck=85 [$pad1]2
+G @1 v11 %cutoff=90 %attack=30 %release=60 %rev=55 %detune=50 [r1]8 $pad2 %duck=85 [$pad2]2
+H @1 v11 %cutoff=90 %attack=30 %release=60 %rev=55 %detune=50 %pan=11 [r1]8 $pad3 %duck=85 [$pad3]2
+
+; ライザー(ビルドアップの後半)。ノイズのフィルターを拍ごとに開く
+N @4 v11 %attack=0 %release=2 %res=40 %rev=50 o4 [r1]12 %cutoff=20 c4 %cutoff=26 c4 %cutoff=32 c4 %cutoff=38 c4 %cutoff=44 c4 %cutoff=50 c4 %cutoff=56 c4 %cutoff=62 c4 %cutoff=68 c4 %cutoff=74 c4 %cutoff=80 c4 %cutoff=86 c4 %cutoff=92 c4 %cutoff=98 c4 %cutoff=104 c4 r4 [r1]16
+
+; リード(ドロップ)。3オクターブを重ねて厚くする
+J @1 v13 %detune=45 %width=90 %cutoff=115 %attack=1 %release=20 %duck=35 %rev=45 %dly=25 %drive=20 q7 o5 [r1]16 $lead $lead
+K @1 v11 %detune=55 %width=100 %cutoff=95 %attack=1 %release=20 %duck=35 %rev=40 q7 o4 [r1]16 $lead $lead
+M @1 v8 %detune=40 %width=100 %cutoff=110 %attack=1 %release=20 %duck=35 %rev=55 %dly=30 q7 o6 [r1]16 $lead $lead

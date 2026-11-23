@@ -1,0 +1,27 @@
+[package]
+name = "pikopiko-ffi"
+description = "C interface to pikopiko: play an event-sequence binary from C (a static or shared library with a header)."
+documentation = "https://docs.rs/pikopiko-ffi"
+readme = "README.md"
+keywords = ["mml", "ffi", "audio", "chiptune"]
+categories = ["multimedia::audio", "external-ffi-bindings"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# crates.io に出すかは決めていない（C の利用者は書き出した作業コピーのビルドか、配布物で受け取る想定）
+publish = false
+
+[lib]
+# staticlib・cdylib が C から使う本体。rlib はホストの Rust の試験のため
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+pikopiko-wasm = { path = "../pikopiko-wasm", version = "0.1.0" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+pikopiko = { workspace = true }

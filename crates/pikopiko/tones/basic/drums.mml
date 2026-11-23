@@ -1,0 +1,6 @@
+; basic の音色集のドラムをまとめて読む（#include "@basic/drums"）
+#include "@basic/kick"
+#include "@basic/snare"
+#include "@basic/hat"
+#include "@basic/crash"
+#include "@basic/tom"

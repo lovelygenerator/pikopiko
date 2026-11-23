@@ -1,0 +1,11 @@
+; AY / YM の音色集：リード（#include "@ay/lead"）。o5 前後の旋律で使う。音量は曲の v で決める
+@env ay_lead = 15:2 14:2 13:4 * 12 / 10:4 8:6 6:8 4:8 2:8 1:8
+@vib ay_lead = 20 55 25
+$ay_lead = @0 @env ay_lead @vib ay_lead @arp off @detune off
+@env ay_swell_lead = 4:2 6:2 8:2 10:2 12:2 14:2 * 15 / 12:4 9:6 6:8 4:8 2:8 1:8
+@vib ay_swell_lead = 30 50 30
+@detune ay_swell_lead = * 6:3 -6:3
+$ay_swell_lead = @0 @env ay_swell_lead @vib ay_swell_lead @arp off @detune ay_swell_lead
+@env ay_square_lead = 15:2 14:3 * 13 / 9:6 6:8 4:10 2:10 1:10
+@arp ay_square_lead = * 0:8 12:1
+$ay_square_lead = @0 @env ay_square_lead @vib off @arp ay_square_lead @detune off

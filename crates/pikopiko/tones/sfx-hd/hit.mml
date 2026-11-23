@@ -1,0 +1,4 @@
+; sfx-hd の音色集：ダメージ・ヒット（#include "@sfx-hd/hit"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が基準の高さ）
+$hd_impact = @3
+$hd_hit_metal = @3 %l3_level=70 %l3_decay=600 %l3_cut=90 %l3_cend=90 %l1_level=60 %rev=30
+$hd_zap = @9

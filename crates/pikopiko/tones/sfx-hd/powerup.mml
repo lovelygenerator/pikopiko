@@ -1,0 +1,3 @@
+; sfx-hd の音色集：チャージ・パワーアップ（#include "@sfx-hd/powerup"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が基準の高さ）
+$hd_charge = @8
+$hd_boost = @8 %length=40

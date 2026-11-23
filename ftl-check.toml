@@ -1,0 +1,6 @@
+# 翻訳ファイル（各クレートの locales/*.ftl）の検査の設定。`ftl-check` で検査する。
+# 本体・音源などが build.rs で表にして埋め込む文（エラー・診断・音源の説明など。`<種類>-<言語>.ftl`）。
+# CLI・MCP の文言（crates/pikopiko-cli/locales/<言語>/*.ftl）は、ビルドのたびに lingokit-build が
+# この設定（path と base は lingokit-build が上書きする）で検査する。
+path = "crates/**/locales/*-{locale}.ftl"
+base = "en"

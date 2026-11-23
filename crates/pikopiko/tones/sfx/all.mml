@@ -1,0 +1,8 @@
+; sfx の音色集をまとめて読む（#include "@sfx/all"）
+#include "@sfx/pickup"
+#include "@sfx/shoot"
+#include "@sfx/explosion"
+#include "@sfx/powerup"
+#include "@sfx/hit"
+#include "@sfx/jump"
+#include "@sfx/ui"

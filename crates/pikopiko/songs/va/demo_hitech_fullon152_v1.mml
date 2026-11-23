@@ -1,0 +1,124 @@
+; デモ曲：Hi-Tech Full-On サイトランス（152BPM、ホ短調（和声的短音階）、128 小節 ≒ 3.4 分）
+; 構成：イントロ 1-16 → グルーヴ 17-32（アシッド・ザップ・レーザー）→ テーマ 33-48（フックを初めて出す）
+;       → ブレイク 49-56（キックが抜け、FM のベル）→ ビルド 57-64（スネアロール・ライザー・アシッドを開く）
+;       → ドロップ 1 65-96（フック A → 16 分で駆け上がるリード B・トランスゲート）→ ブレイク 2 97-104
+;       → ドロップ 2 105-120（A と B、ベルを重ねる）→ アウトロ 121-128
+; 和音は 2 小節ずつ Em → C → Am → B。ループ再生ではグルーヴ（17 小節目）へ戻る。
+; 書き出し: cargo run -p pikopiko-cli -- render crates/pikopiko/songs/va/demo_hitech_fullon152_v1.mml -o demo_hitech_fullon152_v1.wav --rate 48000
+; 版：v1（3 つの版のうち最初のもの。ブレイクのベルは 2 分・4 分音符のゆったりした旋律）。主の版 v2 `demo_hitech_fullon152.mml`・v3 との違いはベルだけ
+#synth va
+#title Neon Pedal (hi-tech full-on psytrance, v1)
+
+; ---- 音色 ----
+$fo_kick = @5 %decay=28 %gain=100
+; ベース：短いプラックで 16 分を粒立てる。サブで下を支え、キックで深く沈める
+$fo_bass = @0 %cutoff=48 %res=25 %fenv=50 %fdecay=5 %decay=8 %sustain=15 %release=2 %drive=25 %sub=40 %duck=95 %gain=85
+$fo_hat = @7 %decay=3 %pan=10 %gain=140
+$fo_ohat = @7 %decay=12 %pan=6 %gain=125
+$fo_clap = @6 %decay=14 %rev=20
+$fo_snare = @8 %decay=12 %rev=25
+$fo_crash = @10 %decay=160 %rev=30
+; アシッド：共振の強い鋸歯状波。フィルターをランダムな LFO で 8 分ごとに跳ねさせる
+$acid = @0 %cutoff=45 %res=78 %fenv=60 %fdecay=6 %decay=8 %sustain=30 %release=3 %drive=55 %lfo_dest=1 %lfo_wave=4 %lfo_sync=2 %lfo_depth=30 %duck=60 %dly=20 %pan=9 %gain=70
+; ザップ：FM の出だしを深くし、4 オクターブ上から一瞬で落とす
+$zap = @12 %fm_ratio=200 %fm_index=30 %fm_env=60 %fm_decay=5 %penv=96 %pdecay=4 %decay=10 %sustain=0 %release=5 %dly=40 %rev=30 %gain=100
+; レーザー：矩形波を 4 オクターブ上から落とし、ビットクラッシャーで荒らす
+$laser = @2 %pw=20 %penv=96 %pdecay=12 %decay=25 %sustain=0 %release=10 %crush_bits=6 %dly=45 %rev=30 %gain=110
+; グリッチ：バンドパスのノイズを 32 分で刻む
+$glitch = @4 %ftype=2 %cutoff=85 %res=50 %decay=3 %sustain=0 %release=1 %pan=12 %dly=30 %gain=150
+; リード：スーパーソウ＋1 オクターブ上の細い矩形波。付点 8 分のディレイで 16 分の隙間を埋める
+$fo_lead = @1 %voices=9 %detune=35 %width=80 %hpf=35 %cutoff=112 %res=15 %fenv=25 %fdecay=10 %decay=15 %sustain=55 %release=8 %osc2=2 %pw=35 %osc2_oct=3 %osc2_mix=30 %dly=35 %rev=30 %duck=45 %gain=100
+$fo_lead2 = @2 %pw=30 %cutoff=85 %fenv=30 %fdecay=8 %decay=12 %sustain=40 %release=6 %duck=50 %gain=62
+$fo_pad = @1 %voices=11 %detune=50 %width=100 %hpf=35 %cutoff=72 %attack=60 %release=100 %lfo_dest=1 %lfo_depth=20 %lfo_sync=32 %cho=30 %rev=55 %duck=70 %gain=60
+; ベル：半端な比の FM で金属的に
+$fo_bell = @12 %fm_ratio=350 %fm_index=12 %fm_env=45 %fm_decay=25 %decay=120 %sustain=10 %release=120 %rev=55 %dly=40 %duck=30 %gain=80
+; トランスゲート：和音の音量を矩形波の LFO で 8 分ごとに切る
+$fo_gate = @1 %voices=7 %hpf=50 %cutoff=95 %lfo_dest=2 %lfo_wave=3 %lfo_depth=100 %lfo_sync=2 %release=10 %pan=8 %dly=25 %rev=35 %duck=60 %gain=70
+$fo_riser = @4 %ftype=2 %res=40 %rev=40 %gain=70
+
+; ---- フレーズ ----
+$roll_e = o2 l16 [r e e e]4
+$roll_e_fill = o2 l16 [r e e e]2 r g g g r a b > d <
+$roll_e8 = [$roll_e]7 $roll_e_fill
+$roll_prog = o2 l16 [r e e e]8 [r c c c]8 o1 [r a a a]8 [r b b b]6 r b b b r b > d+ f+ <
+$acid2 = o3 l16 e e > e < e g e > d < e e e > e < e f e > c < e e e > e < e g e b e > e < e > g < e > f+ < e d+ e
+$zap2 = o5 l16 r2 r8 r c r4 r4 > c32 f+32 < r r8 r2
+$laser2 = o6 l16 [r1]1 r4 r8 e r r2
+$glitch4 = [r1]3 r2 r4 [c32]8
+$hookA1 = o5 l16 e e b8 g e < b8 > e e b8 a g f+ g
+$hookA2 = o5 l16 e e b8 g e < b8 > d+4 e8 f+8
+$hookA3 = o5 l16 e e > c8 < g e c8 e e > c8 < b a g a
+$hookA4 = o5 l8 b a g f+ e4 d+4
+$hookA5 = o5 l16 a a > e8 c < a e8 a a > e8 d c < b > c
+$hookA6 = o5 l16 a a > e8 c < a e8 g4 a8 b8
+$hookA7 = o5 l16 b b > f+8 d+ < b f+8 b b > f+8 e d+ c d+
+$hookA8 = o5 l8 b a g f+ e f+ g d+
+$hookA = $hookA1 $hookA2 $hookA3 $hookA4 $hookA5 $hookA6 $hookA7 $hookA8
+$hookB1 = o6 l16 e < b g b > e < b g b > f+ < b g b > g < b g b
+$hookB2 = o6 l16 a < b g b > g < b g b > f+ < b g b > d+ < b f+ b
+$hookB3 = o6 l16 e c < g > c e c < g > c f+ c < g > c g c < g > c
+$hookB4 = o6 l16 a c < g > c g c < g > c l8 f+ e d+ < b
+$hookB5 = o6 l16 e c < a > c e c < a > c g c < a > c a c < a > c
+$hookB6 = o6 l16 b c < a > c a c < a > c g c < a > c e c < a > c
+$hookB7 = o6 l16 f+ d+ < b > d+ f+ d+ < b > d+ a d+ < b > d+ b d+ < b > d+
+$hookB8 = o6 l8 a g f+ e d+ e f+ < b
+$hookB = $hookB1 $hookB2 $hookB3 $hookB4 $hookB5 $hookB6 $hookB7 $hookB8
+$bell8 = o5 e2 g4 b4 a2. g4 > c2 < b4 a4 g1 a2 > c4 e4 d2. c4 < b2 a4 g4 f+2 d+2
+$pad8 = o4 ['e g b'1]2 ['e g > c <'1]2 ['e a > c <'1]2 ['d+ f+ b'1]2
+$gate8 = o5 ['e g b'1]2 ['e g > c <'1]2 ['e a > c <'1]2 ['d+ f+ b'1]2
+$hat1 = o5 l16 [v6 c v8 c v11 c v8 c]4
+$ohat1 = o5 l8 [r c]4
+$clap1 = o4 l4 [r c]2
+$kick1 = o1 l4 [e]4
+$kick_half = o1 l4 e e r2
+$roll8 = o4 v5 [c4]8 v7 [c8]16 v10 [c16]32 v13 [c32]56 r4
+$roll4 = o4 v6 [c8]16 v10 [c16]16 v13 [c32]24 r4
+
+; ---- トラック ----
+; キック。全体の音圧・サイドチェインの戻りもここで決める
+A t152 $fo_kick v15 %sat=15 %master=85 %duck_release=9 %dly_steps=3 %dly_fb=35 %rev_size=75 [$kick1]16 * [$kick1]16 [$kick1]16 [r1]8 [r1]6 $kick_half r1 [$kick1]16 [$kick1]15 $kick_half [r1]4 [r1]4 [$kick1]16 [$kick1]8
+
+; ローリングベース（ドロップは和音に合わせて動く）
+B $fo_bass v14 %cutoff=28 %cutoff=48,%30720 [$roll_e8]2 [$roll_e8]2 [$roll_prog]2 [r1]8 [r1]8 [$roll_prog]2 [$roll_prog]2 [r1]4 [r1]4 [$roll_prog]2 $roll_e8
+
+; 16 分のハット（強弱つき）
+C $fo_hat [r1]8 [$hat1]8 [$hat1]16 [$hat1]16 [r1]8 [r1]4 [$hat1]4 [$hat1]16 [$hat1]16 [r1]4 [$hat1]4 [$hat1]16 [$hat1]4 [r1]4
+
+; 裏拍のオープンハット
+D $fo_ohat v10 [r1]12 [$ohat1]4 [$ohat1]16 [$ohat1]16 [r1]8 [r1]8 [$ohat1]16 [$ohat1]16 [r1]4 [r1]4 [$ohat1]16 [$ohat1]8
+
+; クラップ（2・4 拍）
+E $fo_clap v10 [r1]16 [$clap1]16 [$clap1]16 [r1]8 [r1]8 [$clap1]16 [$clap1]16 [r1]4 [r1]4 [$clap1]16 [$clap1]4 [r1]4
+
+; 展開の頭のクラッシュとスネアロール
+F $fo_crash v11 [r1]16 o4 c1 [r1]15 o4 c1 [r1]15 [r1]8 $fo_snare $roll8 $fo_crash v12 o4 c1 [r1]15 o4 c1 [r1]15 [r1]4 $fo_snare $roll4 $fo_crash v12 o4 c1 [r1]15 o4 c1 [r1]7
+
+; アシッド。ブレイクで閉じ、ビルドで 8 小節かけて開く
+G $acid v12 [r1]8 %cutoff=20 %cutoff=45,%15360 [$acid2]4 %cutoff=45 [$acid2]8 v10 [$acid2]8 v8 %cutoff=15 [$acid2]4 v12 %cutoff=95,%15360 [$acid2]4 v10 %cutoff=50 [$acid2]8 [$acid2]8 v8 %cutoff=20 [$acid2]2 v12 %cutoff=100,%7680 [$acid2]2 v11 %cutoff=55 [$acid2]8 %cutoff=15,%15360 [$acid2]4
+
+; FM のザップ（右）
+H $zap v11 %pan=12 [r1]16 [$zap2]8 [$zap2]8 [r1]8 [r1]8 [$zap2]8 [$zap2]8 [r1]4 [r1]4 [$zap2]8 [r1]8
+
+; レーザー（左。4 オクターブ上から落ちる）
+I $laser v10 %pan=4 [r1]8 [$laser2]4 [$laser2]8 [r1]16 [r1]8 [r1]8 [r1]16 [$laser2]8 [r1]4 [r1]4 [$laser2]8 [r1]8
+
+; グリッチ
+J $glitch v11 o6 [r1]16 [$glitch4]4 [$glitch4]4 [r1]8 [r1]8 [$glitch4]4 [$glitch4]4 [r1]4 [r1]4 [$glitch4]4 [r1]8
+
+; メインのリード（テーマで初めて出し、ドロップ 1 の後半とドロップ 2 で B へ）
+K $fo_lead v13 %pan=7 [r1]16 [r1]16 %cutoff=70 %cutoff=112,%15360 [$hookA]2 [r1]8 [r1]8 %cutoff=112 [$hookA]2 [$hookB]2 [r1]4 [r1]4 $hookA $hookB [r1]8
+
+; リードの重ね（矩形波、1 オクターブ下）
+L $fo_lead2 v10 %pan=10 k-12 [r1]16 [r1]16 [r1]16 [r1]8 [r1]8 [$hookA]2 [$hookB]2 [r1]4 [r1]4 $hookA $hookB [r1]8
+
+; 暗いパッド
+M $fo_pad v11 q8 [r1]16 [r1]16 $pad8 $pad8 $pad8 $pad8 [$pad8]2 [$pad8]2 o4 ['e g b'1]2 ['e g > c <'1]2 o4 ['e a > c <'1]2 ['d+ f+ b'1]2 [$pad8]2 [r1]8
+
+; FM のベル（ブレイクの主旋律、ドロップ 2 で上に重ねる）
+N $fo_bell v12 %pan=6 [r1]16 [r1]16 [r1]16 $bell8 v10 $bell8 [r1]16 [r1]16 v12 o5 e2 g4 b4 a2. g4 > c2 < b4 a4 g1 [r1]4 v9 [$bell8]2 [r1]8
+
+; トランスゲート（8 分で刻む和音。ドロップ 1 の後半とドロップ 2）
+O $fo_gate v9 q8 [r1]16 [r1]16 [r1]16 [r1]8 [r1]8 [r1]16 [$gate8]2 [r1]4 [r1]4 [$gate8]2 [r1]8
+
+; ライザー（ビルドの後半）
+P $fo_riser v11 o4 [r1]16 [r1]16 [r1]16 [r1]8 [r1]4 %cutoff=20 %cutoff=120,%7680 c1^1^1^1 [r1]16 [r1]16 [r1]4 %cutoff=20 %cutoff=120,%7680 c1^1^1^1 [r1]16 [r1]8

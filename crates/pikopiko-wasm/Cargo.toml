@@ -1,0 +1,36 @@
+[package]
+name = "pikopiko-wasm"
+description = "JavaScript / WebAssembly bindings for pikopiko: compile MML, get diagnostics, and render audio blocks for an AudioWorklet."
+documentation = "https://docs.rs/pikopiko-wasm"
+readme = "README.md"
+keywords = ["mml", "wasm", "webassembly", "audio", "chiptune"]
+categories = ["multimedia::audio", "wasm"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+# cdylib が wasm-bindgen の入力（.wasm）。rlib はホストでの試験と、ほかの Rust の部品から使うため
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# 本体の音源の機能をそのまま選べる（`wasm-pack build --no-default-features --features va` など）
+default = ["va", "sfx", "sfx-hd", "sn76489", "apu2a03", "scc", "dmg"]
+va = ["pikopiko/va"]
+sfx = ["pikopiko/sfx"]
+sfx-hd = ["pikopiko/sfx-hd"]
+sn76489 = ["pikopiko/sn76489"]
+apu2a03 = ["pikopiko/apu2a03"]
+scc = ["pikopiko/scc"]
+dmg = ["pikopiko/dmg"]
+
+[dependencies]
+pikopiko = { workspace = true, features = ["serde"] }
+wasm-bindgen = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

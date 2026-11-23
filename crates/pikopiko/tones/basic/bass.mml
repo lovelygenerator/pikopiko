@@ -1,0 +1,7 @@
+; basic の音色集：ベース（#include "@basic/bass"）。o2 前後で使う
+@env tri_bass = 15 * 15 / 8 3 0
+$tri_bass = @3 @env tri_bass @vib off @arp off @detune off
+@env pulse_bass = 15 14 13 12 * 11 / 6 2 0
+$pulse_bass = @2 @env pulse_bass @vib off @arp off @detune off
+@env thin_bass = 15 13 * 11 / 5 2 0
+$thin_bass = @1 @env thin_bass @vib off @arp off @detune off

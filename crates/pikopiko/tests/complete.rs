@@ -1,0 +1,258 @@
+//! 入力補助の候補（`pikopiko::composer::complete`）。
+
+use pikopiko::composer::complete::{
+    completions, completions_with, CompleteOptions, Completions, ItemKind,
+};
+use pikopiko::CompileOptions;
+
+/// `|` の位置にカーソルを置いて候補を出す。
+fn at(src: &str) -> (String, Completions) {
+    let cursor = src.chars().position(|c| c == '|').expect("| がない");
+    let text: String = src.chars().filter(|&c| c != '|').collect();
+    let c = completions(&text, cursor, &CompileOptions::default());
+    (text, c)
+}
+
+fn labels(src: &str) -> Vec<String> {
+    at(src).1.items.into_iter().map(|i| i.label).collect()
+}
+
+const DEFS: &str = "\
+@env pluck = 15 9 3
+@env pad = 8 15
+@vib wide = 0 55 30
+@vib slow = 12 30 20
+@detune up = 0 20
+@arp maj = * 0 4 7
+$riff = cdef
+$bass = o2 c
+";
+
+#[test]
+fn at_sign_in_a_track_offers_tones_then_commands() {
+    assert_eq!(
+        labels("A |@"),
+        Vec::<String>::new(),
+        "カーソルが @ の前なら出さない"
+    );
+    assert_eq!(
+        labels("A @|"),
+        [
+            "@0", "@1", "@2", "@3", "@4", "@5", "@env", "@vib", "@detune", "@arp", "@duty",
+            "@wave", "@mark", "@bar", "@swing"
+        ]
+    );
+    // 打ちかけで絞る
+    assert_eq!(labels("A @d|"), ["@detune", "@duty"]);
+    assert_eq!(labels("A @du|"), ["@duty"]);
+    assert_eq!(labels("A @v|"), ["@vib"]);
+    assert_eq!(labels("A @a|"), ["@arp"]);
+    assert_eq!(labels("A @w|"), ["@wave"]);
+    assert_eq!(labels("A @3|"), ["@3"]);
+    assert!(labels("A @x|").is_empty());
+    // 音色は音源のもの
+    assert_eq!(
+        labels("#synth ay\nA @|"),
+        [
+            "@0", "@1", "@2", "@env", "@vib", "@detune", "@arp", "@duty", "@wave", "@mark", "@bar",
+            "@swing"
+        ]
+    );
+    let (_, c) = at("#synth ay\nA @|");
+    assert_eq!(c.items[1].kind, ItemKind::Tone);
+    assert_eq!(c.items[1].detail, "Noise only");
+    // コマンドは後ろに空白を付けて入れる。置き換えは `@` から
+    let (text, c) = at("A c @e|");
+    assert_eq!(c.replace, 4..6);
+    assert_eq!(c.items[0].insert, "@env ");
+    assert_eq!(c.apply(&text, 0), Some(("A c @env ".into(), 9)));
+}
+
+#[test]
+fn at_line_head_offers_only_definition_commands() {
+    assert_eq!(
+        labels("@|"),
+        ["@env", "@vib", "@detune", "@arp", "@duty", "@wave", "@shot"]
+    );
+    assert_eq!(labels("A c\n@v|"), ["@vib"]);
+    // 定義の名前の位置と、定義の中では出さない
+    assert!(labels("@env |").is_empty());
+    assert!(labels("@env p|").is_empty());
+    assert!(labels("@env a = 15 @|").is_empty());
+}
+
+#[test]
+fn names_after_commands_and_short_forms() {
+    let src = |tail: &str| format!("{DEFS}A {tail}");
+    assert_eq!(labels(&src("@env |")), ["pluck", "pad"]);
+    assert_eq!(labels(&src("@env pl|")), ["pluck"]);
+    assert_eq!(labels(&src("@vib |")), ["wide", "slow", "off"]);
+    assert_eq!(labels(&src("@vib o|")), ["off"]);
+    assert_eq!(labels(&src("@detune |")), ["up", "off"]);
+    // 省略記法では off を出さない（解除は mpof / epof）
+    assert_eq!(labels(&src("mp |")), ["wide", "slow"]);
+    assert_eq!(labels(&src("c4 ep |")), ["up"]);
+    // アルペジオ
+    assert_eq!(labels(&src("@arp |")), ["maj", "off"]);
+    assert_eq!(labels(&src("en |")), ["maj"]);
+    assert_eq!(labels(&src("cen m|")), ["maj"]);
+    let (_, c) = at(&src("@arp m|"));
+    assert_eq!(c.items[0].kind, ItemKind::Arp);
+    // 音符の直後の省略記法（`cmp w` は c と mp w）
+    assert_eq!(labels(&src("cmp s|")), ["slow"]);
+    // 空白が複数でもよい
+    assert_eq!(labels(&src("@vib   w|")), ["wide"]);
+    // 種類と置き換えの範囲
+    let (text, c) = at(&src("@vib w|"));
+    assert_eq!(c.items[0].kind, ItemKind::Vibrato);
+    let n = text.chars().count();
+    assert_eq!(c.replace, n - 1..n);
+    assert!(c.apply(&text, 0).unwrap().0.ends_with("A @vib wide"));
+    // コマンドや省略記法の後でなければ出さない
+    assert!(labels(&src("c |")).is_empty());
+    assert!(labels(&src("tmp |")).is_empty());
+    assert!(labels(&src("@env pluck c |")).is_empty());
+}
+
+#[test]
+fn macros_after_dollar() {
+    let src = |tail: &str| format!("{DEFS}{tail}");
+    assert_eq!(labels(&src("A $|")), ["$riff", "$bass"]);
+    assert_eq!(labels(&src("A $b|")), ["$bass"]);
+    // マクロの中から別のマクロを呼ぶ
+    assert_eq!(labels(&src("$intro = $r|")), ["$riff"]);
+    // 行頭の定義の名前では出さない
+    assert!(labels(&src("$|")).is_empty());
+    assert!(labels(&src("$r|")).is_empty());
+    let (text, c) = at(&src("A c $r|"));
+    assert_eq!(c.items[0].kind, ItemKind::Macro);
+    assert!(c.apply(&text, 0).unwrap().0.ends_with("A c $riff"));
+}
+
+#[test]
+fn no_candidates_in_comments_directives_or_elsewhere() {
+    assert!(labels("A c ; @|").is_empty());
+    assert!(labels("#synth @|").is_empty());
+    assert!(labels("A c d|").is_empty());
+    assert!(labels("|").is_empty());
+    assert!(labels("x @|").is_empty());
+}
+
+#[test]
+fn works_on_broken_sources_and_multibyte_text() {
+    // 誤りのあるソースでも、読めた定義から候補を出す
+    assert_eq!(labels("@vib wide = 0 55 30\nA c# @vib |"), ["wide", "off"]);
+    // 位置は文字単位（日本語のコメントの後ろ）
+    let (text, c) = at("; 曲\n@vib 揺れ = 0 55 30\n@vib w = 0 50 20\nA @vib |");
+    assert_eq!(c.items[0].label, "w");
+    let (out, cur) = c.apply(&text, 0).unwrap();
+    assert!(out.ends_with("A @vib w"));
+    assert_eq!(cur, out.chars().count());
+    // カーソルが範囲外なら末尾として扱う
+    let c = completions("A @", 100, &CompileOptions::default());
+    assert!(!c.is_empty());
+    assert_eq!(c.apply("A @", 99), None);
+}
+
+#[test]
+fn shot_names_after_bang() {
+    let src = "@shot kick = ay o2 c\n@shot snare duck = ay o3 d\nA !|";
+    assert_eq!(labels(src), ["kick", "snare"]);
+    assert_eq!(
+        labels("@shot kick = ay o2 c\n@shot snare = ay d\nA !s|"),
+        ["snare"]
+    );
+    assert_eq!(
+        at("@shot kick = ay o2 c\nA !|").1.items[0].kind,
+        ItemKind::Shot
+    );
+    // ショットがなければ空
+    assert!(labels("A !|").is_empty());
+}
+
+#[test]
+fn mark_names_across_tracks() {
+    let src = "A c @mark intro d @mark verse\nB @mark |";
+    assert_eq!(labels(src), ["intro", "verse"]);
+    assert_eq!(labels("A @mark intro\nB @mark in|"), ["intro"]);
+    // コメントの中の名前は出さない
+    assert!(labels("A c ; @mark hidden\nB @mark |").is_empty());
+}
+
+fn explicit(src: &str) -> Completions {
+    let cursor = src.chars().position(|c| c == '|').expect("| がない");
+    let text: String = src.chars().filter(|&c| c != '|').collect();
+    completions_with(
+        &text,
+        cursor,
+        &CompileOptions::default(),
+        &CompleteOptions { explicit: true },
+    )
+}
+
+#[test]
+fn explicit_opens_basic_commands_where_nothing_is_typed() {
+    // 自動のときは出さない
+    assert!(labels("A c |").is_empty());
+    let c = explicit("A c |");
+    let l: Vec<&str> = c.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(&l[..6], ["l", "o", "t", "v", "q", "k"]);
+    assert!(l.contains(&"@mark"));
+    assert!(c.items.iter().all(|i| i.kind == ItemKind::Command));
+    assert!(!c.items[0].detail.is_empty());
+    // 打ちかけの文字で絞る
+    let c = explicit("A c4 v|");
+    assert_eq!(c.items.len(), 1);
+    assert_eq!(c.items[0].insert, "v");
+    assert_eq!(c.replace, 5..6);
+}
+
+#[test]
+fn explicit_at_line_head_offers_directives_and_definitions() {
+    let c = explicit("|");
+    assert!(c
+        .items
+        .iter()
+        .any(|i| i.label == "#synth" && i.kind == ItemKind::Directive));
+    assert!(c.items.iter().any(|i| i.label == "@shot"));
+    let c = explicit("#i|");
+    assert_eq!(c.items.len(), 1);
+    assert_eq!(c.items[0].insert, "#include ");
+    assert_eq!(c.replace, 0..2);
+    // 自動では指令は出さない
+    assert!(labels("#i|").is_empty());
+    // 指令の後ろ（空白の後）は出さない
+    assert!(explicit("#synth |").is_empty());
+}
+
+#[test]
+fn include_lists_files_from_the_include_source() {
+    use pikopiko::compiler::include::Files;
+    let dir = std::env::temp_dir().join(format!("piko-complete-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("lead.mml"), "").unwrap();
+    std::fs::write(dir.join("notes.txt"), "").unwrap();
+    let files = Files::new(&dir);
+    let opts = CompileOptions {
+        include: Some(&files),
+        ..Default::default()
+    };
+    let text = "#include \"";
+    let c = completions(text, text.chars().count(), &opts);
+    let l: Vec<&str> = c
+        .items
+        .iter()
+        .filter(|i| i.kind == ItemKind::File)
+        .map(|i| i.label.as_str())
+        .collect();
+    assert_eq!(l, ["lead.mml", "sub/"]);
+    let text = "#include \"le";
+    let c = completions(text, text.chars().count(), &opts);
+    assert_eq!(c.items.len(), 1);
+    assert_eq!(c.apply(text, 0).unwrap().0, "#include \"lead.mml");
+    // `@` を打っているときは組み込みの音色集だけ
+    let text = "#include \"@";
+    let c = completions(text, text.chars().count(), &opts);
+    assert!(c.items.iter().all(|i| i.kind != ItemKind::File));
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -1,0 +1,82 @@
+; デモ曲：songs/basic/demo_hard_bounce.mml を va 音源で作り直したハードバウンス。フック・構成・テンポは同じ。
+; 歪ませたキック、penv で跳ねるベース、サイドチェイン、裏拍の和音の刻み、ライザーを足した。
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_hard_bounce.mml -o demo_hard_bounce_va.wav
+#title HARD BOUNCE DEMO (va)
+#synth va
+#comment 8bit 版（basic）と同じ曲を va 音源で鳴らしたハードバウンス。F マイナー、155 BPM。
+#comment イントロ 8 小節 → ブレイク・ビルド 8 小節 → ドロップ 16 小節（計 32 小節）。
+
+; ===== 定義 =====
+@vib lv = 18 60 15
+; ビルドのライザー（4 小節で 2 オクターブ上げる）
+@detune rise = 0:15 100:15 200:15 300:15 400:15 500:15 600:15 700:15 800:15 900:15 1000:15 1100:15 1200:15 1300:15 1400:15 1500:15 1600:15 1700:15 1800:15 1900:15 2000:15 2100:15 2200:15 2300:15 2400
+
+; ===== フレーズ（8bit 版と同じ） =====
+; フック（Fm → D♭ → E♭ → Cm、各 1 小節）
+$hook1 = f8 f16 a-16 r16 >c8 <a-16 r16 f8 g16 a-8 g16
+$hook2 = f8 f16 a-16 r16 >c8 d-16 r16 c8 <b-16 a-8 g8
+$hook3 = g8 g16 b-16 r16 >e-8 <b-16 r16 g8 a-16 b-8 a-16
+$hook4 = g8 g16 >c16 r16 e-8 d16 r16 c8 <b-16 {g >c}4 <
+$hook4b = g8 g16 >c16 r16 e-8 d16 c16 r16 {c >f}4. <<
+$hook = $hook1 $hook2 $hook3 $hook4
+$hookb = $hook1 $hook2 $hook3 $hook4b
+; ベース（裏拍）。ドロップでは小節の最後でオクターブ上に跳ねる
+$bp = [r8 f8]4 [r8 d-8]4 [r8 e-8]4 [r8 c8]4
+$bpd = [r8 f8]3 r8 >f8< [r8 d-8]3 r8 >d-8< [r8 e-8]3 r8 >e-8< [r8 c8]3 r8 >c8<
+; 裏拍の和音の刻み（Fm・D♭・E♭・Cm）
+$stab = [r8 'c f a-'8]4 [r8 'd- f a-'8]4 [r8 'e- g b-'8]4 [r8 'c e- g'8]4
+; パッド（4 小節）
+$pad = 'c f a-'1 'd- f a-'1 'e- g b-'1 'c e- g'1
+
+; ===== トラック =====
+; A キック（ハードバウンスらしく強く歪ませる）。全体の音圧とサイドチェインの戻りもここで決める
+A t155 @5 v15 %decay=30 %drive=55 %gain=110 %bass_boost=5 %sat=30 %master=78 %duck_release=10 %duck_attack=3 o1
+A [a4]32 [r1]8 [a4]64
+
+; B クラップとビルドのスネアロール
+B @6 v12 %decay=18 %rev=25 o4
+B [r1]4 [r4 c4 r4 c4]4
+B [r1]4 @8 %decay=12 %rev=30 v7 l4 c c c c v9 l8 [c]8 v11 l16 [c]16 v13 l32 [c]24 r4
+B @6 %decay=18 %rev=25 v12 [r4 c4 r4 c4]16
+
+; C オープンハイハット（裏拍）、D クローズ（16 分）
+C @7 v11 %decay=14 %pan=10 o5
+C [r1]2 [r8 c8]24 [r1]8 [r8 c8]64
+D @7 v8 %decay=3 %pan=6 o5
+D [r1]2 [c16]96 [c8]32 [r1]4 [[c16]16]16
+
+; E バウンスベース。頭で少し上から落ちて跳ねる（penv）。鋸歯状波 + 矩形波 + サブ
+E @0 v13 %osc2=2 %pw=35 %osc2_mix=60 %cutoff=60 %res=25 %fenv=45 %fdecay=8 %decay=12 %sustain=55 %release=4
+E %penv=55 %pdecay=3 %drive=40 %sub=65 %duck=80 q7 o2
+E $bp $bp
+E v10 %penv=48 'f >c<'1 'd- a-'1 'e- b-'1 'c g'1 [r1]4
+E v13 %penv=55 $bpd $bpd $bpd $bpd
+
+; F メインのリード（歪ませたスーパーソウ。ブレイクではフィルターを閉じ、ドロップで開く）
+F @1 v12 %voices=11 %detune=45 %width=85 %hpf=35 %osc2=2 %osc2_oct=3 %osc2_mix=30 %pw=30 %attack=1 %release=18
+F %drive=35 %duck=40 %rev=35 %dly=25 %cho=25 @vib lv q7 o5
+F [r1]8
+F %cutoff=45 %cutoff=95,%7680 v11 $hook [r1]4
+F %cutoff=115 v13 $hook $hook $hook $hookb
+
+; G リードの重ね（細いパルス、1 オクターブ上。8bit の名残を足す）
+G @2 v8 %pw=20 %cutoff=100 %attack=1 %release=12 %duck=35 %dly=30 %rev=30 %pan=11 %crush_bits=8 @vib lv q7 o6
+G [r1]16
+G $hook $hook $hook $hookb
+
+; H 裏拍の和音の刻み（キックに合わせて沈む）
+H @1 v10 %voices=9 %detune=40 %width=100 %hpf=40 %cutoff=100 %fenv=30 %fdecay=10 %decay=18 %sustain=30 %release=10 %duck=85 %cho=30 %rev=25 %gain=75 q6 o4
+H [r1]8 [r1]8 $stab $stab $stab $stab
+
+; I パッド（ブレイクで広げ、ドロップでは薄く）
+I @1 v10 %voices=15 %detune=55 %width=100 %hpf=25 %cutoff=60 %attack=60 %release=120 %rev=55 %cho=40 %duck=60 %gain=70 o4
+I [r1]4 v7 $pad v10 %cutoff=90,%7680 $pad $pad v6 $pad $pad $pad $pad
+
+; J ビルドのライザー（スーパーソウを 4 小節で 2 オクターブ上げる）
+J @1 v1 %voices=9 %detune=60 %width=100 %cutoff=50 %rev=40 %pan=5 o4
+J [r1]12 @detune rise v11 %cutoff=110,%7680 f1^1^1^1 [r1]16
+
+; N ノイズのライザーとドロップの頭のクラッシュ
+N @4 v11 %cutoff=20 %res=40 %rev=50 %release=2 o4
+N [r1]12 %cutoff=115,%7680 c1^1^1^1
+N @10 v12 %decay=180 %rev=30 %cutoff=127 c1 [r1]15

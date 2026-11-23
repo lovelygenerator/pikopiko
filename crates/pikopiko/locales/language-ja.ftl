@@ -1,0 +1,53 @@
+# 言語サービスの層（pikopiko::language）のホバーの説明。キーは `hover-…`。
+# build.rs（pikopiko-textgen）が本体の表にして埋め込み、`Analysis::hover` が引く。使う側の `.ftl` に
+# 同じキーを書けば上書きできる。どの言語も同じキーを持つ。値の範囲は文の中に書く（数は言語によらない）。
+
+hover-note = 音符。後ろに臨時記号（`+` `-`）・音長・付点を置ける。
+hover-rest = 休符。後ろに音長・付点を置ける。
+hover-tie = `^`：直前の音符か休符を伸ばす。
+hover-slur = `&`：前後の音符を切らずにつなぐ。
+hover-octave = オクターブ（0〜9、既定 4）。
+hover-octave-up = オクターブを 1 上げる（結果は 0〜9）。
+hover-octave-down = オクターブを 1 下げる（結果は 0〜9）。
+hover-length = 既定の音長（既定 4）。付点と、tick の音長 `l%90`（全音符 = 1920）も書ける。
+hover-tempo = テンポ（BPM、1〜999.99、既定 120）。曲全体に効く。
+hover-tempo-ramp = 加速・減速。今のテンポから目標のテンポ（1〜999.99）へ、音長をかけて直線で変える。
+hover-volume = 音量（0〜15、既定 12）。
+hover-volume-relative = 相対音量。今の音量に足す・引く（1〜15）。0〜15 の外は端で止める。
+hover-transpose = 移調。以降の音を半音単位でずらす（-24〜24、既定 0）。前の `k` に足さない。
+hover-gate = ゲート（音を鳴らす割合 q/8、1〜8、既定 8）。
+hover-gate-cut = ゲートの切り詰め。音の終わりを tick で早く離す（0〜1920、既定 0）。
+hover-tone = 音色。番号の意味は音源ごとに違う。
+hover-param = 音源のパラメータ。`%名前=値,音長` で時間をかけて動かせる。
+hover-tick-length = tick で書く音長（全音符 = 1920）。
+hover-loop-start = くり返しの始まり。`]n` で n 回（1〜255）くり返す。
+hover-loop-end = くり返しの終わり。後ろの数がくり返す回数（1〜255）。
+hover-loop-break = ループの最後の回はここで抜ける。
+hover-loop-point = 曲のループ点（BGM のループ再生でここへ戻る）。
+hover-macro = マクロ。行頭の `$名前 = …` で定義し、`$名前` で呼ぶ。
+hover-env = 音量エンベロープ。行頭の `@env 名前 = …` で定義し、次の音から使う。
+hover-vib = ビブラート（遅れ 0〜255 フレーム、速さ 1〜200（0.1Hz）、深さ 0〜200 セント）。`off` で解除。省略記法 `mp 名前` / `mpof`。
+hover-detune = デチューン（ピッチエンベロープ、-4800〜4800 セント）。`off` で解除。省略記法 `ep 名前` / `epof`。
+hover-arp = アルペジオ（ノートエンベロープ、-48〜48 半音）。`off` で解除。省略記法 `en 名前` / `enof`。
+hover-duty = 音色のエンベロープ（デューティ比・波形の切り替え、値は音色の番号 0〜15）。`off` で解除。
+hover-wave = 波形メモリの波形（符号つき 8 ビットの値をちょうど 32 個）。音源の波形メモリを書き換える。
+hover-mark = マーカー。その位置に名前を付ける。音には影響しない。
+hover-bar = 小節の頭の確認。ここが小節の頭（その番号の小節の頭）でなければ警告。音には影響しない。
+hover-swing = スウィングをこの位置から変える（粒度 8・16、割合 50〜75）。`off` でそのトラックはまっすぐ。
+hover-shot = ショット。行頭の `@shot 名前 = 音源 MML` で定義し、`!名前` か `!名前,音量`（0〜15）で鳴らす。時間は進めない。
+hover-portamento = ポルタメント `{ "{" }c e{ "}" }4`。1 つ目の音から 2 つ目の音へ滑らせる。後ろの音長が全体の長さ。
+hover-chord = 和音 `' 音 音 … '`。囲んだ音（2〜8 音）を同時に鳴らす。後ろの音長が全体の長さ。
+hover-track = トラック名。名前（A = 0）がチャンネルの番号になる。
+hover-comment = コメント（行末まで）。
+hover-directive-dialect = この曲を読む方言。
+hover-directive-synth = この曲を鳴らす音源とそのオプション（`キー=値`）。
+hover-directive-meter = 拍子（拍の数/拍の音符）。小節と拍の数え方に使う。
+hover-directive-swing = 曲全体のスウィング（粒度 8・16、割合 50〜75）。
+hover-directive-frame = 1 フレームの長さ（1 秒あたりのフレーム数、50 か 60）。
+hover-directive-include = 共有の定義を読み込む。
+hover-directive-sample = 録音（WAV）を読み込む。
+hover-directive-meta = 曲の情報（曲名・作曲者・著作権・アーティスト・コメント）。
+hover-range = 値の範囲
+hover-default = 既定値
+hover-defined-at = 定義
+hover-sounds-at = 鳴る位置

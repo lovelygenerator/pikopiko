@@ -1,0 +1,10 @@
+; basic の音色集：キック（#include "@basic/kick"）。三角波の高さを急に落とす
+@env tri_kick = 15:3 13:2 10:2 6:2 3:2 0
+@arp tri_kick = 36 24 15 9 5 2 0
+$tri_kick = @3 @env tri_kick @vib off @arp tri_kick @detune off
+@env short_kick = 15:2 12 8 4 0
+@arp short_kick = 48 24 8 0
+$short_kick = @3 @env short_kick @vib off @arp short_kick @detune off
+@env pulse_kick = 15:2 14:2 11:2 7:3 3:3 0
+@arp pulse_kick = 30 18 10 5 2 0
+$pulse_kick = @2 @env pulse_kick @vib off @arp pulse_kick @detune off

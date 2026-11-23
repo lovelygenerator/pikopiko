@@ -1,0 +1,4 @@
+; sfx の音色集：パワーアップ・レベルアップ（#include "@sfx/powerup"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が %freq の高さ）
+$powerup = @3
+$levelup = @3 %wave=1 %freq=55 %slide=135 %repeat=0 %sustain=40 %decay=50 %vib_depth=5
+$powerup_fast = @3 %freq=60 %slide=150 %repeat=0 %sustain=14 %decay=22

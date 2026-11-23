@@ -1,0 +1,10 @@
+; va の音色集：パッド（#include "@va/pad"）。和音で使う
+$supersaw_pad = @1 %voices=15 %detune=55 %width=100 %hpf=25 %cutoff=85 %attack=60 %release=120 %rev=50 %cho=40 %duck=60 %gain=104
+$pwm_pad = @2 %lfo_dest=4 %lfo_depth=60 %lfo_wave=1 %lfo_rate=4 %osc2=2 %osc2_fine=58 %osc2_mix=70 %cutoff=90 %attack=50 %release=100 %rev=40 %cho=50 %gain=37
+; グラニュラー：コードの粒のきらめき（粒の高さをコードの音から選ぶ）
+$grain_sparkle = @1 %grain=100 %gr_chord=9 %gr_crange=12 %gr_size=40 %gr_density=120 %gr_pos=5 %gr_spread=10 %gr_ljit=60 %gr_tjit=40 %gr_width=100 %release=40 %rev=40 %gain=170
+$grain_glitter = @1 %grain=100 %gr_chord=11 %gr_crange=16 %gr_size=10 %gr_density=160 %gr_atk=25 %gr_dcy=25 %gr_pos=5 %gr_spread=10 %gr_ljit=80 %gr_tjit=60 %gr_width=100 %release=40 %rev=45 %gain=143
+; グラニュラー：アンビエントの雲
+$grain_cloud = @1 %attack=60 %release=120 %grain=90 %gr_size=60 %gr_count=8 %gr_tjit=60 %gr_pos=30 %gr_spread=50 %gr_jitter=15 %gr_rev=30 %gr_width=90 %rev=50 %gain=135
+$grain_haze = @3 %attack=110 %release=150 %grain=100 %gr_size=200 %gr_count=8 %gr_tjit=80 %gr_pos=40 %gr_spread=80 %gr_jitter=25 %gr_rev=50 %gr_pitch=36 %gr_width=100 %rev=60 %gain=58
+$soft_pad = @1 %voices=7 %detune=30 %width=80 %cutoff=70 %attack=50 %release=100 %rev=45 %cho=30 %gain=143

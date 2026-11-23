@@ -1,0 +1,11 @@
+; va の音色集：リード（#include "@va/lead"）。o5 前後で使う
+$trance_lead = @1 %voices=11 %detune=45 %width=85 %hpf=35 %cutoff=100 %fenv=25 %fdecay=25 %res=15 %osc2=1 %osc2_oct=3 %osc2_fine=54 %osc2_mix=35 %lfo_dest=1 %lfo_depth=25 %lfo_sync=32 %release=25 %rev=40 %dly=35 %cho=30 %gain=151
+$pitch_drop_lead = @1 %voices=7 %detune=30 %width=80 %penv=60 %pdecay=25 %cutoff=110 %osc2=2 %osc2_oct=3 %osc2_mix=30 %release=20 %rev=35 %dly=30 %gain=167
+$saw_lead = @0 %osc2=1 %osc2_fine=56 %osc2_mix=60 %cutoff=95 %res=15 %release=20 %rev=25 %dly=25 %gain=86
+$square_lead = @2 %pw=40 %cutoff=100 %release=15 %rev=20 %dly=20 %gain=77
+$wt_saw_lead = @13 %wt=0 %wt_pos=0 %wt_pos=100,8 %voices=5 %detune=25 %width=70 %cutoff=110 %release=20 %rev=25 %dly=20 %gain=141
+$wt_vowel_lead = @13 %wt=2 %wt_pos=20 %wt_pos=70,4 %voices=3 %detune=15 %cutoff=127 %release=40 %rev=30 %gain=316
+$wt_pwm_lead = @13 %wt=1 %wt_pos=30 %lfo_dest=9 %lfo_depth=50 %lfo_rate=35 %voices=3 %detune=18 %width=60 %cutoff=110 %release=20 %rev=25 %dly=20 %gain=172
+$wt_organ_lead = @13 %wt=5 %wt_pos=40 %voices=1 %cutoff=127 %release=40 %rev=25 %gain=150
+$wt_fm_lead = @13 %wt=7 %wt_pos=35 %wt_pos=80,6 %voices=3 %detune=14 %cutoff=127 %release=25 %rev=30 %dly=20 %gain=251
+$fmx_brass = @15 %fmx_ops=2 %fmx_algo=0 %fmx1_ratio=100 %fmx1_level=100 %fmx2_ratio=100 %fmx2_level=20 %fmx2_env=40 %fmx2_decay=20 %fmx_fb=15 %attack=10 %decay=60 %sustain=90 %release=80 %rev=15 %gain=81

@@ -1,0 +1,4 @@
+; va の音色集：ギター（#include "@va/guitar"）。o3〜o5 の旋律とリフで使う。歪ませた音と、ほかの歪ませた音色の後に足すキャビネットの EQ
+$guitar_cab = %eq_type=5 %eq_freq=25 %eq_q=7 %eq2_type=1 %eq2_freq=55 %eq2_gain=20 %eq2_q=10 %eq3_type=1 %eq3_freq=89 %eq3_gain=28 %eq3_q=10 %eq4_type=4 %eq4_freq=101 %eq4_q=7 %gain=184
+$dist_guitar = @0 %osc2=1 %osc2_oct=2 %osc2_fine=53 %osc2_mix=45 %hpf=20 %cutoff=112 %decay=120 %sustain=70 %release=12 %tdrive=70 %tdrive_type=2 %tdrive_os=1 %eq_type=5 %eq_freq=25 %eq_q=7 %eq2_type=1 %eq2_freq=55 %eq2_gain=20 %eq2_q=10 %eq3_type=1 %eq3_freq=89 %eq3_gain=28 %eq3_q=10 %eq4_type=4 %eq4_freq=101 %eq4_q=7 %rev=15 %gain=67
+$palm_guitar = @0 %osc2=1 %osc2_oct=2 %osc2_fine=53 %osc2_mix=45 %hpf=20 %cutoff=100 %decay=40 %sustain=30 %release=8 %tdrive=70 %tdrive_type=2 %tdrive_os=1 %rev=10 %gain=68

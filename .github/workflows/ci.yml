@@ -1,0 +1,80 @@
+name: CI
+
+# 開発用のプライベートリポジトリ（pikopiko-dev）と公開リポジトリ（pikopiko）で同じファイルを使う。
+#
+# - 公開リポジトリでだけ走らせる（標準のランナーは公開リポジトリなら無料）。プライベートリポジトリでは
+#   無料枠（月 2,000 分。アカウントの全リポジトリで共有）を使わないよう、ジョブごと飛ばす。開発中の検査は
+#   手元の .githooks/pre-commit が行う（書き出す物の禁止語の検査もそちら）
+# - main への push（と手での実行）だけで走らせる。PR では走らせない。ドキュメントだけの変更（*.md・docs/）では
+#   走らせない。リリースのタグ（v*）を付けたときも走る
+# - Windows でもテストする（主スレッドのスタックが 1 MB と小さい、OS の数学ライブラリの最後の桁が違う、
+#   取り出した文書の改行など、Linux だけでは見つからない違いがあるため）。macOS は検査しない
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    # タグの push ではこの絞り込みは使われない
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "LICENSE-*"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # プライベートリポジトリでは走らせない（無料枠を使わない）
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: thumbv6m-none-eabi, wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      # ランタイム層（pikopiko-runtime。音源 ay・buzzer・sfx の合成エンジンと共通の部品を含む）が
+      # std も alloc も使わないことを、実際の no_std ターゲットでビルドして確かめる（testing 機能以外）
+      - name: no_std
+        run: cargo build -p pikopiko-runtime --no-default-features --features ay,buzzer,sn76489,apu2a03,scc,dmg,sfx,libm --target thumbv6m-none-eabi
+      # 音声出力（cpal・kira）を除いた機能。wasm でも組み立てられ、ALSA なしでテストできる
+      - name: wasm
+        run: cargo build -p pikopiko --target wasm32-unknown-unknown --features serde,fluent,va,sfx,sfx-hd,mixer
+      - name: core tests
+        run: cargo test -p pikopiko-runtime --all-features && cargo test -p pikopiko --features serde,fluent,va,sfx,sfx-hd,mixer
+      - name: ALSA（cpal が Linux で使う）
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --workspace --all-features
+      # rustdoc のリンク切れ（docs.rs の文書が壊れないように）
+      - run: cargo doc --workspace --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo test -p pikopiko --no-default-features
+      # 拡張音源は既定で入るので、外したとき（E0501 になること）は機能なしのテストで確かめる
+      - run: cargo test -p pikopiko-cli --no-default-features
+      - run: cargo test -p pikopiko-cli --no-default-features --features mcp
+
+  # Windows でのテスト。書式・clippy・no_std・wasm・rustdoc は OS によらないので Linux のジョブに任せ、
+  # ここではテストだけを走らせる（Windows のランナーは公開リポジトリでも時間がかかるため）
+  test-windows:
+    # プライベートリポジトリでは走らせない（無料枠を使わない。Windows は Linux の 2 倍の速さで減る）
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --all-features
+      - run: cargo test -p pikopiko --no-default-features
+      - run: cargo test -p pikopiko-cli --no-default-features
+      - run: cargo test -p pikopiko-cli --no-default-features --features mcp

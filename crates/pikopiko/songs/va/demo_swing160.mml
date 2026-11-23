@@ -1,0 +1,439 @@
+; デモ曲：ミディアム・スウィング（160 BPM、変ロ長調、120 小節 ≒ 3 分）
+; 構成：イントロ 1-4（リズム隊だけ）→ テーマ AABA 5-36 → トランペットのソロ 37-68 → テナーのソロ 69-100
+;       → テーマ（サビから）101-116 → エンディング 117-120（全員で合わせて打ち、最後の音を落とす）
+; 和音：A は Bb6 G7 Cm7 F7 Bb7 Eb6 Cm7-F7 Bb6-G7、サビは D7 G7 C7 F7（2 小節ずつ）
+; ハネ：8 分音符は 3 連符の 2:1（「x6 y12」）で書く。ドラムもピアノも同じ。
+; 編成：トランペット（主旋律・ソロ）、テナーサックス（A は 1 オクターブ下のユニゾン、サビは背景、ソロ）、
+;       トロンボーン（3 度・7 度を半音ずつつなぐ背景）、ピアノ（ルートを省いた和音で裏拍に入れる）、
+;       ウッドベース（ウォーキング。ソロの間は別の歩き方）、
+;       ドラム（ライドのレガート、2・4 拍のハイハット、スネアのゴースト、キックのフェザリング）
+; ソロの後ろでは、ソロでない管がサビと最後の A だけ小さく背景を吹く（vel_cutoff で弱い音ほどこもる）
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_swing160.mml -o demo_swing160.wav --rate 48000
+#synth va
+#title Midnight Swing (medium swing demo)
+
+; ---- 音色 ----
+; 金管：鋸歯状波。出だしでフィルターを開いて「パッ」と鳴らし、強く吹くほど明るく（vel_cutoff）。弓のノイズを息の音に使う
+$sw_trumpet = @0 %cutoff=78 %res=12 %fenv=34 %fdecay=9 %vel_cutoff=60 %attack=3 %decay=40 %sustain=80 %release=10 %bow=8 %lfo_dest=0 %lfo_depth=8 %lfo_rate=55 %lfo_key=1 %lfo_fade=30 %rev=22 %pan=9 %gain=100
+$sw_trombone = @0 %cutoff=60 %res=10 %fenv=22 %fdecay=14 %vel_cutoff=50 %attack=6 %decay=60 %sustain=85 %release=16 %bow=5 %rev=26 %pan=6 %gain=62
+; テナーサックス：細めの矩形波に「お」の母音を少しかけ、息の音を多めに
+$sw_tenor = @2 %pw=38 %cutoff=72 %fenv=18 %fdecay=12 %vel_cutoff=45 %formant=45 %vowel=400 %formant_shift=8 %attack=4 %decay=50 %sustain=80 %release=12 %bow=14 %lfo_dest=0 %lfo_depth=10 %lfo_rate=50 %lfo_key=1 %lfo_fade=35 %rev=24 %pan=7 %gain=40
+; ピアノ：FM の鍵盤を音ごとに鳴らし分け（poly）、少しずらす
+$sw_piano = @12 %fm_ratio=100 %fm_index=7 %fm_env=45 %fm_decay=10 %decay=110 %sustain=0 %release=35 %poly=1 %humanize=15 %rev=22 %pan=10 %gain=72
+; ウッドベース：ピチカートの胴をコントラバスの高さに
+$sw_bass = @0 %poly=1 %body=90 %body_shift=0 %attack=0 %decay=28 %sustain=15 %release=14 %cutoff=62 %fenv=30 %fdecay=7 %sub=35 %rev=12 %pan=8 %gain=72
+$sw_ride = @10 %decay=70 %rev=18 %pan=11 %gain=130
+$sw_hat = @7 %decay=3 %pan=5 %gain=150
+$sw_snare = @8 %decay=12 %rev=20 %pan=7 %gain=80
+$sw_kick = @5 %decay=22 %cutoff=70 %gain=70
+$sw_crash = @10 %decay=200 %rev=30 %pan=12 %gain=55
+
+A t160 $sw_trumpet %rev_size=55 %rev_damp=45 %rev_pre=20 %master=140 q7 v12
+; イントロ（1 小節目）
+A r1  r1  r1  r1
+; テーマ A（5 小節目）
+A o4 r6 f12 g6 a+12 > d4 < a+6 g12  o4 b4 a6 g12 f4 r4  o4 r6 d+12 f6 g12 a+4 g6 d+12  o4 f2 r6 f12 g6 a12
+A o4 a+4 > d6 c12 < a+4 g+6 f12  o4 g4 d+6 c12 d+4 r4  o4 r6 c12 d+6 g12 f6 d+12 c6 < a12  o4 a+2 r2
+A o4 r6 f12 g6 a+12 > d4 < a+6 g12  o4 b4 a6 g12 f4 r4  o4 r6 d+12 f6 g12 a+4 g6 d+12  o4 f2 r6 f12 g6 a12
+A o4 a+4 > d6 c12 < a+4 g+6 f12  o4 g4 d+6 c12 d+4 r4  o4 r6 c12 d+6 g12 f6 d+12 c6 < a12  o4 a+2 r4 r6 f+12
+; テーマ B（サビ）（21 小節目）
+A o4 a4 > c6 < b12 a4 f+6 d12  o4 d2 r4 r6 b12  o5 d4 c6 < b12 a4 f6 d12  o4 g2 r4 r6 g12
+A o4 a+4 a6 g12 e4 c6 e12  o4 g2 r4 r6 f12  o4 a4 g6 f12 d+4 c6 d+12  o4 f2 r2
+; テーマ A（29 小節目）
+A o4 r6 f12 g6 a+12 > d4 < a+6 g12  o4 b4 a6 g12 f4 r4  o4 r6 d+12 f6 g12 a+4 g6 d+12  o4 f2 r6 f12 g6 a12
+A o4 a+4 > d6 c12 < a+4 g+6 f12  o4 g4 d+6 c12 d+4 r4  o4 r6 c12 d+6 g12 f6 d+12 c6 < a12  o4 a+2 r2
+; トランペットのソロ（37 小節目）
+A o4 r4 r6 f12 g6 a12 a+6 > c12  o5 d6 c12 < b6 a12 g+4 r4  o4 r6 g12 > c6 d+12 g4 f6 d+12  o5 d6 c12 < a6 f12 d+4 r4
+A o4 r6 d12 f6 a+12 > d6 f12 g+6 f12  o5 g4 f6 d+12 c4 r4  o4 a+6 > c12 d+6 g12 f6 d+12 c6 < a12  o4 a+4 r4 r6 b12 > d6 f12
+A o5 d+4 d4 r4 r6 c12  o5 d12 c12 < b12 a6 f12 g+4 b4  o5 c4 r6 < g12 a+6 > c12 d6 d+12  o5 c6 < a12 f6 d+12 c4 d4
+A o4 f4 g+6 a12 a+6 > d12 f6 g+12  o5 g2 r6 g12 f6 d+12  o5 d6 c12 < a+6 g12 a6 > c12 d+6 f12  o5 d4 r4 r6 d12 e6 f+12
+A o5 a4 f+6 d12 c4 < a6 f+12  o4 a6 > c12 d+6 e12 f+4 r4  o5 f4 d6 < b12 g4 f6 g12  o4 b6 > d12 f6 a12 g+4 g4
+A o5 e4 r6 c12 < a+6 g12 e6 c12  o4 d+6 e12 g6 a+12 > d4 c4  o4 a4 > c6 d+12 f4 d+6 c12  o4 a2 r6 f12 g6 a12
+A o4 a+6 > d12 f6 g12 a+4 g6 f12  o5 g+4 f6 d12 < b4 r4  o4 r6 a+12 > c6 d+12 g4 d+6 c12  o4 a6 > c12 < a6 f12 d+4 r4
+A o4 d6 f12 g+6 a+12 > d4 f4  o5 d+6 c12 < a+6 g12 d+4 r4  o4 g6 a+12 > c6 d+12 c6 < a12 f6 d+12  o4 a+2 r2
+; テナーのソロ（69 小節目）
+A r1  r1  r1  r1
+A r1  r1  r1  r1
+A r1  r1  r1  r1
+A r1  r1  r1  r1
+A v7 o4 c1  o4 c1  o3 b1  o3 b1
+A o3 a+1  o3 a+1  o3 a1  o3 a2 r2
+A o4 g1  o4 f1  o4 d+1  o4 d+1
+A o4 d1  o4 c1  o4 c2 c2  o4 d2 d2 v12
+; テーマ B（サビから）（101 小節目）
+A o4 a4 > c6 < b12 a4 f+6 d12  o4 d2 r4 r6 b12  o5 d4 c6 < b12 a4 f6 d12  o4 g2 r4 r6 g12
+A o4 a+4 a6 g12 e4 c6 e12  o4 g2 r4 r6 f12  o4 a4 g6 f12 d+4 c6 d+12  o4 f2 r2
+; テーマ A（109 小節目）
+A o4 r6 f12 g6 a+12 > d4 < a+6 g12  o4 b4 a6 g12 f4 r4  o4 r6 d+12 f6 g12 a+4 g6 d+12  o4 f2 r6 f12 g6 a12
+A o4 a+4 > d6 c12 < a+4 g+6 f12  o4 g4 d+6 c12 d+4 r4  o4 r6 c12 d+6 g12 f6 d+12 c6 < a12  o4 a+2 r2
+; エンディング（117 小節目）
+A o4 g4 r6 a12 r2  o4 a4 r6 b12 r2  o5 c6 c12 d6 d+12 f4 a4  o5 a+2. {a+ < f}4
+
+B $sw_tenor q7 v11
+; イントロ（1 小節目）
+B r1  r1  r1  r1
+; テーマ A（5 小節目）
+B o3 r6 f12 g6 a+12 > d4 < a+6 g12  o3 b4 a6 g12 f4 r4  o3 r6 d+12 f6 g12 a+4 g6 d+12  o3 f2 r6 f12 g6 a12
+B o3 a+4 > d6 c12 < a+4 g+6 f12  o3 g4 d+6 c12 d+4 r4  o3 r6 c12 d+6 g12 f6 d+12 c6 < a12  o3 a+2 r2
+B o3 r6 f12 g6 a+12 > d4 < a+6 g12  o3 b4 a6 g12 f4 r4  o3 r6 d+12 f6 g12 a+4 g6 d+12  o3 f2 r6 f12 g6 a12
+B o3 a+4 > d6 c12 < a+4 g+6 f12  o3 g4 d+6 c12 d+4 r4  o3 r6 c12 d+6 g12 f6 d+12 c6 < a12  o3 a+2 r4 r6 f+12
+; テーマ B（サビ）（21 小節目）
+B o3 c1  o3 c1  o2 b1  o2 b1
+B o2 a+1  o2 a+1  o2 a1  o2 a2 r2
+; テーマ A（29 小節目）
+B o3 r6 f12 g6 a+12 > d4 < a+6 g12  o3 b4 a6 g12 f4 r4  o3 r6 d+12 f6 g12 a+4 g6 d+12  o3 f2 r6 f12 g6 a12
+B o3 a+4 > d6 c12 < a+4 g+6 f12  o3 g4 d+6 c12 d+4 r4  o3 r6 c12 d+6 g12 f6 d+12 c6 < a12  o3 a+2 r2
+; トランペットのソロ（37 小節目）
+B r1  r1  r1  r1
+B r1  r1  r1  r1
+B r1  r1  r1  r1
+B r1  r1  r1  r1
+B v7 o3 c1  o3 c1  o2 b1  o2 b1
+B o2 a+1  o2 a+1  o2 a1  o2 a2 r2
+B o3 g1  o3 f1  o3 d+1  o3 d+1
+B o3 d1  o3 c1  o3 c2 c2  o3 d2 d2 v11
+; テナーのソロ（69 小節目）
+B v13 o3 r4 r6 a+12 > d6 f12 g6 a+12  o4 b4 a6 g12 f4 d4  o4 d+6 c12 < a+6 g12 f6 g12 a+4  o4 a12 a+12 a12 f6 d+12 c4 r4
+B o3 r6 d12 f6 g+12 a+4 > d4  o4 c+6 d12 c6 < a+12 g4 r4  o3 a+6 g12 d+6 c12 d+6 f12 a6 > c12  o4 d2 r4 r6 < f12
+B o3 g12 g+12 a12 a+4 > c+12 d12 f12 d4  o4 r6 b12 a6 g12 f6 d+12 d4  o4 c4 d+4 g6 f12 d+6 c12  o3 a6 > c12 d+6 f12 a4 r4
+B o4 g+6 f12 d6 < a+12 g+4 g4  o3 a+6 > c12 d+6 g12 a+4 g4  o4 f6 d+12 c6 < a+12 a6 > c12 d+6 d12  o3 a+4 r4 r6 a12 > c6 c+12
+B o4 d4 f+6 a12 > c4 < a4  o4 f+6 d12 < a6 f+12 g6 g+12 a4  o3 b4 > d6 f12 a6 g12 f6 d12  o4 g+12 a12 g+12 g6 f12 d4 r4
+B o3 g6 a+12 > c6 e12 g6 a+12 a6 g12  o4 e2 r6 e12 f6 f+12  o4 g4 f6 d+12 c6 < a12 f4  o3 a6 > c12 d+6 f12 a4 r4
+B o4 a+4 g6 f12 d4 f4  o4 r6 g+12 g6 f12 d6 < b12 g4  o3 a+6 > c12 d+6 g12 a+6 g12 d+4  o4 d6 c12 < a6 f12 d+4 r4
+B o3 r6 f12 g+6 a+12 > d6 f12 g+4  o4 g6 f12 d+6 c12 < a+4 r4  o3 g6 a+12 > c6 d+12 d6 c12 < a6 f12  o3 a+2 r2 v11
+; テーマ B（サビから）（101 小節目）
+B o3 c1  o3 c1  o2 b1  o2 b1
+B o2 a+1  o2 a+1  o2 a1  o2 a2 r2
+; テーマ A（109 小節目）
+B o3 r6 f12 g6 a+12 > d4 < a+6 g12  o3 b4 a6 g12 f4 r4  o3 r6 d+12 f6 g12 a+4 g6 d+12  o3 f2 r6 f12 g6 a12
+B o3 a+4 > d6 c12 < a+4 g+6 f12  o3 g4 d+6 c12 d+4 r4  o3 r6 c12 d+6 g12 f6 d+12 c6 < a12  o3 a+2 r2
+; エンディング（117 小節目）
+B o4 d+4 r6 d+12 r2  o4 f4 r6 f12 r2  o4 g6 g12 a+6 a12 > c4 d+4  o4 f2. {f < a+}4
+
+C $sw_trombone q8 v9
+; イントロ（1 小節目）
+C r1  r1  r1  r1
+; テーマ A（5 小節目）
+C o3 d1  o2 b1  o2 a+1  o2 a1
+C o2 g+1  o2 g1  o2 g2 a2  o2 a+2 b2
+C o3 d1  o2 b1  o2 a+1  o2 a1
+C o2 g+1  o2 g1  o2 g2 a2  o2 a+2 b2
+; テーマ B（サビ）（21 小節目）
+C o2 f+1  o2 f+1  o2 f1  o2 f1
+C o2 e1  o2 e1  o2 d+1  o2 d+2 r2
+; テーマ A（29 小節目）
+C o3 d1  o2 b1  o2 a+1  o2 a1
+C o2 g+1  o2 g1  o2 g2 a2  o2 a+1
+; トランペットのソロ（37 小節目）
+C r1  r1  r1  r1
+C r1  r1  r1  r1
+C r1  r1  r1  r1
+C r1  r1  r1  r1
+C v7 o2 f+1  o2 f+1  o2 f1  o2 f1
+C o2 e1  o2 e1  o2 d+1  o2 d+2 r2
+C o3 d1  o2 b1  o2 a+1  o2 a1
+C o2 g+1  o2 g1  o2 g2 a2  o2 a+2 b2 v9
+; テナーのソロ（69 小節目）
+C r1  r1  r1  r1
+C r1  r1  r1  r1
+C r1  r1  r1  r1
+C r1  r1  r1  r1
+C v7 o2 f+1  o2 f+1  o2 f1  o2 f1
+C o2 e1  o2 e1  o2 d+1  o2 d+2 r2
+C o3 d1  o2 b1  o2 a+1  o2 a1
+C o2 g+1  o2 g1  o2 g2 a2  o2 a+2 b2 v9
+; テーマ B（サビから）（101 小節目）
+C o2 f+1  o2 f+1  o2 f1  o2 f1
+C o2 e1  o2 e1  o2 d+1  o2 d+2 r2
+; テーマ A（109 小節目）
+C o3 d1  o2 b1  o2 a+1  o2 a1
+C o2 g+1  o2 g1  o2 g2 a2  o2 a+1
+; エンディング（117 小節目）
+C o3 a+4 r6 o4 c12 r2  o4 c4 r6 o3 b12 r2  o3 d+6 d+12 f6 f12 a4 > c4  o3 g2. {g < c}4
+
+D $sw_piano v10
+; イントロ（1 小節目）
+D r4 o4 'd g > c'6 r12 o4 'f b > e'6 r12 r4  o4 'd+ g a+ > d'6 r12 r6 o4 'd+ a > d'12 r4 r4  r4 o4 'd g > c'6 r12 o4 'f b > e'6 r12 r4  o4 'd+ g a+ > d'6 r12 r6 o4 'd+ a > d'12 r4 r4
+; テーマ A（5 小節目）
+D o4 'd g > c'6 r12 r4 r6 o4 'd g > c'12 r4  r4 o4 'f b > e'6 r12 r4 o4 'f b > e'6 r12  r6 o4 'd+ g a+ > d'12 r4 r6 o4 'd+ g a+ > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g+ > c'6 r12 r4 r6 o4 'd g+ > c'12 r4  r4 o4 'g > c d+'6 r12 r4 o4 'g > c d+'6 r12  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'6 r12 r6 o4 'f b > e'12 r4 r4
+D o4 'd g > c'6 r12 r4 r6 o4 'd g > c'12 r4  r4 o4 'f b > e'6 r12 r4 o4 'f b > e'6 r12  r6 o4 'd+ g a+ > d'12 r4 r6 o4 'd+ g a+ > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g+ > c'6 r12 r4 r6 o4 'd g+ > c'12 r4  r4 o4 'g > c d+'6 r12 r4 o4 'g > c d+'6 r12  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'6 r12 r6 o4 'f b > e'12 r4 r4
+; テーマ B（サビ）（21 小節目）
+D o4 'c f+ b'6 r12 r4 r6 o4 'c f+ b'12 r4  r4 o4 'c f+ b'6 r12 r4 o4 'c f+ b'6 r12  r6 o4 'f b > e'12 r4 r6 o4 'f b > e'12 r4  o4 'f b > e'4 r4 r6 o4 'f b > e'12 r6 o4 'f b > e'12
+D o4 'e a+ > d'6 r12 r4 r6 o4 'e a+ > d'12 r4  r4 o4 'e a+ > d'6 r12 r4 o4 'e a+ > d'6 r12  r6 o4 'd+ a > d'12 r4 r6 o4 'd+ a > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+; テーマ A（29 小節目）
+D o4 'd g > c'6 r12 r4 r6 o4 'd g > c'12 r4  r4 o4 'f b > e'6 r12 r4 o4 'f b > e'6 r12  r6 o4 'd+ g a+ > d'12 r4 r6 o4 'd+ g a+ > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g+ > c'6 r12 r4 r6 o4 'd g+ > c'12 r4  r4 o4 'g > c d+'6 r12 r4 o4 'g > c d+'6 r12  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'4 r4 r6 o4 'd g > c'12 r6 o4 'd g > c'12
+; トランペットのソロ（37 小節目）
+D o4 'd g > c'6 r12 r4 r6 o4 'd g > c'12 r4  r4 o4 'f b > e'6 r12 r4 o4 'f b > e'6 r12  r6 o4 'd+ g a+ > d'12 r4 r6 o4 'd+ g a+ > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g+ > c'6 r12 r4 r6 o4 'd g+ > c'12 r4  r4 o4 'g > c d+'6 r12 r4 o4 'g > c d+'6 r12  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'6 r12 r6 o4 'f b > e'12 r4 r4
+D o4 'd g > c'6 r12 r4 r6 o4 'd g > c'12 r4  r4 o4 'f b > e'6 r12 r4 o4 'f b > e'6 r12  r6 o4 'd+ g a+ > d'12 r4 r6 o4 'd+ g a+ > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g+ > c'6 r12 r4 r6 o4 'd g+ > c'12 r4  r4 o4 'g > c d+'6 r12 r4 o4 'g > c d+'6 r12  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'6 r12 r6 o4 'f b > e'12 r4 r4
+D o4 'c f+ b'6 r12 r4 r6 o4 'c f+ b'12 r4  r4 o4 'c f+ b'6 r12 r4 o4 'c f+ b'6 r12  r6 o4 'f b > e'12 r4 r6 o4 'f b > e'12 r4  o4 'f b > e'4 r4 r6 o4 'f b > e'12 r6 o4 'f b > e'12
+D o4 'e a+ > d'6 r12 r4 r6 o4 'e a+ > d'12 r4  r4 o4 'e a+ > d'6 r12 r4 o4 'e a+ > d'6 r12  r6 o4 'd+ a > d'12 r4 r6 o4 'd+ a > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g > c'6 r12 r4 r6 o4 'd g > c'12 r4  r4 o4 'f b > e'6 r12 r4 o4 'f b > e'6 r12  r6 o4 'd+ g a+ > d'12 r4 r6 o4 'd+ g a+ > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g+ > c'6 r12 r4 r6 o4 'd g+ > c'12 r4  r4 o4 'g > c d+'6 r12 r4 o4 'g > c d+'6 r12  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'6 r12 r6 o4 'f b > e'12 r4 r4
+; テナーのソロ（69 小節目）
+D o4 'd g > c'6 r12 r4 r6 o4 'd g > c'12 r4  r4 o4 'f b > e'6 r12 r4 o4 'f b > e'6 r12  r6 o4 'd+ g a+ > d'12 r4 r6 o4 'd+ g a+ > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g+ > c'6 r12 r4 r6 o4 'd g+ > c'12 r4  r4 o4 'g > c d+'6 r12 r4 o4 'g > c d+'6 r12  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'6 r12 r6 o4 'f b > e'12 r4 r4
+D o4 'd g > c'6 r12 r4 r6 o4 'd g > c'12 r4  r4 o4 'f b > e'6 r12 r4 o4 'f b > e'6 r12  r6 o4 'd+ g a+ > d'12 r4 r6 o4 'd+ g a+ > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g+ > c'6 r12 r4 r6 o4 'd g+ > c'12 r4  r4 o4 'g > c d+'6 r12 r4 o4 'g > c d+'6 r12  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'6 r12 r6 o4 'f b > e'12 r4 r4
+D o4 'c f+ b'6 r12 r4 r6 o4 'c f+ b'12 r4  r4 o4 'c f+ b'6 r12 r4 o4 'c f+ b'6 r12  r6 o4 'f b > e'12 r4 r6 o4 'f b > e'12 r4  o4 'f b > e'4 r4 r6 o4 'f b > e'12 r6 o4 'f b > e'12
+D o4 'e a+ > d'6 r12 r4 r6 o4 'e a+ > d'12 r4  r4 o4 'e a+ > d'6 r12 r4 o4 'e a+ > d'6 r12  r6 o4 'd+ a > d'12 r4 r6 o4 'd+ a > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g > c'6 r12 r4 r6 o4 'd g > c'12 r4  r4 o4 'f b > e'6 r12 r4 o4 'f b > e'6 r12  r6 o4 'd+ g a+ > d'12 r4 r6 o4 'd+ g a+ > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g+ > c'6 r12 r4 r6 o4 'd g+ > c'12 r4  r4 o4 'g > c d+'6 r12 r4 o4 'g > c d+'6 r12  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'6 r12 r6 o4 'f b > e'12 r4 r4
+; テーマ B（サビから）（101 小節目）
+D o4 'c f+ b'6 r12 r4 r6 o4 'c f+ b'12 r4  r4 o4 'c f+ b'6 r12 r4 o4 'c f+ b'6 r12  r6 o4 'f b > e'12 r4 r6 o4 'f b > e'12 r4  o4 'f b > e'4 r4 r6 o4 'f b > e'12 r6 o4 'f b > e'12
+D o4 'e a+ > d'6 r12 r4 r6 o4 'e a+ > d'12 r4  r4 o4 'e a+ > d'6 r12 r4 o4 'e a+ > d'6 r12  r6 o4 'd+ a > d'12 r4 r6 o4 'd+ a > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+; テーマ A（109 小節目）
+D o4 'd g > c'6 r12 r4 r6 o4 'd g > c'12 r4  r4 o4 'f b > e'6 r12 r4 o4 'f b > e'6 r12  r6 o4 'd+ g a+ > d'12 r4 r6 o4 'd+ g a+ > d'12 r4  o4 'd+ a > d'4 r4 r6 o4 'd+ a > d'12 r6 o4 'd+ a > d'12
+D o4 'd g+ > c'6 r12 r4 r6 o4 'd g+ > c'12 r4  r4 o4 'g > c d+'6 r12 r4 o4 'g > c d+'6 r12  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'4 r4 r6 o4 'd g > c'12 r6 o4 'd g > c'12
+; エンディング（117 小節目）
+D r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'f a > c e'6 r12 r6 o4 'f b > e'12 r4 r4  r4 o4 'd+ g a+ > d'6 r12 o4 'd+ a > d'6 r12 r4  o4 'd g > c'1
+
+E $sw_bass q7 v13
+; イントロ（1 小節目）
+E o1 a+4 > d4 g4 f4  o2 c4 d+4 f4 a4  o2 a+4 f4 g4 b4  o2 c4 d+4 f4 < b4
+; テーマ A（5 小節目）
+E o1 a+4 > d4 f4 g+4  o2 g4 f4 d4 < b4  o2 c4 d+4 g4 f+4  o2 f4 a4 > c4 < b4
+E o2 a+4 a4 g4 f4  o2 d+4 g4 a+4 b4  o3 c4 < g4 f4 a4  o2 a+4 f4 g4 < b4
+E o1 a+4 > d4 f4 g+4  o2 g4 f4 d4 < b4  o2 c4 d+4 g4 f+4  o2 f4 a4 > c4 < b4
+E o2 a+4 a4 g4 f4  o2 d+4 g4 a+4 b4  o3 c4 < g4 f4 a4  o2 a+4 f4 d4 c+4
+; テーマ B（サビ）（21 小節目）
+E o2 d4 f+4 a4 > c4  o2 b4 a4 f+4 g+4  o2 g4 b4 > d4 f4  o2 e4 d4 < b4 > c+4
+E o2 c4 e4 g4 a+4  o2 a4 g4 e4 f+4  o2 f4 a4 > c4 d+4  o2 d4 c4 < a4 b4
+; テーマ A（29 小節目）
+E o1 a+4 > d4 f4 g+4  o2 g4 f4 d4 < b4  o2 c4 d+4 g4 f+4  o2 f4 a4 > c4 < b4
+E o2 a+4 a4 g4 f4  o2 d+4 g4 a+4 b4  o3 c4 < g4 f4 a4  o2 a+4 f4 g4 < b4
+; トランペットのソロ（37 小節目）
+E o1 a+4 > c4 d4 f+4  o2 g4 d4 f4 b4  o3 c4 < a+4 g4 f+4  o2 f4 d+4 c4 < b4
+E o1 a+4 > d4 f4 e4  o2 d+4 c4 < a+4 b4  o2 c4 d+4 f4 < b4  o1 a+4 > d4 g4 < b4
+E o1 a+4 > d4 f4 g+4  o2 g4 f4 d4 < b4  o2 c4 d+4 g4 f+4  o2 f4 a4 > c4 < b4
+E o2 a+4 a4 g4 f4  o2 d+4 g4 a+4 b4  o3 c4 < g4 f4 a4  o2 a+4 f4 d4 c+4
+E o2 d4 a4 f+4 d+4  o2 d4 c4 < a4 > c+4  o2 d4 f4 g4 b4  o3 d4 c4 < b4 g+4
+E o2 g4 e4 c4 c+4  o2 d4 e4 g4 f+4  o2 f4 c4 d+4 a4  o2 c4 d+4 d4 < b4
+E o1 a+4 > c4 d4 f+4  o2 g4 d4 f4 b4  o3 c4 < a+4 g4 f+4  o2 f4 d+4 c4 < b4
+E o1 a+4 > d4 f4 e4  o2 d+4 c4 < a+4 b4  o2 c4 d+4 f4 < b4  o1 a+4 > d4 g4 < b4
+; テナーのソロ（69 小節目）
+E o1 a+4 > d4 f4 g+4  o2 g4 f4 d4 < b4  o2 c4 d+4 g4 f+4  o2 f4 a4 > c4 < b4
+E o2 a+4 a4 g4 f4  o2 d+4 g4 a+4 b4  o3 c4 < g4 f4 a4  o2 a+4 f4 g4 < b4
+E o1 a+4 > c4 d4 f+4  o2 g4 d4 f4 b4  o3 c4 < a+4 g4 f+4  o2 f4 d+4 c4 < b4
+E o1 a+4 > d4 f4 e4  o2 d+4 c4 < a+4 b4  o2 c4 d+4 f4 < b4  o2 a+4 f4 d4 c+4
+E o2 d4 f+4 a4 > c4  o2 b4 a4 f+4 g+4  o2 g4 b4 > d4 f4  o2 e4 d4 < b4 > c+4
+E o2 c4 e4 g4 a+4  o2 a4 g4 e4 f+4  o2 f4 a4 > c4 d+4  o2 d4 c4 < a4 b4
+E o1 a+4 > c4 d4 f+4  o2 g4 d4 f4 b4  o3 c4 < a+4 g4 f+4  o2 f4 d+4 c4 < b4
+E o1 a+4 > d4 f4 e4  o2 d+4 c4 < a+4 b4  o2 c4 d+4 f4 < b4  o2 a+4 f4 d4 c+4
+; テーマ B（サビから）（101 小節目）
+E o2 d4 a4 f+4 d+4  o2 d4 c4 < a4 > c+4  o2 d4 f4 g4 b4  o3 d4 c4 < b4 g+4
+E o2 g4 e4 c4 c+4  o2 d4 e4 g4 f+4  o2 f4 c4 d+4 a4  o2 c4 d+4 d4 < b4
+; テーマ A（109 小節目）
+E o1 a+4 > d4 f4 g+4  o2 g4 f4 d4 < b4  o2 c4 d+4 g4 f+4  o2 f4 a4 > c4 < b4
+E o2 a+4 a4 g4 f4  o2 d+4 g4 a+4 b4  o3 c4 < g4 f4 a4  o2 a+4 f4 d4 < b4
+; エンディング（117 小節目）
+E o2 c4 d+4 f4 a4  o2 d4 f4 g4 b4  o3 c4 < g4 f4 a4  o1 a+6 r12 r4 r2
+
+F $sw_ride o4
+; イントロ（1 小節目）
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+; テーマ A（5 小節目）
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+; テーマ B（サビ）（21 小節目）
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+; テーマ A（29 小節目）
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+; トランペットのソロ（37 小節目）
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+; テナーのソロ（69 小節目）
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+; テーマ B（サビから）（101 小節目）
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+; テーマ A（109 小節目）
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12
+; エンディング（117 小節目）
+F v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  v12 c4 v15 c6 v10 c12 v12 c4 v15 c6 v10 c12  r1
+
+G $sw_hat o4 v8
+; イントロ（1 小節目）
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+; テーマ A（5 小節目）
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+; テーマ B（サビ）（21 小節目）
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+; テーマ A（29 小節目）
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+; トランペットのソロ（37 小節目）
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+; テナーのソロ（69 小節目）
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+; テーマ B（サビから）（101 小節目）
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+; テーマ A（109 小節目）
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4
+; エンディング（117 小節目）
+G r4 c4 r4 c4  r4 c4 r4 c4  r4 c4 r4 c4  r1
+
+H $sw_snare o4
+; イントロ（1 小節目）
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+; テーマ A（5 小節目）
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+; テーマ B（サビ）（21 小節目）
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+; テーマ A（29 小節目）
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+; トランペットのソロ（37 小節目）
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+; テナーのソロ（69 小節目）
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12
+H v6 r4 r6 c12 r6 c12 r4  v5 r2 r6 c12 r6 v7 c12  v6 r4 r6 c12 r6 c12 r4  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+; テーマ B（サビから）（101 小節目）
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+; テーマ A（109 小節目）
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4
+H v5 r4 r6 c12 r4 r6 c12  v5 r2 r6 c12 r4  v5 r4 r6 c12 r4 r6 c12  v6 r4 v7 c6 c12 v8 c6 c12 v10 c6 c12
+; エンディング（117 小節目）
+H v11 c4 r6 c12 r2  v11 c4 r6 c12 r2  v10 c6 c12 c6 c12 c4 c4  v12 c6 r12 r4 r2
+
+I $sw_kick o1
+; イントロ（1 小節目）
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+; テーマ A（5 小節目）
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+; テーマ B（サビ）（21 小節目）
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+; テーマ A（29 小節目）
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+; トランペットのソロ（37 小節目）
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+; テナーのソロ（69 小節目）
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+; テーマ B（サビから）（101 小節目）
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+; テーマ A（109 小節目）
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+I v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4  v4 g4 g4 g4 g4
+; エンディング（117 小節目）
+I v9 g4 r6 g12 r2  v9 g4 r6 g12 r2  v8 g6 g12 g6 g12 g4 g4  v11 g6 r12 r4 r2
+
+J $sw_crash o4
+; イントロ（1 小節目）
+J r1  r1  r1  r1
+; テーマ A（5 小節目）
+J v10 c1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+; テーマ B（サビ）（21 小節目）
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+; テーマ A（29 小節目）
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+; トランペットのソロ（37 小節目）
+J v10 c1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+; テナーのソロ（69 小節目）
+J v10 c1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+; テーマ B（サビから）（101 小節目）
+J v10 c1  r1  r1  r1
+J r1  r1  r1  r1
+; テーマ A（109 小節目）
+J r1  r1  r1  r1
+J r1  r1  r1  r1
+; エンディング（117 小節目）
+J r1  r1  r1  v10 c1

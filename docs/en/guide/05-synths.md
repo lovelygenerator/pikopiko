@@ -1,0 +1,457 @@
+# Synths
+
+## Built-in synths and choosing one
+
+Choose the synth to play with `#synth` at the top of the song. If nothing is written, it is `basic`. A synth is software that makes sound; in the Rust API, the common interface of synths is the `Synth` trait, and its description is `SynthSpec` (`pikopiko::synth`).
+
+| Synth | Contents |
+| --- | --- |
+| `basic` | The standard. Up to 26 tracks, with 6 tones on any track |
+| `ay-3-8912` | AY-3-8910/8912 (ZX Spectrum 128, Amstrad CPC, MSX and others). 3 channels, shared noise, hardware envelope |
+| `ym2149` | YM2149 (Atari ST and others). AY-compatible, with a 32-step envelope |
+| `buzzer` | A piezo buzzer (for microcontrollers without a DAC). One sound at a time, mixing tracks by switching among them at short intervals ([Piezo buzzer (buzzer)](#piezo-buzzer-buzzer)) |
+| `sn76489` | TI SN76489 (Master System, Mega Drive, Game Gear, BBC Micro). 3 pulse waves + 1 noise, 10-bit dividers, attenuation in 2 dB steps ([SN76489](#sn76489)). Available with the `sn76489` feature of `pikopiko`, or the `sn76489` feature of the CLI and MCP (on by default) |
+| `2a03` | The APU of the Famicom / NES (Ricoh 2A03. No DPCM). 2 pulse, 1 triangle, 1 noise, with sweep ([2A03](#2a03)). Aliases `apu`, `nes`, `famicom`. Available with the `apu2a03` feature of `pikopiko`, or the `apu2a03` feature of the CLI and MCP (on by default) |
+| `scc` | Konami SCC (an MSX cartridge). A 5-channel wave-memory synth whose waveforms you can make with `@wave` ([SCC](#scc)). Available with the `scc` feature of `pikopiko`, or the `scc` feature of the CLI and MCP (on by default) |
+| `dmg` | The APU of the Game Boy (DMG). 2 pulse (A has sweep), 1 wave memory, 1 noise ([Game Boy (dmg)](#game-boy-dmg)). Aliases `gameboy`, `gb`. Available with the `dmg` feature of `pikopiko`, or the `dmg` feature of the CLI and MCP (on by default) |
+| `va` | An extension synth (optional). A virtual-analog synth (imitating an analog synthesizer). For synth music such as trance. Available with the `va` feature of `pikopiko`, or the `va` feature of the CLI and MCP (on by default) ([The `va` extension synth](06-va.md)) |
+| `sfx` | A sound-effect synth (optional). Plays retro (8-bit style) sound effects once, from sfxr-style parameters. Available with the `sfx` feature of `pikopiko`, or the `sfx` feature of the CLI and MCP (on by default) ([Sound-effect synth sfx (retro)](07-sfx.md#sound-effect-synth-sfx-retro)) |
+| `sfx-hd` | A sound-effect synth (optional). Plays modern sound effects once, from a patch of 4 stacked layers. Available with the `sfx-hd` feature of `pikopiko`, or the `sfx-hd` feature of the CLI and MCP (on by default) ([Sound-effect synth sfx-hd (modern)](07-sfx.md#sound-effect-synth-sfx-hd-modern)) |
+
+For the details of each synth's tones, parameters and options, see [chapter 8 of spec.md](../spec.md#8-synths), or check with `pikopiko synths`.
+
+A sample song made with `basic` alone is `crates/pikopiko/songs/basic/demo_hard_bounce.mml` (155 BPM, a 32-bar 8-bit hard bounce). It uses a kick made by dropping a triangle wave's pitch sharply, noise claps and hi-hats, arpeggio, and a riser with portamento and detune. A version of the same song remade with `va`, and a version with only the tones swapped to `va`, are in the list of demo songs in [The `va` extension synth](06-va.md).
+
+### Using it from the library
+
+For a song that has `#synth`, `Player::new()` and `render_to_vec()` use that synth automatically. The calling code can be the same as for `basic`.
+
+```rust
+let song = pikopiko::compile("#synth ay\nA t150 o5 l8 cdefgab>c")?;
+assert_eq!(song.synth.name, "ay-3-8912");          // an alias is turned into the official name
+assert_eq!(song.synth.get("clock"), Some("1773400")); // omitted options are filled with defaults
+let mut player = pikopiko::Player::new(std::sync::Arc::new(song), 48_000);
+```
+
+### Tone libraries (`#include "@basic/…"`, `#include "@ay/…"`, `#include "@buzzer/…"`)
+
+`basic`, AY / YM and `buzzer` have a **tone library** collecting tones commonly used in chiptune. Writing `#include "@basic/<kind>"` (`@ay/<kind>` for AY / YM) at the top of the song loads the definitions of that kind of tone (macros and `@env`, `@vib`, `@arp`, `@detune`), and you can call `$name` in a track.
+
+```text
+#include "@basic/lead"
+#include "@basic/bass"
+#include "@basic/drums"
+A t150 $pulse_lead v12 o5 l8 c d e g a4 g4
+B $tri_bass v15 o2 l8 [c c >c< c]2
+C $tri_kick v15 o1 l4 [a]4
+D $noise_hat v9 o1 l8 [a]8
+```
+
+| Synth | Name to include | Tones |
+| --- | --- | --- |
+| `basic` | `@basic/lead` | `pulse_lead` (25% pulse wave, vibrato applied after a delay), `thin_lead` (a thin 12.5% pulse wave), `square_lead` (50% pulse wave) |
+| `basic` | `@basic/pluck` | `pulse_pluck`, `echo_pluck` (the tail lingers a little), `tri_pluck` (triangle wave) |
+| `basic` | `@basic/bell` | `chip_bell`, `tri_bell` (triangle wave, one octave higher only at the start), `soft_bell` (soft) |
+| `basic` | `@basic/bass` | `tri_bass` (triangle wave), `pulse_bass` (pulse wave), `thin_bass` (a thin 25% sound) |
+| `basic` | `@basic/kick` | `tri_kick` (drops a triangle wave's pitch sharply), `short_kick` (short and tight), `pulse_kick` (pulse wave) |
+| `basic` | `@basic/snare` | `noise_snare`, `tone_snare` (with body resonance), `short_snare` (short and dry) |
+| `basic` | `@basic/hat` | `noise_hat`, `open_hat` (the tail lingers), `tick_hat` (very short) |
+| `basic` | `@basic/crash` | `noise_crash` (rings after release), `long_crash` (longer still), `splash` (shorter) |
+| `basic` | `@basic/tom` | `tri_tom`, `low_tom` (low and long), `pulse_tom` (pulse wave) |
+| `basic` | `@basic/drums` | All of `@basic/kick`, `snare`, `hat`, `crash` and `tom` |
+| `basic` | `@basic/all` | All of `basic` |
+| AY / YM | `@ay/lead` | `ay_lead`, `ay_swell_lead` (rises slowly), `ay_square_lead` (an octave higher is mixed in now and then) |
+| AY / YM | `@ay/pluck` | `ay_pluck`, `ay_octave_pluck` (one octave higher only at the start), `ay_stab_pluck` (cuts off quickly) |
+| AY / YM | `@ay/bell` | `ay_bell`, `ay_short_bell` (fades quickly), `ay_chime` (a short chime) |
+| AY / YM | `@ay/bass` | `ay_bass`, `ay_pluck_bass`, `ay_thin_bass` (a thin sound one octave higher) |
+| AY / YM | `@ay/kick` | `ay_kick`, `ay_short_kick` (short and tight), `ay_noise_kick` (with noise) |
+| AY / YM | `@ay/snare` | `ay_snare` (pulse wave and noise), `ay_short_snare` (short and dry), `ay_tone_snare` (stronger body resonance) |
+| AY / YM | `@ay/hat` | `ay_hat`, `ay_open_hat` (the tail lingers), `ay_tick_hat` (very short) |
+| AY / YM | `@ay/crash` | `ay_crash` (rings after release), `ay_long_crash` (longer still), `ay_splash` (shorter) |
+| AY / YM | `@ay/tom` | `ay_tom`, `ay_low_tom` (low and long), `ay_noise_tom` (with noise) |
+| AY / YM | `@ay/drums` | All of `@ay/kick`, `snare`, `hat`, `crash` and `tom` |
+| AY / YM | `@ay/all` | All of AY / YM |
+| `buzzer` | `@buzzer/lead` | `buzz_lead` (50% pulse wave, vibrato applied after a delay), `buzz_thin_lead` (a thin 12.5% pulse wave), `buzz_octave_lead` (jumps an octave up every few frames) |
+| `buzzer` | `@buzzer/bass` | `buzz_bass` (50% pulse wave), `buzz_pulse_bass` (25% pulse wave), `buzz_walk_bass` (jumps an octave up) |
+| `buzzer` | `@buzzer/all` | All of `buzzer` |
+
+- `buzzer` has a fixed volume and cannot make noise, so it has only the monophonic `lead` and `bass`. Its tones are made with the waveform (duty ratio), vibrato and arpeggio, and `@env` is not written. In lists and completion they also appear in the short alias form `@beep/lead` (either reads).
+- A tone decides the waveform (`@n`) and all of `@env`, `@vib`, `@arp` and `@detune` (`off` for those not used). Switching tones does not leave the effects of the previous tone.
+- Volume (`v`) is not decided. These two synths have no `%gain`, so the volume is decided by the song's `v`.
+- The noise pitch of AY / YM is the synth-wide `%noise` (one noise is shared by all channels), so a tone does not decide it. `@ay/…` can also be used in a YM2149 song.
+- Every synth here is monophonic, so there are no kinds that play as chords (pad, chord, keys).
+- The list is in `pikopiko library` (`--json`), the MCP `list_synths` (`library`) and `get_tones`, and from the library, `pikopiko::composer::library::tones(&pikopiko::synth::BASIC)`.
+- They can also be measured with the tone-measuring tools (`pikopiko tone`, the MCP `measure_tone`). Definition lines such as `@env` can be placed before the tone, and a library tone needs only its name, like `$pulse_pluck` (even in a YM2149 song, `$ay_lead` alone loads `@ay/…`). These two synths have no `%gain`, so volume, peak and band shares are not compared with the targets, and no volume fix is given ([Measuring a tone with numbers](06-va.md#measuring-a-tone-with-numbers)).
+
+## AY-3-8912 / YM2149
+
+### Writing for the AY-3-8912
+
+```text
+#synth ay-3-8912 clock=1773400 pan=abc
+A t150 @0 v13 o5 l8 [c e g >c<]2
+B %env=1 %env_shape=10 %env_period=600 o3 c1
+C @1 %noise=4 v10 l16 [c r r c]4
+```
+
+- Up to 3 tracks. Tracks A, B and C become channels A, B and C.
+- `@0` = pulse wave, `@1` = noise, `@2` = pulse wave + noise.
+- On a track with `%env=1`, the volume becomes the hardware envelope (`v` is ignored). The envelope's shape and period (`%env_shape`, `%env_period`) and the noise period (`%noise`) are **one for the whole synth**, so writing them from any track changes the whole.
+- Pitch is made by dividing the clock by an integer, so the slight pitch deviations of real hardware appear. A note too low to produce gives warning W0501.
+- Set `clock` to match the machine (ZX Spectrum 128 = 1773400, MSX = 1789772, Amstrad CPC = 1000000, YM2149 of the Atari ST = 2000000).
+
+### Stereo and mute
+
+- With `pan=abc`, A goes to the left, B to the center and C to the right. With `pan=mono` (the default), all channels are in the center. The `pan` option only decides each channel's initial position, and `%pan=0–16` (0 = left, 8 = center, 16 = right) can change it per track. `%pan` can also be used with `basic`.
+- You do not need to choose among the 6 arrangements by name. In MML, channels A, B and C are decided by the order the tracks are written, so just write the track you want on the left first.
+- `%pan` is an extension not in a real AY, and changing it midway may cause a pop noise. For the list of drawbacks and limits, see [spec.md 8.4](../spec.md#84-pan-pan-and-its-limitations).
+- When playing by writing registers directly, change the pan position with `AySynth::set_pan(ch, position)` (held separately from the registers).
+- `Command::SetMute` and `Command::SetSolo` work per channel. Even when muted, the shared parts such as noise and envelope keep advancing, so the sound of the other channels does not change.
+
+### Operating the AY directly with registers
+
+The AY itself is `synth::ay::AySynth` of the `pikopiko-runtime` crate (the `ay` feature), which holds its internal state as registers R0–R15. MML notes are expressed as register writes, and like existing data for the ZX Spectrum and others, you can also play by writing registers directly.
+
+```rust
+use pikopiko_runtime::synth::ay::{AySynth, AyConfig};
+use pikopiko_runtime::Synth;
+
+let mut ay = AySynth::new(AyConfig::ay(), 44_100, 3);  // 1,773,400 Hz, mono
+ay.write_register(0, 252);   // period of channel A (low)
+ay.write_register(1, 0);     // period of channel A (high 4 bits)
+ay.write_register(8, 15);    // volume of channel A: 15
+let frame = ay.next(0b111);  // one frame
+```
+
+- Writing to R13 restarts the envelope from the beginning, as on real hardware. R14 and R15 (the I/O ports) only hold values.
+- `AyConfig { variant, clock_hz, pan }` decides the clock and stereo placement. The default clock is `pikopiko_runtime::synth::ay::DEFAULT_CLOCK_HZ` (1,773,400 Hz).
+
+## SN76489
+
+The PSG of the Master System, Mega Drive, Game Gear, BBC Micro and others. It has 3 pulse-wave channels (tracks A–C) and 1 noise channel (track D). You can try the same constraints as the real hardware, as they are.
+
+```text
+#synth sn76489
+A t140 o4 l8 [c e g >c<]4
+D t140 %noise_mode=0 %noise_rate=1 l8 [c r c c]4
+```
+
+- The 4th track (D) is always noise and has no pitch (only the volume and rhythm of notes matter). The kind of noise is `%noise_mode` (0 = periodic noise, 1 = white noise), and the speed is `%noise_rate` (0–2 = clock ÷ 512, 1024, 2048, 3 = linked to the pitch of track C). Writing either resets the noise shift register to its initial value.
+- Pitch is decided by a 10-bit divider value (1–1023), so higher notes have coarser steps. Low notes (below about 110 Hz) cannot be produced, and a note outside the range gives a diagnostic.
+- Volume is a 4-bit attenuation in 2 dB steps. `v15` is the maximum and `v0` is silent.
+- Change the clock with `clock=` (NTSC = 3579545 (default), PAL = 3546893, BBC Micro = 4000000). The Game Gear's left-right placement is held with `%pan` (0–16) in place of the real hardware's register.
+- The implementation is `synth::sn76489::Sn76489Synth` of `pikopiko-runtime` (the `sn76489` feature, `no_std`, heap-free). With `write_tone`, `write_attenuation` and `write_noise` you can play by writing register-equivalent values directly.
+
+## 2A03
+
+The APU of the Famicom / NES (Ricoh 2A03). 2 pulse channels (tracks A and B), 1 triangle channel (track C) and 1 noise channel (track D). DPCM (sample playback) is not included (for samples, use another synth such as the drums of `basic` or `va`).
+
+```text
+#synth 2a03
+A t150 o4 l8 @2 [c e g >c<]4
+B t150 o4 l8 @1 %sweep_shift=3 %sweep_period=1 %sweep_neg=1 [e g >c e<]4
+C t150 o3 l4 [c g]4
+D t150 %noise_mode=1 %noise_period=9 l8 [c r c c]4
+```
+
+- The tone number `@n` is the pulse duty (0 = 12.5%, 1 = 25%, 2 = 50% (default), 3 = 75%). The triangle and noise tracks ignore the tone. With `@duty`, the duty can be switched frame by frame for each note (a Famicom staple).
+- The pulse pitch is an 11-bit timer (clock ÷ 16 ÷ (timer + 1)), and the triangle has half that frequency. A pulse with a timer below 8 does not sound, as on real hardware. The triangle cannot change volume, only two levels: `v0`, or `v1` and above. As on real hardware, when a triangle note is stopped it stops at the height in the middle of the wave, and the next note continues from there (no pop at the break between notes).
+- Noise (track D) has no pitch. `%noise_period` (0–15, the index of the real hardware's period table) decides the speed, and `%noise_mode` (0 = long period, 1 = short period, a metallic sound) decides the kind.
+- Sweep (`%sweep_shift`, `%sweep_period`, `%sweep_neg`) works on pulses. It runs at 120 Hz, `%sweep_neg=0` is the direction where the pitch falls (the real hardware's addition) and `1` is the direction where it rises. When the target exceeds the range, it stops sounding. **The directions of 0 and 1 are opposite to `dmg`** (both as in the real hardware's registers), so check the direction when copying MML from other synths or tools. Even if you move the pitch with vibrato or portamento, the amount moved by the sweep is kept. Real hardware does not sound pulses lower than about 109 Hz even when the sweep is not used (`%sweep_shift=0`), but here it does (so that low pulses do not silently disappear).
+- Change the clock with `clock=` (NTSC = 1789773 (default), PAL = 1662607). Left-right placement is not in real hardware, so it is held with `%pan` (0–16).
+- The implementation is `synth::apu2a03::Apu2a03Synth` of `pikopiko-runtime` (the `apu2a03` feature, `no_std`, heap-free). With `write_timer`, `write_volume`, `write_duty` and `write_noise` you can write register-equivalent values directly.
+
+## SCC
+
+The wave-memory synth of Konami's MSX cartridge. Each of 5 channels (tracks A–E) has a waveform of 32 samples (signed 8-bit). Waveforms can be made with `@wave`, and the built-in waveforms can also be chosen with `@0`–`@7`.
+
+```text
+#synth scc
+@wave tri = 0 16 32 48 64 80 96 112 127 112 96 80 64 48 32 16 0 -16 -32 -48 -64 -80 -96 -112 -128 -112 -96 -80 -64 -48 -32 -16
+A t140 o4 l8 @wave tri [c e g >c<]4
+B t140 o3 l4 @3 [c g]4
+```
+
+- `@wave name = value …` takes exactly 32 signed 8-bit values (-128 to 127). Where you write `@wave name` in a track, the channel's wave memory is rewritten. `@n` (a tone) also rewrites the wave memory, so whichever is written later remains. The built-in waveforms are 0 = sine, 1 = triangle, 2 = sawtooth, 3 = pulse (default), 4 = 25% pulse, 5 = 12.5% pulse, 6 = organ, 7 = odd harmonics.
+- Pitch is a 12-bit period (clock ÷ 32 ÷ (period + 1)), and volume is 4 bits (`v0`–`v15`, linear).
+- On real hardware, the 5th channel shares its waveform with the 4th. By default all 5 channels are independent, and with `%share=1` it is the same as real hardware (track E uses track D's waveform).
+- The clock is `clock=` (the default is the MSX's 3579545). Left-right placement is not in real hardware, so it is held with `%pan` (0–16).
+- The implementation is `synth::scc::SccSynth` of `pikopiko-runtime` (the `scc` feature, `no_std`, heap-free). Write values directly with `write_period` and `write_volume`, and rewrite the wave memory with `Synth::set_wave`.
+
+## Game Boy (dmg)
+
+The APU of the Game Boy (DMG). 2 pulse channels (tracks A and B. A has sweep), 1 wave-memory channel (track C) and 1 noise channel (track D). Aliases `gameboy`, `gb`.
+
+```text
+#synth dmg
+A t150 o4 l8 @1 %sweep_shift=2 %sweep_period=2 [c e g >c<]4
+C t150 o3 l4 @1 [c g]4
+D t150 %noise_shift=3 %noise_div=2 %noise_width=1 l8 [c r c c]4
+```
+
+- The pulse tone number `@n` is the duty (0 = 12.5%, 1 = 25%, 2 = 50% (default), 3 = 75%). The `@n` of track C chooses a built-in waveform (0–7, in the same order as SCC), and you can also swap in your own waveform with `@wave`. A waveform is 32 **4-bit** values, and of the signed 8-bit values of `@wave` only the upper 4 bits are used.
+- The pulse pitch is an 11-bit value X (frequency = 131072 ÷ (2048 − X)). The wave channel has half the pulse's frequency for the same X. Volume is 4 bits. However, track C has 4 levels (`v0` = silent, 1–5 = 25%, 6–10 = 50%, 11–15 = 100%).
+- Noise (track D) has no pitch. `%noise_shift` (0–15. 14 and 15 stop the noise, as on real hardware) and `%noise_div` (0–7) decide the speed, and `%noise_width` (0 = 15-bit, 1 = 7-bit, a metallic sound) decides the kind.
+- Sweep (`%sweep_shift`, `%sweep_period`, `%sweep_neg`) works on track A. If `%sweep_period` is 1–7, it moves every (value) times at 128 Hz, and 0 means no sweep (the meaning of the value is the same as the real hardware's register; it differs from the "every (value + 1) times" of `2a03`). The default `%sweep_period` is 0, so when using the sweep, write 1 or more together with `%sweep_shift`. `%sweep_neg=0` is the direction where the pitch rises, and `1` where it falls (the same as real hardware). **The directions of 0 and 1 are opposite to `2a03`**, so check the direction when copying. Even if you move the pitch with vibrato or portamento, the amount moved by the sweep is kept.
+- The clock is `clock=` (default 4194304). In place of the real hardware's per-channel left-right switch, it holds `%pan` (0–16).
+- The implementation is `synth::dmg::DmgSynth` of `pikopiko-runtime` (the `dmg` feature, `no_std`, heap-free).
+
+## Piezo buzzer (buzzer)
+
+On a microcontroller with no DAC (such as the ESP32-S3), you can make sound by connecting a PWM pulse wave to a piezo buzzer (a **passive** buzzer). The built-in synth `buzzer` (alias `beep`) is the synth for that. It makes no waveform; it only decides "the frequency and tone (duty ratio) to sound now". The microcontroller reflects that in the PWM (the ESP32's LEDC, the RP2040's PWM and so on) frequency and duty ratio. An active buzzer with a built-in oscillator cannot produce pitches, so it cannot be used.
+
+### Writing a song
+
+```mml
+#synth buzzer slot=20
+A t150 o5 l8 c e g >c< b g e d
+B @1 o3 l4 c g a f
+```
+
+- A buzzer can sound **only one note at a time**. If 2 or more tracks (up to 4) are sounding, it switches among them in turn every `slot` milliseconds (default 16) and mixes them into one sound (a fast arpeggio). If only one is sounding, it does not switch. A guide is 2–3 tracks of melody and bass (the more there are, the longer the gap before each one sounds again).
+- The tones are `@0` = 50% duty ratio (default), `@1` = 25%, `@2` = 12.5%. On a piezo buzzer, changing the duty ratio changes the timbre (harmonics) more than the volume.
+- Volumes `v1`–`v15` all sound at the same level (`v0` is silent). `@env` can be used to separate notes (staccato and so on). The volume setting (off, low, high and so on) is decided by the calling side with the circuit or PWM.
+- `@vib`, `@detune`, `{ }` and `@arp` work. There is no noise tone and no chord (`'c e g'`).
+- When played on a PC (the CLI, `Player`), it plays as the same switching pulse wave as real hardware (a reproduction of a real buzzer).
+
+### Sound effects take priority over the BGM
+
+When a sound effect is played with a sound-effect interrupt ([Sound-effect interrupts, markers and notices](03-playback.md#sound-effect-interrupts-markers-and-notices)), only the channel the sound effect borrowed is sounded while it plays (the BGM is no longer heard). When the sound effect ends, it returns to switching among the BGM's tracks. `Interrupt` tells the synth the borrowed channels with `Synth::set_sfx_mask` when a sound effect starts and when it stops.
+
+To play on a microcontroller, see [Playing on microcontrollers and Wasm](08-embedded.md#playing-the-piezo-buzzer).
+
+## Adding your own synth (Synth)
+
+You can add a synth from the calling crate (a game, say). Prepare a `Synth` (the entity that makes sound) and a `SynthSpec` (a description for checking), and pass them to `CompileOptions::synths` together with the list of synths (`synth::ALL`). Build the `Player` with `Player::with_spec` (for the mixer and kira, pass that `Player` with `play_player` and the like). For pre-rendering, use `render_to_vec_with(&song, sr, (MY_SYNTH.create)(&song.synth, sr, number of tracks))`.
+
+```rust
+use pikopiko::synth::{self, ParamInfo, Scope, Synth, SynthConfig, SynthSpec, ToneInfo};
+use pikopiko::text::{Catalog, Seg};
+
+/// A synth with only pulse waves. One note per channel (= track).
+struct MySynth {
+    sample_rate: f32,
+    ch: Vec<Channel>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Channel {
+    phase: f32,
+    step: f32,
+    amp: f32,
+    duty: f32,
+    key: u8,
+    cents_q8: i32,
+}
+
+impl Channel {
+    fn retune(&mut self, sample_rate: f32) {
+        let cents = self.cents_q8 as f32 / 256.0;
+        let hz = pikopiko::player::voice::key_to_hz(self.key) as f32 * (cents / 1200.0).exp2();
+        self.step = hz / sample_rate;
+    }
+}
+
+impl Synth for MySynth {
+    fn channels(&self) -> usize {
+        self.ch.len()
+    }
+    fn reset(&mut self) {
+        // silence all channels, tone and parameters at their defaults (no allocation)
+        for c in &mut self.ch {
+            *c = Channel {
+                duty: 0.5,
+                ..Channel::default()
+            };
+        }
+    }
+    fn set_tone(&mut self, _ch: usize, _tone: u8) {} // @n (only one tone)
+    fn set_param(&mut self, ch: usize, param: u8, value: u32) {
+        // %name=value. param is an index into SynthSpec::params
+        if param == 0 {
+            self.ch[ch].duty = [0.125, 0.25, 0.5, 0.75][value as usize];
+        }
+    }
+    fn note_on(&mut self, ch: usize, key: u8, vel: u8) {
+        let sr = self.sample_rate;
+        let c = &mut self.ch[ch];
+        c.key = key;
+        c.amp = vel as f32 / 15.0 * 0.2;
+        c.retune(sr);
+    }
+    fn note_off(&mut self, ch: usize) {
+        self.ch[ch].amp = 0.0;
+    }
+    fn set_volume(&mut self, ch: usize, vel: u8) {
+        // change only the volume of the sounding note (the @env envelope)
+        self.ch[ch].amp = vel as f32 / 15.0 * 0.2;
+    }
+    fn set_pitch(&mut self, ch: usize, cents_q8: i32) {
+        // the offset of pitch effects (@vib, @detune, @arp, portamento) (cents × 256)
+        let sr = self.sample_rate;
+        let c = &mut self.ch[ch];
+        c.cents_q8 = cents_q8;
+        c.retune(sr);
+    }
+    fn next(&mut self, audible: u32) -> [f32; 2] {
+        // channels whose bit in audible is 0 (muted) are not mixed
+        let mut s = 0.0;
+        for (i, c) in self.ch.iter_mut().enumerate() {
+            c.phase = (c.phase + c.step).fract();
+            if audible & (1 << i) != 0 {
+                s += if c.phase < c.duty { c.amp } else { -c.amp };
+            }
+        }
+        [s, s]
+    }
+    // Others that may be omitted: set_tempo (processing aligned to the beat), chord_on (chords), param (the current value,
+    // for restoring after a sound-effect interrupt), tail_frames (the tail), set_sfx_mask (sound-effect channels)
+}
+
+/// Description text (shown in `pikopiko synths` and the MCP `list_synths`). The keys have the form of `synth::text_key`.
+/// If you show no text, `texts: &[]` is fine.
+static TEXTS: [Catalog; 2] = [
+    Catalog {
+        lang: "en",
+        entries: &[
+            ("synth-mysynth", &[Seg::Lit("My pulse synth")]),
+            ("synth-mysynth-param-duty", &[Seg::Lit("Duty cycle")]),
+        ],
+    },
+    Catalog {
+        lang: "ja",
+        entries: &[
+            ("synth-mysynth", &[Seg::Lit("自作の矩形波の音源")]),
+            ("synth-mysynth-param-duty", &[Seg::Lit("デューティ比")]),
+        ],
+    },
+];
+
+static MY_SYNTH: SynthSpec = SynthSpec {
+    name: "mysynth",
+    aliases: &[],
+    texts: &TEXTS,
+    max_tracks: 4,
+    polyphony: 1, // with 2 or more, chords 'c e g' can be written (implement chord_on)
+    tones: &[ToneInfo { id: 0 }],
+    default_tone: 0,
+    unpitched_tones: &[],
+    duty_tones: false,
+    wave_memory: false,
+    params: &[ParamInfo {
+        name: "duty",
+        min: 0,
+        max: 3,
+        default: 2,
+        scope: Scope::Track,
+    }],
+    options: &[],
+    presets: &[],
+    knobs: &[],         // rough knobs (brightness and so on). Empty if none
+    tone_files: &[],    // built-in tone libraries (read with `#include "@synth/name"`). Empty if none
+    check_sample: None, // the hook that checks a `#sample` recording. `None` if none
+    key_range: |_| (24, 108),
+    create: |_cfg: &SynthConfig, sample_rate, channels| {
+        let mut s = MySynth {
+            sample_rate: sample_rate as f32,
+            ch: vec![Channel::default(); channels],
+        };
+        s.reset();
+        Box::new(s)
+    },
+};
+
+fn play() -> pikopiko::Player {
+    // add to the built-in synths and the synths added by features (synth::ALL)
+    let mut synths: Vec<&SynthSpec> = synth::ALL.to_vec();
+    synths.push(&MY_SYNTH);
+    let opts = pikopiko::CompileOptions {
+        synths: &synths,
+        ..Default::default()
+    };
+    let (song, diags) =
+        pikopiko::compile_with("#synth mysynth\nA t150 %duty=1 o5 l8 c e g >c", &opts);
+    assert!(diags.is_empty(), "{diags:?}");
+
+    // a custom synth cannot be made with Player::new(), so pass the spec
+    pikopiko::Player::with_spec(Arc::new(song.unwrap()), 48_000, &MY_SYNTH)
+}
+```
+
+All methods of `Synth` are called on the audio thread. Do not allocate memory, lock, do I/O or panic (including in `reset()`).
+
+- `set_pitch` tells the offset of pitch effects (vibrato, detune, arpeggio, portamento) (cents × 256). A synth that cannot change pitch need do nothing.
+- `param` is used to read the parameter's value from before the sound effect wrote it, when giving a channel back after a sound-effect interrupt. If not implemented, it returns to the default value. `set_sfx_mask` tells which channels a sound effect has borrowed (used by synths that play sound effects with priority, such as `buzzer`).
+- The keys of the description text `texts` are `synth-<name>`, `synth-<name>-tone-<number>`, `synth-<name>-param-<name>` and so on (`synth::text_key`). For a language not in the table, the English (`en`) text is used, and if that is missing too, it is empty. It can also be made from `locales/synths-*.ftl` with `pikopiko-textgen`.
+- For the event-sequence binary ([Playing on microcontrollers and Wasm](08-embedded.md)) too, if you implement `pikopiko-runtime`'s `Synth` in `no_std`, the same synth can be played with `Sequencer` (`SynthSpec` is used only for checking and conversion on the PC).
+- The CLI (`pikopiko`) and the MCP server (`pikopiko-mcp`) use only the fixed list of synths (`synth::ALL`). Synths cannot be added from outside.
+- `set_tempo` is called when the `Player` is built, on a seek, and when the tempo (`t`) or the tempo scale (`Command::SetTempoScale`) changes. It is used by synths that align delays and LFOs to the beat.
+- `chord_on` is called when a chord `'c e g'4` is played. `keys` is 2 to `polyphony` notes, in the order written. `legato` is `true` when it continues without a gap and without releasing the previous note (the `note_off` before it does not come). The default implementation is "if `legato`, `note_off`, then `note_on` for the first note", and chords do not reach a synth whose `polyphony` is 1 (the check gives E0506). Chords cannot be made into an event-sequence binary.
+- `tail_frames` is queried once, after `note_off` has been called on all channels at the end of the song. It calls `next` that many times to play the tail, and then `is_finished()` becomes `true`. The tail is included in the length of pre-rendering (`render_to_vec_with` and so on) too. It is not used when a loop playback returns to the loop point.
+
+## Editing a tone by hand (knobs and rewriting)
+
+Entry points for a person to adjust, on a screen such as an editor, the tones of a song a generative AI made. Each returns new text with the MML text rewritten, so the calling side can apply it as one edit (and it can be undone).
+
+- **Where tones live**: `pikopiko::composer::edit::timbres(src, &opts)` returns macro definitions (a `$name = …` that contains no notes but contains `@n` or `%`) and the head of a track (the `@n`, `%` and `$name` before the first note, rest, chord, loop and so on). It also holds the current tone `tone` and `params` (for a track, its own values layered over the values of the macros called at its head) and the called macros `macros`. Definitions read by `#include` are not included.
+- **Rewriting values**: `edit::set_timbre_params(src, &target, &[("cutoff", 80)], &opts)`. If the place has the same name, the last one is rewritten, and if not it is added at the end of the place (writing it in a track overrides the value of the macro it calls). A `%cutoff=100,2` that moves over time is not rewritten.
+- **Swapping in a candidate**: `edit::replace_timbre(src, &target, preset.body, &opts)`. It removes the `@n`, `%` and `$name` of the place and puts the new content at the first position (things in between such as `o4` and `v12` are kept).
+- **Rough knobs**: `SynthSpec::knobs` (`Knob`). A knob holds the parameters it moves and the change per step, and `knob.values(spec, step, &current values)` returns the new values (the step is relative, from -`KNOB_STEPS` to +`KNOB_STEPS`, stopping at the ends of the parameter's range). The display name and description are `knob_label` and `knob_description` (the keys are `synth-<synth>-knob-<name>` and `…-help`). A custom synth can also use the same screen if you list them in `knobs` (`&[]` if none).
+
+If the original text or the rewritten result has errors, the diagnostics are returned as `Err` (such as an out-of-range value).
+
+## Replacing the per-track synth (Voice)
+
+There are two ways to replace it.
+
+- Replace the **per-track monophonic synth**: implement the `Voice` trait and use `Player::with_voices()` (this section).
+- Add a **whole synth** (one with parts shared among channels): implement the `Synth` trait and `SynthSpec` ([Adding your own synth](#adding-your-own-synth-synth)).
+
+Implement the `Voice` trait and pass `Player::with_voices()` how to build each track.
+
+```rust
+struct Sine { phase: f32, step: f32, amp: f32, sr: f32 }
+
+impl pikopiko::Voice for Sine {
+    fn set_tone(&mut self, _tone: u8) {}
+    fn note_on(&mut self, key: u8, vel: u8) {
+        self.step = pikopiko::player::voice::key_to_hz(key) as f32 / self.sr;
+        self.amp = vel as f32 / 15.0 * 0.25;
+    }
+    fn note_off(&mut self) { self.amp = 0.0; }
+    fn set_volume(&mut self, vel: u8) { self.amp = vel as f32 / 15.0 * 0.25; }
+    fn next(&mut self) -> f32 {
+        self.phase = (self.phase + self.step).fract();
+        (self.phase * std::f32::consts::TAU).sin() * self.amp
+    }
+}
+
+let sr = 48_000;
+let (player, warnings) = pikopiko::Player::with_voices(song, sr, |track| {
+    if track == 0 {
+        Box::new(Sine { phase: 0.0, step: 0.0, amp: 0.0, sr: sr as f32 })
+    } else {
+        Box::new(pikopiko::SynthVoice::new(sr))
+    }
+});
+for w in &warnings {
+    eprintln!("{} {}", w.code, w.message());
+}
+```
+
+`next()` is called on the audio thread once per sample. Do not allocate memory or lock. `note_on()` may be called while a note is sounding (legato with `&`).
+
+If the song uses something the synth cannot play, `with_voices()` also returns warnings (only the first place per track. Playback is possible, and only that part has no effect).
+
+| Code | Contents | What to do |
+| --- | --- | --- |
+| W0109 | The synth of a track that uses vibrato, detune, arpeggio or portamento ([Pitch effects (vibrato, detune, arpeggio, portamento)](04-mml.md#pitch-effects-vibrato-detune-arpeggio-portamento)) cannot shift pitch | Implement `set_pitch()` (the pitch offset, cents × 256) and return `true` from `supports_pitch()`. The built-in `SynthVoice` supports it |
+| W0110 | A chord is used. `Voice` is monophonic, so only the first note sounds | To play chords, play with a synth that can sound several notes at once (such as `va`) (`Player::with_spec`) |
+
+```rust
+impl pikopiko::Voice for Sine {
+    // … (the same as above)
+    fn set_pitch(&mut self, cents_q8: i32) { self.pitch_q8 = cents_q8; } // reflect it in the period of the next note
+    fn supports_pitch(&self) -> bool { true }
+}
+```

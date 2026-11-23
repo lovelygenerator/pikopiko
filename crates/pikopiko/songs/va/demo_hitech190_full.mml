@@ -1,0 +1,97 @@
+; デモ曲：Hi-Tech サイトランスのフル版（190BPM、F# フリジアン、144 小節 ≒ 3 分）
+; 構成：イントロ 1-16 → グルーヴ 1 17-32（アシッド・FM のザップ・グリッチ）→ グルーヴ 2 33-48（パッド・ザップ 2 本）
+;       → ブレイクダウン 49-64（キックが抜け、FM のベルが主旋律）→ ビルドアップ 65-72（スネアロール・ライザー）
+;       → ドロップ 1 73-104（リード A → B）→ ビルドアップ 2 105-112 → ドロップ 2 113-128（ベルとリード）→ アウトロ 129-144
+; ループ再生ではグルーヴ 1（17 小節目）へ戻る。
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_hitech190_full.mml -o demo_hitech190_full.wav --rate 48000
+#synth va
+#title Circuit Bender (hi-tech psytrance, full)
+
+; ---- 音色 ----
+$psy_kick = @5 %decay=25 %gain=115
+$psy_bass = @0 %cutoff=50 %res=20 %fenv=45 %fdecay=5 %decay=7 %sustain=20 %release=2 %drive=30 %sub=70 %duck=90 %gain=95
+$psy_hat = @7 %decay=3 %pan=10
+$psy_ohat = @7 %decay=14 %pan=6
+$psy_clap = @6 %decay=14 %rev=20
+$psy_snare = @8 %decay=12 %rev=25
+$psy_crash = @10 %decay=160 %rev=30
+; アシッド：共振を強くし、フィルターをランダムな LFO で 8 分ごとに跳ねさせる
+$acid = @0 %cutoff=45 %res=75 %fenv=60 %fdecay=6 %decay=8 %sustain=30 %release=3 %drive=50 %lfo_dest=1 %lfo_wave=4 %lfo_sync=2 %lfo_depth=30 %duck=60 %dly=20 %gain=70
+; ザップ：FM の出だしを深くし、4 オクターブ上から一瞬で落とす
+$zap = @12 %fm_ratio=200 %fm_index=30 %fm_env=60 %fm_decay=5 %penv=96 %pdecay=4 %decay=10 %sustain=0 %release=5 %dly=40 %rev=30 %gain=80
+; グリッチ：バンドパスのノイズを 32 分で刻む
+$glitch = @4 %ftype=2 %cutoff=85 %res=50 %decay=3 %sustain=0 %release=1 %pan=12 %dly=30 %gain=60
+$psy_lead = @2 %pw=30 %cutoff=95 %fenv=30 %fdecay=8 %res=20 %decay=12 %sustain=40 %release=8 %osc2=1 %osc2_fine=56 %osc2_mix=40 %dly=35 %rev=35 %duck=40 %gain=75
+$dark_pad = @1 %voices=11 %detune=55 %width=100 %hpf=30 %cutoff=70 %attack=80 %release=120 %lfo_dest=1 %lfo_depth=20 %lfo_sync=32 %rev=50 %duck=70 %gain=55
+; ベル：半端な比の FM で金属的に。ブレイクダウンの主旋律
+$psy_bell = @12 %fm_ratio=350 %fm_index=12 %fm_env=45 %fm_decay=25 %decay=120 %sustain=10 %release=120 %rev=55 %dly=40 %duck=30 %gain=80
+$psy_riser = @4 %ftype=2 %res=40 %rev=40 %gain=70
+
+; ---- フレーズ ----
+; ローリングベース（4 小節。キックの後ろの 16 分 3 つで転がす）。b は 4 小節目で上へ跳ねる形
+$bass4 = o2 l16 [r f+ f+ f+]14 r g g g r a g f+
+$bass4b = o2 l16 [r f+ f+ f+]12 [r g g g]2 r a a a r > c+ < a g
+
+; アシッド（2 小節）
+$acid2 = o3 l16 f+ f+ > f+ < f+ g f+ a f+ > c+ < f+ f+ > e < f+ g > d < f+ f+ f+ > f+ < a f+ g f+ > d < f+ > c+ < f+ g a f+ > e f+ <
+
+; ザップ（2 小節）
+$zap2 = o5 r2 r8 r16 c16 r4 r4 > c32 f+32 < r16 r8 r2
+
+; グリッチ（4 小節の終わりに 1 拍）
+$glitch4 = [r1]3 r2 r4 [c32]8
+
+; リード A（4 小節、16 分で駆け回る）
+$lead4 = o5 l16 f+ > c+ < a > d < f+ > c+ < a > e < f+ > c+ < a > d c+ < a g a f+ > c+ < a > f+ e d c+ < a > d c+ < a g f+ g a b f+ > c+ < a > d < f+ > c+ < a > e < f+ > c+ < a > d c+ < a g a > d c+ < b a > c+ < b a g a g f+ e f+ g a r
+
+; リード B（4 小節、1 オクターブ上で主音を叩き、半音上の g で緊張させる）
+$lb1 = o6 l16 f+ f+ < f+ > f+ e f+ < a > f+ d f+ < f+ > f+ c+ d e f+
+$lb2 = g f+ e f+ g f+ e d c+ d e c+ < a b > c+ < a
+$lb4 = o6 g4 f+8 e8 d8 c+8 < a8 g8
+$lead4b = $lb1 $lb2 $lb1 $lb4
+
+; ベルの主旋律（8 小節）
+$bell8 = o5 f+2 a4 > c+4 < b2. a4 g2 a4 f+4 e1 f+2 a4 > c+4 e2 d4 c+4 d4 c+4 < a4 g4 f+1
+
+; パッドの和音（8 小節。F#5 を中心に、半音上の G と下の E へ揺れる）
+$pad8 = ['f+ > c+ f+ <'1]2 'g > d g <'1 'f+ > c+ f+ <'1 ['e > b e <'1]2 'g > d g <'1 'f+ > c+ f+ <'1
+
+; ---- トラック ----
+; キック。全体の音圧とサイドチェインの戻り（速いテンポなので短め）もここで決める
+A t190 $psy_kick v15 %bass_boost=4 %sat=20 %master=85 %duck_release=8 o1 l4 [f+]64 * [f+]128 [r1]24 [f+]128 [f+]16 [r1]4 [f+]64 [f+]64
+
+; ローリングベース
+B $psy_bass v14 q8 [r1]4 [$bass4]3 [$bass4 $bass4b]4 [r1]24 [$bass4 $bass4b]4 $bass4 [r1]4 [$bass4 $bass4b]2 [$bass4]3 [r1]4
+
+; ハイハット（16 分のクローズドと裏拍のオープン）
+C $psy_hat v9 o5 [r1]8 [[c16]16]40 [r1]20 [[c16]16]60 [[c16]16]12 [r1]4
+D $psy_ohat v11 o5 [r1]12 [r8 c8]16 [r8 c8]128 [r1]24 [r8 c8]128 [r8 c8]16 [r1]4 [r8 c8]64 [r8 c8]32 [r1]8
+
+; クラップ（2・4 拍）
+E $psy_clap v10 o4 [r1]16 [r4 c4]64 [r1]24 [r4 c4]64 [r4 c4]8 [r1]4 [r4 c4]32 [r4 c4]16 [r1]8
+
+; 展開の頭のクラッシュとスネアロール
+F $psy_crash v10 o4 [r1]16 c1 [r1]15 c1 [r1]15 [r1]16 $psy_snare v6 [c4]16 v8 [c8]8 v10 [c16]16 v12 [c32]32 v14 [c32]24 r4 $psy_crash v12 c1 [r1]31 $psy_snare [r1]4 v8 [c16]16 v10 [c16]16 v12 [c32]32 v14 [c32]24 r4 $psy_crash v12 c1 [r1]15 [r1]16
+
+; アシッド。イントロとビルドアップでフィルターを開き、ブレイクダウンでは閉じて小さく鳴らし、アウトロで閉じていく
+G $acid v12 [r1]8 %cutoff=25 %cutoff=45,%15360 [$acid2]4 [$acid2]8 [$acid2]8 [r1]8 v9 %cutoff=15 [$acid2]4 v12 %cutoff=20 %cutoff=95,%15360 [$acid2]4 %cutoff=45 [$acid2]16 [$acid2]4 [$acid2]8 [$acid2]4 %cutoff=15,%15360 [$acid2]4
+
+; FM のザップ（左右に振る。2 本目はグルーヴ 2 から）
+H $zap v12 %pan=4 [r1]16 [$zap2]8 [$zap2]8 [r1]24 [$zap2]16 [r1]8 [$zap2]8 [$zap2]4 [r1]8
+I $zap v9 %pan=13 %fm_ratio=350 k7 [r1]32 [$zap2]8 [r1]24 [$zap2]16 [r1]8 [$zap2]8 [r1]16
+
+; グリッチ
+J $glitch v11 o6 [r1]16 [$glitch4]8 [r1]24 [$glitch4]8 [$glitch4]2 [$glitch4]4 [$glitch4]2 [r1]8
+
+; リード（ドロップ 1 は A → B、ドロップ 2 は A と B を半分ずつ）。1 オクターブ下を重ねる
+K $psy_lead v13 %pan=7 q6 [r1]72 [$lead4]4 [$lead4b]4 [r1]8 [$lead4]2 [$lead4b]2 [r1]16
+L $psy_lead v10 %pan=9 %pw=45 q6 k-12 [r1]72 [$lead4]4 [$lead4b]4 [r1]8 [$lead4]2 [$lead4b]2 [r1]16
+
+; 暗いパッド（グルーヴ 2 から）
+M $dark_pad v11 q8 o4 [r1]32 [$pad8]2 [$pad8]2 $pad8 [$pad8]4 $pad8 [$pad8]2 $pad8 [r1]8
+
+; ベル（ブレイクダウンの主旋律。ドロップ 2 ではリードの上に重ねる）
+O $psy_bell v12 %pan=8 [r1]48 [$bell8]2 [r1]8 [r1]32 [r1]8 v10 [$bell8]2 [r1]16
+
+; ライザー（2 つのビルドアップの後半 4 小節）
+N $psy_riser v11 o4 [r1]68 %cutoff=20 %cutoff=120,%7680 c1^1^1^1 [r1]32 [r1]4 %cutoff=20 %cutoff=120,%7680 c1^1^1^1 [r1]32

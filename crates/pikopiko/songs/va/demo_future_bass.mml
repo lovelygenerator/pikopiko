@@ -1,0 +1,32 @@
+; デモ曲：kawaii future bass（150BPM、ハ長調、F - G - Em - Am を 1 小節ずつ）
+; 構成：イントロ 4 小節（オルゴールとエレピ）→ ビルド 4 小節（プラック・ノイズのライザー・スネアのロール）
+;       → ドロップ 8 小節（ワブルの和音・ベース・ハーフタイムのドラム・声のようなリード）
+; 素材の WAV は使わず、va の合成とショットだけで鳴らす。プリセットはマクロ（取扱説明書の「拡張音源 va」のプリセット）
+; 書き出し: cargo run -p pikopiko-cli -- render crates/pikopiko/songs/va/demo_future_bass.mml -o demo_future_bass.wav --rate 48000
+#synth va
+#title kawaii future bass demo
+$song_kick = @5 %decay=45 %gain=110
+$song_hat_closed = @7 %decay=4 %pan=10
+$song_snare = @8 %decay=30 %rev=20
+$song_fb_chord = @1 %voices=9 %detune=40 %width=95 %hpf=30 %cutoff=100 %release=25 %lfo_dest=2 %lfo_depth=55 %lfo_sync=2 %lfo2_dest=1 %lfo2_depth=30 %lfo2_sync=2 %duck=85 %cho=30 %rev=30 %gain=75
+$song_kawaii_pluck = @2 %pw=30 %penv=60 %pdecay=2 %cutoff=70 %fenv=50 %fdecay=12 %decay=20 %sustain=0 %release=10 %dly=30 %rev=25 %duck=40
+$song_music_box = @12 %fm_ratio=350 %fm_index=10 %fm_env=40 %fm_decay=20 %decay=60 %sustain=0 %release=60 %rev=40 %dly=20
+$song_e_piano = @12 %fm_ratio=100 %fm_index=12 %fm_env=30 %fm_decay=15 %decay=80 %sustain=30 %release=40 %cho=30 %rev=20
+$song_vocal_chop = @2 %pw=40 %formant=100 %vowel=100 %formant_shift=19 %penv=55 %pdecay=2 %decay=18 %sustain=0 %release=8 %rev=30 %dly=30
+$song_fb_bass = @0 %osc2=1 %osc2_fine=58 %osc2_mix=80 %cutoff=60 %fenv=30 %fdecay=15 %sub=60 %drive=25 %duck=85 %release=6
+$song_noise_riser = @4 %ftype=2 %cutoff=30 %res=40 %rev=40 %gain=70
+; ショット：キックに重ねる 808 の胴鳴り（サイドチェインの起点）と、スネアに重ねるクラップ、ドロップの頭の風の音
+@shot thump duck = va @11 %decay=50 %drive=20 %master=70 o1 f8
+@shot clap = va @6 %decay=22 %master=50 o4 c8
+@shot whoosh = sfx-hd @7 o4 c4
+
+A t150 $song_kick %bass_boost=4 %sat=15 %master=85 %rev_pre=20 %dly_lowcut=40 %shimmer=20 v15 o1 r1^1^1^1 [a4]16 !whoosh,8 [!thump a4 r8 a8 r2]8
+B $song_hat_closed v10 o5 r1^1^1^1^1^1^1^1 [r8 c8]32
+C $song_snare v12 o4 r1^1^1^1 [r4 c4]6 l16 v8 [c]8 v12 [c]8 l2 [r !clap c]8
+D $song_fb_bass v12 o2 r1^1^1^1^1^1^1^1 [f4. f8 r4 f4 g4. g8 r4 g4 e4. e8 r4 e4 a4. a8 r4 a4]2
+E $song_fb_chord v11 o4 r1^1^1^1^1^1^1^1 l1 ['f a > c e' 'g b > d g' 'e g b > d' 'a > c e g']2
+F $song_e_piano v12 o4 l1 'f a > c e' 'g b > d' 'e g b > d' 'a > c e g'
+G $song_music_box v9 o5 l8 [f a > c e c < a f a g b > d g d < b g b e g b > e < b g e g a > c e a e c < a > c <]4
+H $song_kawaii_pluck v9 o5 l16 r1^1^1^1 [f a > c e <]4 [g b > d g <]4 [e g b > e <]4 [a > c e a <]4
+I $song_vocal_chop v11 o5 l8 r1^1^1^1^1^1^1^1 [%vowel=0 a g %vowel=100 a > c < r %vowel=300 a g f %vowel=200 g4 r d %vowel=0 g a b g %vowel=100 e g b g r %vowel=300 e g b %vowel=0 > c4 < b a r %vowel=400 e a4]2
+J $song_noise_riser v10 o4 r1^1^1^1 %cutoff=30 %cutoff=120,%7680 c1^1^1^1

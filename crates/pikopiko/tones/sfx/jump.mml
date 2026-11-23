@@ -1,0 +1,4 @@
+; sfx の音色集：ジャンプ（#include "@sfx/jump"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が %freq の高さ）
+$jump = @5
+$jump_high = @5 %freq=58 %slide=152 %sustain=18 %decay=26 %vib_depth=3 %vib_speed=20
+$jump_low = @5 %freq=30 %slide=120 %sustain=22 %decay=30

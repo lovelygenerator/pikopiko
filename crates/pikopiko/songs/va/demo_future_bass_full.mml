@@ -1,0 +1,62 @@
+; デモ曲：kawaii future bass のフル版（150BPM、ハ長調、F - G - Em - Am を 1 小節ずつ、60 小節、26 トラック）
+; 構成：イントロ 8（エレピ・オルゴール・声のハミング・ベル）→ ビルド 4（スタブ・プラック・ライザー・スネアのロール）
+;       → ドロップ1 16（ワブルの和音・ベース・ハーフタイムのドラム・声のプラック・矩形波のアルペジオ → 後半にオルゴールとマレット）
+;       → ブレイク 8（パッドとオルゴール）→ ビルド 4 → ドロップ2 16（高い和音・ゲートのパッドを重ね、後半はピッチの落ちるリード）→ アウトロ 4
+; トラックは va の上限の 26 本。素材の WAV は使わず、va の合成とショットだけ。プリセットはマクロ（取扱説明書の「拡張音源 va」のプリセット）
+; 書き出し: cargo run --release -p pikopiko-cli -- render crates/pikopiko/songs/va/demo_future_bass_full.mml -o demo_future_bass_full.wav --rate 48000
+#synth va
+#title kawaii future bass demo (full)
+$song_kick = @5 %decay=45 %gain=110
+$song_snare = @8 %decay=30 %rev=20
+$song_clap = @6 %decay=25 %rev=25
+$song_hat_closed = @7 %decay=4 %pan=10
+$song_hat_open = @7 %decay=25 %pan=6
+$song_crash = @10 %decay=180 %rev=30
+$song_tom = @9 %decay=40
+$song_fb_bass = @0 %osc2=1 %osc2_fine=58 %osc2_mix=80 %cutoff=60 %fenv=30 %fdecay=15 %sub=60 %drive=25 %duck=85 %release=6
+$song_sub_bass = @3 %duck=70 %release=6
+$song_fb_chord = @1 %voices=9 %detune=40 %width=95 %hpf=30 %cutoff=100 %release=25 %lfo_dest=2 %lfo_depth=55 %lfo_sync=2 %lfo2_dest=1 %lfo2_depth=30 %lfo2_sync=2 %duck=85 %cho=30 %rev=30 %gain=75
+$song_fb_stab = @1 %voices=9 %detune=45 %width=100 %hpf=30 %cutoff=110 %penv=50 %pdecay=3 %decay=40 %sustain=60 %release=20 %duck=90 %cho=30 %rev=25 %gain=75
+$song_supersaw_pad = @1 %voices=15 %detune=55 %width=100 %hpf=25 %cutoff=85 %attack=60 %release=120 %rev=50 %cho=40 %duck=60 %gain=70
+$song_e_piano = @12 %fm_ratio=100 %fm_index=12 %fm_env=30 %fm_decay=15 %decay=80 %sustain=30 %release=40 %cho=30 %rev=20
+$song_music_box = @12 %fm_ratio=350 %fm_index=10 %fm_env=40 %fm_decay=20 %decay=60 %sustain=0 %release=60 %rev=40 %dly=20
+$song_mallet = @12 %fm_ratio=400 %fm_index=5 %fm_env=60 %fm_decay=5 %decay=30 %sustain=0 %release=30 %rev=25
+$song_fm_bell = @12 %fm_ratio=140 %fm_index=15 %fm_env=50 %fm_decay=40 %decay=150 %sustain=0 %release=150 %rev=45
+$song_kawaii_pluck = @2 %pw=30 %penv=60 %pdecay=2 %cutoff=70 %fenv=50 %fdecay=12 %decay=20 %sustain=0 %release=10 %dly=30 %rev=25 %duck=40
+$song_vocal_chop = @2 %pw=40 %formant=100 %vowel=100 %formant_shift=19 %penv=55 %pdecay=2 %decay=18 %sustain=0 %release=8 %rev=30 %dly=30
+$vocal_lead = @1 %voices=3 %detune=15 %formant=100 %vowel=0 %formant_shift=17 %lfo_dest=7 %lfo_depth=40 %lfo_sync=8 %penv=52 %pdecay=4 %release=20 %rev=35 %dly=25 %gain=90
+$song_pitch_drop_lead = @1 %voices=7 %detune=30 %width=80 %penv=60 %pdecay=25 %cutoff=110 %osc2=2 %osc2_oct=3 %osc2_mix=30 %release=20 %rev=35 %dly=30 %gain=85
+$song_noise_riser = @4 %ftype=2 %cutoff=30 %res=40 %rev=40 %gain=70
+$song_arp_square = @2 %pw=25 %cutoff=70 %fenv=50 %fdecay=12 %decay=15 %sustain=20 %release=8 %dly=40 %rev=20
+$song_trance_gate = @1 %voices=9 %detune=40 %width=90 %cutoff=95 %lfo_dest=2 %lfo_depth=100 %lfo_wave=3 %lfo_sync=1 %rev=30 %gain=80
+; ショット：キックに重ねる 808 の胴鳴り（サイドチェインの起点）、スネアに重ねるクラップ、ドロップの頭の風の音
+@shot thump duck = va @11 %decay=50 %drive=20 %master=70 o1 f8
+@shot clap = va @6 %decay=22 %master=50 o4 c8
+@shot whoosh = sfx-hd @7 o4 c4
+
+A t150 $song_kick %bass_boost=2 %sat=15 %master=80 %rev_pre=20 %dly_lowcut=40 %shimmer=20 v15 o1 [r1]8 [a4]12 r1 !whoosh [!thump a4 r8 a8 r2]16 [r1]8 [a4]12 r1 !whoosh [!thump a4 r8 a8 r2]15 !thump a4 a4 a4 a4 !thump a1 r1 r1 r1
+B $song_snare v12 o4 [r1]8 l4 [r c]4 l8 [c]8 l16 [c]16 v14 [c]16 l2 [r !clap c]16 [r1]8 l4 [r c]4 l8 [c]8 l16 [c]16 v14 [c]16 v12 l2 [r !clap c]16 [r1]4
+C $song_clap v10 o4 [r1]12 l2 [r c]16 [r1]12 l2 [r c]16 [r1]4
+D $song_hat_closed v11 o5 [r1]8 l8 [r c]16 l16 [c c r c]64 [r1]8 l8 [r c]16 l16 [c c r c]64 [r1]4
+E $song_hat_open v10 o5 [r1]12 [r2 r4 r8 c8]16 [r1]12 [r2 r4 r8 c8]16 [r1]4
+F $song_crash v10 o4 c1 [r1]11 c1 [r1]7 c1 [r1]7 c1 [r1]11 c1 [r1]7 c1 [r1]7 c1 [r1]3
+G @4 %ftype=1 %cutoff=110 %decay=6 %sustain=0 %release=3 %pan=6 %gain=60 v8 o4 [r1]12 l16 [r c r c]64 [r1]12 l16 [r c r c]64 [r1]4
+H $song_tom v11 o4 [r1]7 l8 g e c < a > g e c < a > [r1]19 l8 g e c < a > g e c < a > [r1]27 l8 g e c < a > g e c < a > [r1]4
+I $song_fb_bass v12 o2 [r1]12 [f4. f8 r4 f4 g4. g8 r4 g4 e4. e8 r4 e4 a4. a8 r4 a4]4 [r1]12 [f4. f8 r4 f4 g4. g8 r4 g4 e4. e8 r4 e4 a4. a8 r4 a4]4 [r1]4
+J $song_sub_bass v9 o1 [r1]12 [l1 f g e a]4 [r1]12 [l1 f g e a]4 l1 f r r r
+K $song_fb_chord v11 o4 [r1]12 l1 ['f a > c e' 'g b > d g' 'e g b > d' 'a > c e g']4 [r1]12 l1 ['f a > c e' 'g b > d g' 'e g b > d' 'a > c e g']4 [r1]4
+L $song_fb_chord %pan=10 %lfo_sync=3 %lfo2_sync=3 v9 o5 [r1]40 l1 ['c e a' 'd g b' 'e g b' 'c e a']4 [r1]4
+M $song_fb_stab v10 o4 [r1]8 l4 'f a > c e' r 'f a > c e' r 'g b > d' r 'g b > d' r 'e g b' r 'e g b' r 'a > c e' r 'a > c e' r [r1]24 l4 'f a > c e' r 'f a > c e' r 'g b > d' r 'g b > d' r 'e g b' r 'e g b' r 'a > c e' r 'a > c e' r [r1]20
+N $song_supersaw_pad v9 o4 [r1]4 l1 'f a > c e' 'g b > d g' 'e g b > d' 'a > c e g' [r1]20 l1 ['f a > c e' 'g b > d g' 'e g b > d' 'a > c e g']2 [r1]20 l1 'f a > c e' 'g b > d g' 'e g b > d' 'a > c e g'
+O $song_e_piano v11 o4 l1 ['f a > c e' 'g b > d g' 'e g b > d' 'a > c e g']2 l1 'f a > c e' 'g b > d g' 'e g b > d' 'a > c e g' l1 v9 ['f a > c e' 'g b > d g' 'e g b > d' 'a > c e g']4 l1 v11 ['f a > c e' 'g b > d g' 'e g b > d' 'a > c e g']2 l1 'f a > c e' 'g b > d g' 'e g b > d' 'a > c e g' l1 v9 ['f a > c e' 'g b > d g' 'e g b > d' 'a > c e g']4 [r1]4
+P $song_music_box v9 o5 l8 [f a > c e c < a f a g b > d g d < b g b e g b > e < b g e g a > c e a e c < a > c <]2 l8 f a > c e c < a f a g b > d g d < b g b e g b > e < b g e g a > c e a e c < a > c < [r1]8 l8 o6 [f a > c e c < a f a g b > d g d < b g b e g b > e < b g e g a > c e a e c < a > c <]2 o5 l8 [f a > c e c < a f a g b > d g d < b g b e g b > e < b g e g a > c e a e c < a > c <]2 [r1]20 o5 l8 f a > c e c < a f a g b > d g d < b g b e g b > e < b g e g a > c e a e c < a > c <
+Q $song_mallet v10 o5 [r1]20 [l8 c e g e c e g e d g b g d g b g e g b g e g b g c e a e c e a e]2 [r1]20 [l8 c e g e c e g e d g b g d g b g e g b g e g b g c e a e c e a e]2 [r1]4
+R $song_fm_bell v9 o5 [l1 'f a' r r r]2 [r1]4 [l1 'f a' r r r]4 [l1 'f a' r r r]2 [r1]4 [l1 'f a' r r r]4 l1 'f a' r r r
+S $song_kawaii_pluck v10 o5 [r1]8 l16 [f a > c e <]4 [g b > d g <]4 [e g b > e <]4 [a > c e a <]4 l16 [[f a > c e <]4 [g b > d g <]4 [e g b > e <]4 [a > c e a <]4]4 [r1]8 l16 [f a > c e <]4 [g b > d g <]4 [e g b > e <]4 [a > c e a <]4 l16 [[f a > c e <]4 [g b > d g <]4 [e g b > e <]4 [a > c e a <]4]4 [r1]4
+T $song_vocal_chop v11 o5 [r1]12 [%vowel=0 a8 g8 %vowel=100 a8 > c8 < r8 %vowel=300 a8 g8 f8 %vowel=200 g4 r8 d8 %vowel=0 g8 a8 b8 g8 %vowel=100 e8 g8 b8 g8 r8 %vowel=300 e8 g8 b8 %vowel=0 > c4 < b8 a8 r8 %vowel=400 e8 a4]4 [r1]12 [%vowel=0 a8 g8 %vowel=100 a8 > c8 < r8 %vowel=300 a8 g8 f8 %vowel=200 g4 r8 d8 %vowel=0 g8 a8 b8 g8 %vowel=100 e8 g8 b8 g8 r8 %vowel=300 e8 g8 b8 %vowel=0 > c4 < b8 a8 r8 %vowel=400 e8 a4]4 [r1]4
+U $vocal_lead v9 o5 [%vowel=0 c1 %vowel=100,1 d1 %vowel=300,1 e1 %vowel=0,1 e1]2 [r1]20 [%vowel=0 c1 %vowel=100,1 d1 %vowel=300,1 e1 %vowel=0,1 e1]2 [r1]20 %vowel=0 c1 %vowel=100,1 d1 %vowel=300,1 e1 %vowel=0,1 e1
+V $song_pitch_drop_lead v10 o5 [r1]48 [a2 g4 e4 d2. g4 e2 b4 g4 a1]2 [r1]4
+W $song_noise_riser v10 o4 [r1]8 %cutoff=30 %cutoff=120,%7680 c1^1^1^1 [r1]24 %cutoff=30 %cutoff=120,%7680 c1^1^1^1 [r1]20
+X $song_noise_riser %ftype=0 %res=20 v9 o4 [r1]12 %cutoff=110 %cutoff=20,%3840 c1^1 [r1]26 %cutoff=110 %cutoff=20,%3840 c1^1 [r1]18
+Y $song_arp_square %duck=50 v8 o5 [r1]12 [l16 [c f a f]4 [d g b g]4 [e g b g]4 [c e a e]4]2 [r1]40
+Z $song_trance_gate %duck=60 %cutoff=80 v8 o4 [r1]40 l1 ['f a > c e' 'g b > d g' 'e g b > d' 'a > c e g']4 [r1]4

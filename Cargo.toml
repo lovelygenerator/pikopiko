@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pikopiko-textgen",
+    "crates/pikopiko-runtime",
+    "crates/pikopiko",
+    "crates/pikopiko-cli",
+    "crates/pikopiko-visualizer",
+    "crates/pikopiko-wasm",
+    "crates/pikopiko-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/lovelygenerator/pikopiko"
+rust-version = "1.82"
+
+# ワークスペースの中のクレートどうしの依存。版はここだけで決める（版を上げるときは `scripts/release.sh bump`）。
+# 機能（features・optional）は使う側のクレートで足す。
+[workspace.dependencies]
+pikopiko-textgen = { path = "crates/pikopiko-textgen", version = "0.1.0" }
+pikopiko-runtime = { path = "crates/pikopiko-runtime", version = "0.1.0", default-features = false }
+pikopiko = { path = "crates/pikopiko", version = "0.1.0" }
+pikopiko-visualizer = { path = "crates/pikopiko-visualizer", version = "0.1.0" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

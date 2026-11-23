@@ -1,0 +1,10 @@
+; basic の音色集：タム（#include "@basic/tom"）。鳴らした高さが音程
+@env tri_tom = 15:3 13:3 11:3 8:3 5:3 2:3 0
+@arp tri_tom = 12 7 4 2 1 0
+$tri_tom = @3 @env tri_tom @vib off @arp tri_tom @detune off
+@env low_tom = 15:4 13:4 11:4 8:4 5:4 2:4 0
+@arp low_tom = 7 4 2 1 0
+$low_tom = @3 @env low_tom @vib off @arp low_tom @detune off
+@env pulse_tom = 15:2 13:3 10:3 7:3 4:3 0
+@arp pulse_tom = 12 7 3 0
+$pulse_tom = @2 @env pulse_tom @vib off @arp pulse_tom @detune off

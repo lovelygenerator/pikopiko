@@ -1,0 +1,10 @@
+; AY / YM の音色集：タム（#include "@ay/tom"）。鳴らした高さが音程
+@env ay_tom = 15:3 13:3 11:3 8:3 5:3 2:3 0
+@arp ay_tom = 12 7 4 2 1 0
+$ay_tom = @0 @env ay_tom @vib off @arp ay_tom @detune off
+@env ay_low_tom = 15:4 13:4 11:4 8:4 5:4 2:4 0
+@arp ay_low_tom = 7 4 2 1 0
+$ay_low_tom = @0 @env ay_low_tom @vib off @arp ay_low_tom @detune off
+@env ay_noise_tom = 15:2 13:3 10:3 7:3 4:3 0
+@arp ay_noise_tom = 12 7 3 0
+$ay_noise_tom = @2 @env ay_noise_tom @vib off @arp ay_noise_tom @detune off

@@ -1,0 +1,9 @@
+; AY / YM の音色集：スネア（#include "@ay/snare"）。矩形波とノイズを混ぜる。ノイズの高さは音源全体の %noise
+@env ay_snare = 15 13 11 9 7 5 4 3 2 1 0
+@arp ay_snare = 24 12 7 0
+$ay_snare = @2 @env ay_snare @vib off @arp ay_snare @detune off
+@env ay_short_snare = 15 9 4 1 0
+$ay_short_snare = @1 @env ay_short_snare @vib off @arp off @detune off
+@env ay_tone_snare = 15 12 9 7 5 3 2 1 0
+@arp ay_tone_snare = 19 12 5 0
+$ay_tone_snare = @2 @env ay_tone_snare @vib off @arp ay_tone_snare @detune off

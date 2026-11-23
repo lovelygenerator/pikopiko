@@ -1,0 +1,6 @@
+; AY / YM の音色集のドラムをまとめて読む（#include "@ay/drums"）
+#include "@ay/kick"
+#include "@ay/snare"
+#include "@ay/hat"
+#include "@ay/crash"
+#include "@ay/tom"

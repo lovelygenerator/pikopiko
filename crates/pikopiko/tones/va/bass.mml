@@ -1,0 +1,8 @@
+; va の音色集：ベース（#include "@va/bass"）。o2 前後で使う
+$sub_bass = @3 %duck=70 %release=6 %gain=150
+$rolling_bass = @0 %cutoff=55 %fenv=40 %fdecay=10 %res=20 %decay=12 %sustain=40 %release=5 %sub=60 %duck=80 %drive=20 %gain=230
+$reese_bass = @0 %osc2=1 %osc2_fine=62 %osc2_mix=100 %cutoff=60 %res=10 %sub=65 %drive=30 %lfo_dest=1 %lfo_depth=15 %lfo_rate=3 %gain=138
+$wobble_bass = @0 %osc2=2 %osc2_oct=1 %osc2_mix=60 %cutoff=40 %res=60 %lfo_dest=1 %lfo_depth=70 %lfo_sync=2 %drive=40 %sub=40 %gain=160
+$fb_bass = @0 %osc2=1 %osc2_fine=58 %osc2_mix=80 %cutoff=60 %fenv=30 %fdecay=15 %sub=60 %drive=25 %duck=85 %release=6 %gain=136
+$pluck_bass = @0 %cutoff=50 %fenv=50 %fdecay=8 %res=20 %decay=15 %sustain=55 %release=5 %sub=80 %drive=20 %gain=195
+$square_bass = @2 %pw=40 %cutoff=60 %fenv=25 %fdecay=10 %sustain=60 %release=5 %sub=40 %gain=178

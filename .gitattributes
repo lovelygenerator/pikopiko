@@ -1,0 +1,2 @@
+# 改行はリポジトリでも作業ツリーでも LF にそろえる（OS や core.autocrlf の設定によらない）。
+* text=auto eol=lf

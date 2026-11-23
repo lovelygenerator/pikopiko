@@ -1,0 +1,13 @@
+; basic の音色集：クラッシュ（#include "@basic/crash"）。離した後も響く（@env の / の後ろ）
+@env noise_crash = 15:2 14:2 / 13:2 12:3 11:4 10:5 9:6 8:7 7:8 6:9 5:10 4:11 3:12 2:14 1:16
+@arp noise_crash = 48
+@detune noise_crash = 4800
+$noise_crash = @4 @env noise_crash @vib off @arp noise_crash @detune noise_crash
+@env long_crash = 15:2 14:3 / 13:3 12:4 11:6 10:8 9:10 8:12 7:14 6:16 5:18 4:20 3:22 2:24 1:28
+@arp long_crash = 18
+@detune long_crash = 1800
+$long_crash = @4 @env long_crash @vib off @arp long_crash @detune long_crash
+@env splash = 15 13 / 11:3 9:5 7:6 5:8 3:9 2:10 1:12
+@arp splash = 48
+@detune splash = 4800
+$splash = @4 @env splash @vib off @arp splash @detune splash

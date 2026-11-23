@@ -1,0 +1,10 @@
+; AY / YM の音色集：ベル（#include "@ay/bell"）。o5 前後の単音の旋律で使う
+@env ay_bell = 15 13 11 10 9:2 8:2 7:3 6:3 5:4 4:4 3:5 2:6 1:8 0
+@arp ay_bell = 12:2 0
+$ay_bell = @0 @env ay_bell @vib off @arp ay_bell @detune off
+@env ay_short_bell = 15 10 7 5 4 3 2 1 0
+@arp ay_short_bell = 7:2 0
+$ay_short_bell = @0 @env ay_short_bell @vib off @arp ay_short_bell @detune off
+@env ay_chime = 15 11 8 6 5 4 3 2 1 0
+@arp ay_chime = 19 12 7 0
+$ay_chime = @0 @env ay_chime @vib off @arp ay_chime @detune off

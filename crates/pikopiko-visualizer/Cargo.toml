@@ -1,0 +1,27 @@
+[package]
+name = "pikopiko-visualizer"
+description = "Audio visualizer math: spectrum bars, bass pulse, level meter and oscilloscope trigger. No drawing, no UI dependencies."
+documentation = "https://docs.rs/pikopiko-visualizer"
+readme = "README.md"
+keywords = ["audio", "visualizer", "spectrum", "fft", "meter"]
+categories = ["multimedia::audio"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# docs.rs では利用者の機能をすべて入れて文書にする
+[package.metadata.docs.rs]
+features = ["mixer"]
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+# 本体のミキサーの出力（MixerHandle::scope・take_peak）を読んで Analyzer・Meter に渡す口（mixer モジュール）
+mixer = ["dep:pikopiko"]
+
+[dependencies]
+pikopiko = { workspace = true, features = ["mixer"], optional = true }
+
+[lints]
+workspace = true

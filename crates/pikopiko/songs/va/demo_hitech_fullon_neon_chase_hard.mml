@@ -1,0 +1,119 @@
+; デモ曲：Hi-Tech Full-On「Neon Chase（ネオンの追跡）」（156BPM、イのフリジアン・ドミナント、112 小節 ≒ 2.9 分）
+; 物語：雨の夜のネオン街。データを盗み出したハッカーが、警備のドローンに追われて屋上を走る。
+;   雨 1-8（雨音と遠くのサイレンだけ）→ 逃走 9-24（キックとベースが突然入る。アシッドが少しずつ開く）
+;   → ドローン接近 25-40（サイレン、羽音、スタッター）→ 屋上 41-56（A を連打し Bb で引っ張るフック C、ザップが答える）
+;   → 路地に隠れる 57-64（鼓動と雨、通り過ぎるサイレン）→ 見つかる 65-72（上がっていく警報とスネアロール）
+;   → 振り切る 73-88（休符で切ったフック D と 32 分の連打）→ 屋上をもう一度 89-104（フック C を 1 オクターブ上へ）
+;   → 逃げ切る 105-112（キックが抜け、雨とサイレンが遠ざかる）
+; 和音は 2 小節ずつ A → Bb → Gm → A。ループ再生では逃走（9 小節目）へ戻る。
+; 書き出し: cargo run -p pikopiko-cli -- render crates/pikopiko/songs/va/demo_hitech_fullon_neon_chase_hard.mml -o neon_chase_hard.wav --rate 48000
+; 版：hard（音符とトラックは元の版と同じで、音色のマクロの % パラメータだけを、歪み・強い共振・粗いビットで攻撃的にした）
+#synth va
+#title Neon Chase (hi-tech full-on psytrance, hard)
+
+; ---- 音色 ----
+$nc_kick = @5 %decay=24 %gain=100
+; ベース：歪みを強めた短いプラック
+$nc_bass = @0 %cutoff=46 %res=45 %fenv=75 %fdecay=4 %decay=7 %sustain=12 %release=2 %drive=65 %sub=45 %duck=95 %gain=85
+$nc_hat = @7 %decay=3 %pan=10 %gain=140
+$nc_ohat = @7 %decay=10 %pan=6 %gain=120
+$nc_clap = @6 %decay=12 %rev=20
+$nc_snare = @8 %decay=10 %rev=20
+$nc_crash = @10 %decay=150 %rev=30
+; 鼓動：808 系のキック
+$nc_808 = @11 %decay=40 %gain=110
+; 雨：ハイパスのノイズを左右にゆっくり揺らす
+$nc_rain = @4 %ftype=1 %cutoff=95 %attack=120 %release=120 %lfo_dest=3 %lfo_depth=60 %lfo_rate=3 %lfo2_dest=1 %lfo2_depth=15 %lfo2_rate=7 %rev=60 %gain=45
+; ドローンのサイレン：矩形波の音程を 2 分音符ごとに上下させ、左右に流す
+$nc_siren = @2 %pw=40 %cutoff=90 %attack=40 %release=60 %lfo_dest=0 %lfo_wave=1 %lfo_depth=100 %lfo_sync=8 %lfo2_dest=3 %lfo2_depth=70 %lfo2_sync=32 %dly=55 %rev=55 %gain=35 %crush_bits=6 %drive=40
+; ドローンの羽音：歪ませた低い鋸歯状波にフェイザー
+$nc_drone = @1 %voices=5 %detune=60 %cutoff=55 %res=30 %attack=100 %release=100 %drive=80 %phaser=60 %ph_rate=5 %duck=60 %gain=60 %flanger=60 %fl_rate=12
+; アシッド：共振の強い鋸歯状波。ランダムな LFO で 8 分ごとに跳ねる
+$acid = @0 %cutoff=50 %res=92 %fenv=65 %fdecay=5 %decay=7 %sustain=25 %release=3 %drive=85 %lfo_dest=1 %lfo_wave=4 %lfo_sync=2 %lfo_depth=50 %duck=60 %dly=20 %pan=9 %gain=70
+; リード：硬めのスーパーソウに歪み。出だしでフィルターを強く開く
+$nc_lead = @1 %voices=7 %detune=30 %width=75 %hpf=40 %cutoff=110 %res=45 %fenv=70 %fdecay=4 %decay=10 %sustain=45 %release=6 %osc2=2 %pw=25 %osc2_oct=3 %osc2_mix=35 %drive=60 %dly=30 %rev=25 %duck=45 %gain=85 %crush_bits=8
+$nc_lead2 = @2 %pw=10 %cutoff=90 %fenv=40 %fdecay=6 %decay=10 %sustain=35 %release=5 %crush_bits=5 %duck=50 %gain=60 %drive=50
+$nc_pad = @1 %voices=9 %detune=45 %width=100 %hpf=40 %cutoff=60 %attack=60 %release=90 %cho=30 %rev=55 %duck=70 %gain=50 %drive=45 %phaser=60 %ph_rate=12
+; ザップ：リードに答える。4 オクターブ上から一瞬で落とす
+$nc_zap = @12 %fm_ratio=150 %fm_index=80 %fm_env=70 %fm_decay=4 %penv=96 %pdecay=3 %decay=8 %sustain=0 %release=4 %dly=40 %rev=25 %pan=12 %gain=100 %fm_fb=50 %crush_bits=6
+; スタッター：32 分のノイズを粗いビットで
+$nc_stutter = @4 %ftype=2 %cutoff=80 %res=60 %decay=2 %sustain=0 %release=1 %crush_bits=3 %crush_rate=12 %pan=4 %dly=25 %gain=150
+; 見つかったときの警報：半音ずつ上がっていく、16 分で震える矩形波
+$nc_riser = @2 %pw=40 %attack=5 %release=20 %lfo_dest=0 %lfo_depth=30 %lfo_sync=1 %rev=50 %dly=30 %gain=30 %drive=50 %crush_bits=6
+
+; ---- フレーズ ----
+$roll = o2 l16 [r a a a]4 @bar
+$roll8 = [$roll]7 o2 l16 r a a a r b- b- b- r a > c+ e < r b- a g @bar
+$rollp = o2 l16 [r a a a]8 [r b- b- b-]8 o1 [r g g g]8 o2 [r a a a]6 r a a a r b- > c+ < b- @bar
+; 鼓動（ドクン、ドクン）
+$beat = o1 l16 a r a r r4 r2 @bar
+$acid2 = o3 l16 a a > a < a b- a > c+ < a a a > a < a g a f a a a > a < a b- a > e < a a > d < a > c+ < a b- a g @bar
+$siren4 = o5 a1^1 b-1^1 @bar
+$drone8 = o3 a1^1^1^1 b-1^1 g1 a1 @bar
+; 屋上を駆けるフック：A を連打し、半音上の Bb で引っ張る
+$chaseC = o5 l16 a a > c+ < a b- a > d < a a a > e < a > d c+ < b- g a a > c+ < a b- a > d < a > f8 e8 d8 c+8 o5 b- b- > d < b- > f < b- > d < b- b- b- > f < b- > e d < b- a b- b- > d < b- > f < b- > d < b- > g4 f4 o5 g g b- g > d < g b- g g g > d < g > c+ d < b- a g g b- g > d < g b- g > e8 f8 g8 b-8 o5 a a > c+ < a > e < a > c+ < a > a8 g8 f8 e8 o6 f e d c+ d c+ < b- a b- a g f e4 @bar
+; 振り切るフック：休符で切った突きと 32 分の連打
+$shakeD = o5 l16 a8 a > a < r a > c+ < a b-8 a8 r8 [a32]4 a8 a > a < r a > e < a > d8 c+8 < b-8 g8 o5 b-8 b- > b- < r b- > f < b- > d8 < b-8 r8 [b-32]4 b-8 b- > b- < r b- > g < b- > f8 e8 d8 < b-8 o5 g8 g > g < r g > d < g b-8 g8 r8 [g32]4 g8 g > g < r g > b- < g > a8 g8 f8 e8 o5 a8 a > a < r a > c+ < a > e8 f8 e8 d8 o6 c+ d e f g f e d c+ < b- a g a4 @bar
+; ザップの答え（4 小節目の終わり）
+$zapC = [r1]3 o5 l16 r2 r4 r8 a r @bar
+; ザップの答え（拍の裏で 2 発）
+$zapD = o5 l16 r2 r4 r8 a a r2 r4 r8 > a < r @bar
+$pad8 = o4 ['c+ e a'1]2 ['d f b-'1]2 ['d g b-'1]2 ['c+ e a'1]2 @bar
+$stut4 = [r1]3 r2 r8 [c32]12 @bar
+$hat1 = o5 l16 [v6 c v8 c v11 c v8 c]4 @bar
+$ohat1 = o5 l8 [r c]4 @bar
+$clap1 = o4 l4 [r c]2 @bar
+$kick1 = o1 l4 [a]4 @bar
+$roll8f = o4 v5 [c4]8 v7 [c8]16 v10 [c16]32 v13 [c32]56 r4 @bar
+
+; ---- トラック ----
+; キック（雨の場面の後、9 小節目で突然入る）。全体の音圧もここで決める
+A t156 $nc_kick v15 %sat=20 %master=85 %duck_release=9 %dly_steps=3 %dly_fb=40 %rev_size=70 @bar 1 @mark rain [r1]8 @bar 9 @mark escape * [$kick1]16 @bar 25 @mark drones [$kick1]16 @bar 41 @mark rooftop [$kick1]15 o1 l4 a a r2 @bar 57 @mark alley [r1]8 @bar 65 @mark found [r1]8 @bar 73 @mark shake [$kick1]16 @bar 89 @mark shake2 [$kick1]15 o1 l4 a a r2 @bar 105 @mark escaped [$kick1]4 [r1]4
+
+; ローリングベース
+B $nc_bass v14 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [$roll8]2 @bar 25 @mark drones [$roll8]2 @bar 41 @mark rooftop [$rollp]2 @bar 57 @mark alley [r1]8 @bar 65 @mark found [r1]8 @bar 73 @mark shake [$rollp]2 @bar 89 @mark shake2 [$rollp]2 @bar 105 @mark escaped $roll $roll $roll $roll [r1]4
+
+; 16 分のハット
+C $nc_hat @bar 1 @mark rain [r1]8 @bar 9 @mark escape [$hat1]16 @bar 25 @mark drones [$hat1]16 @bar 41 @mark rooftop [$hat1]16 @bar 57 @mark alley [r1]8 @bar 65 @mark found [r1]4 [$hat1]4 @bar 73 @mark shake [$hat1]16 @bar 89 @mark shake2 [$hat1]16 @bar 105 @mark escaped [$hat1]4 [r1]4
+
+; 裏拍のオープンハット
+D $nc_ohat v10 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [r1]8 [$ohat1]8 @bar 25 @mark drones [$ohat1]16 @bar 41 @mark rooftop [$ohat1]16 @bar 57 @mark alley [r1]8 @bar 65 @mark found [r1]8 @bar 73 @mark shake [$ohat1]16 @bar 89 @mark shake2 [$ohat1]16 @bar 105 @mark escaped [r1]8
+
+; クラップ
+E $nc_clap v10 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [r1]16 @bar 25 @mark drones [$clap1]16 @bar 41 @mark rooftop [$clap1]16 @bar 57 @mark alley [r1]8 @bar 65 @mark found [r1]8 @bar 73 @mark shake [$clap1]16 @bar 89 @mark shake2 [$clap1]16 @bar 105 @mark escaped [r1]8
+
+; クラッシュとスネアロール
+F $nc_crash v11 @bar 1 @mark rain [r1]8 @bar 9 @mark escape o4 c1 [r1]15 @bar 25 @mark drones o4 c1 [r1]15 @bar 41 @mark rooftop o4 c1 [r1]15 @bar 57 @mark alley o4 c1 [r1]7 @bar 65 @mark found $nc_snare $roll8f @bar 73 @mark shake $nc_crash v12 o4 c1 [r1]15 @bar 89 @mark shake2 o4 c1 [r1]15 @bar 105 @mark escaped o4 c1 [r1]7
+
+; アシッド（逃走で入り、見つかると開く）
+G $acid v12 @bar 1 @mark rain [r1]8 @bar 9 @mark escape %cutoff=25 %cutoff=50,%30720 [$acid2]8 @bar 25 @mark drones [$acid2]8 @bar 41 @mark rooftop v10 [$acid2]8 @bar 57 @mark alley v7 %cutoff=15 [$acid2]4 @bar 65 @mark found v12 %cutoff=100,%15360 [$acid2]4 @bar 73 @mark shake v10 %cutoff=50 [$acid2]8 @bar 89 @mark shake2 [$acid2]8 @bar 105 @mark escaped [r1]8
+
+; ドローンのサイレン
+H $nc_siren v11 @bar 1 @mark rain [r1]4 $siren4 @bar 9 @mark escape [r1]16 @bar 25 @mark drones [$siren4]4 @bar 41 @mark rooftop [r1]16 @bar 57 @mark alley v9 [$siren4]2 @bar 65 @mark found [r1]8 @bar 73 @mark shake [r1]16 @bar 89 @mark shake2 [r1]16 @bar 105 @mark escaped v8 $siren4 [r1]4
+
+; 雨（始まり、路地、逃げ切った後）
+I $nc_rain v11 o5 @bar 1 @mark rain c1^1^1^1^1^1^1^1 @bar 9 @mark escape [r1]16 @bar 25 @mark drones [r1]16 @bar 41 @mark rooftop [r1]16 @bar 57 @mark alley c1^1^1^1^1^1^1^1 @bar 65 @mark found [r1]8 @bar 73 @mark shake [r1]16 @bar 89 @mark shake2 [r1]16 @bar 105 @mark escaped c1^1^1^1^1^1^1^1
+
+; ドローンの羽音（近づいてくる）
+J $nc_drone v11 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [r1]16 @bar 25 @mark drones %cutoff=30 %cutoff=60,%30720 [$drone8]2 @bar 41 @mark rooftop [r1]16 @bar 57 @mark alley [r1]8 @bar 65 @mark found v10 $drone8 @bar 73 @mark shake [r1]16 @bar 89 @mark shake2 [r1]16 @bar 105 @mark escaped [r1]8
+
+; メインのリード（屋上のフック C → 振り切るフック D → C を上へ）
+K $nc_lead v13 %pan=7 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [r1]16 @bar 25 @mark drones [r1]16 @bar 41 @mark rooftop [$chaseC]2 @bar 57 @mark alley [r1]8 @bar 65 @mark found [r1]8 @bar 73 @mark shake [$shakeD]2 @bar 89 @mark shake2 $chaseC k12 v11 $chaseC k0 @bar 105 @mark escaped [r1]8
+
+; リードの重ね（ビットを粗くした矩形波、1 オクターブ下）
+L $nc_lead2 v10 %pan=10 k-12 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [r1]16 @bar 25 @mark drones [r1]16 @bar 41 @mark rooftop [$chaseC]2 @bar 57 @mark alley [r1]8 @bar 65 @mark found [r1]8 @bar 73 @mark shake [$shakeD]2 @bar 89 @mark shake2 [$chaseC]2 @bar 105 @mark escaped [r1]8
+
+; 暗いパッド
+M $nc_pad v10 q8 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [r1]16 @bar 25 @mark drones [$pad8]2 @bar 41 @mark rooftop [r1]16 @bar 57 @mark alley $pad8 @bar 65 @mark found $pad8 @bar 73 @mark shake [r1]16 @bar 89 @mark shake2 [$pad8]2 @bar 105 @mark escaped [r1]8
+
+; ザップ（リードに答える、右）
+N $nc_zap v11 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [r1]16 @bar 25 @mark drones [r1]16 @bar 41 @mark rooftop [$zapC]4 @bar 57 @mark alley [r1]8 @bar 65 @mark found [r1]8 @bar 73 @mark shake [$zapD]8 @bar 89 @mark shake2 [$zapC]4 @bar 105 @mark escaped [r1]8
+
+; 32 分のスタッター（左）
+O $nc_stutter v11 o6 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [r1]16 @bar 25 @mark drones [$stut4]4 @bar 41 @mark rooftop [$stut4]4 @bar 57 @mark alley [r1]8 @bar 65 @mark found [r1]8 @bar 73 @mark shake [$stut4]4 @bar 89 @mark shake2 [$stut4]4 @bar 105 @mark escaped [r1]8
+
+; 路地で隠れているときの鼓動
+P $nc_808 v14 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [r1]16 @bar 25 @mark drones [r1]16 @bar 41 @mark rooftop [r1]16 @bar 57 @mark alley [$beat]8 @bar 65 @mark found [$beat]4 [r1]4 @bar 73 @mark shake [r1]16 @bar 89 @mark shake2 [r1]16 @bar 105 @mark escaped [r1]8
+
+; 見つかった警報（上がっていく）
+Q $nc_riser v11 o5 @bar 1 @mark rain [r1]8 @bar 9 @mark escape [r1]16 @bar 25 @mark drones [r1]16 @bar 41 @mark rooftop [r1]16 @bar 57 @mark alley [r1]8 @bar 65 @mark found o4 l2 a a+ b > c c+ d d+ e f f+ g g+ a a+ b > c @bar 73 @mark shake [r1]16 @bar 89 @mark shake2 [r1]16 @bar 105 @mark escaped [r1]8

@@ -1,0 +1,8 @@
+; AY / YM の音色集：ハイハット（#include "@ay/hat"）。ノイズだけ。ノイズの高さは音源全体の %noise
+@env ay_hat = 12 8 5 3 1 0
+$ay_hat = @1 @env ay_hat @vib off @arp off @detune off
+@env ay_open_hat = 12 10 9 8 7:2 6:2 5:3 4:3 3:4 2:4 1:5 0
+$ay_open_hat = @1 @env ay_open_hat @vib off @arp off @detune off
+@env ay_tick_hat = 13 3 0
+@arp ay_tick_hat = 48
+$ay_tick_hat = @2 @env ay_tick_hat @vib off @arp ay_tick_hat @detune off

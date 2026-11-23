@@ -1,0 +1,4 @@
+; sfx の音色集：爆発（#include "@sfx/explosion"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が %freq の高さ）
+$explosion = @2
+$explosion_big = @2 %freq=40 %slide=85 %sustain=40 %decay=120 %punch=90 %lpf=85 %lpf_sweep=80 %flange=40 %flange_sweep=90 %vol=70
+$explosion_small = @2 %freq=64 %slide=70 %sustain=8 %decay=30 %punch=50 %lpf=100 %lpf_sweep=100

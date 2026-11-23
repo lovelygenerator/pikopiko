@@ -1,0 +1,10 @@
+; AY / YM の音色集：キック（#include "@ay/kick"）。矩形波の高さを急に落とす
+@env ay_kick = 15:3 13:2 10:2 6:2 3:2 0
+@arp ay_kick = 36 24 15 9 5 2 0
+$ay_kick = @0 @env ay_kick @vib off @arp ay_kick @detune off
+@env ay_short_kick = 15:2 12 8 4 0
+@arp ay_short_kick = 48 24 8 0
+$ay_short_kick = @0 @env ay_short_kick @vib off @arp ay_short_kick @detune off
+@env ay_noise_kick = 15:2 14 11 8 5 2 0
+@arp ay_noise_kick = 24 12 5 0
+$ay_noise_kick = @2 @env ay_noise_kick @vib off @arp ay_noise_kick @detune off

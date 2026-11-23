@@ -1,0 +1,8 @@
+; AY / YM の音色集：プラック（#include "@ay/pluck"）。アルペジオ向け
+@env ay_pluck = 15 13 11 9 8 7 6 5 4 3 2 1 0
+$ay_pluck = @0 @env ay_pluck @vib off @arp off @detune off
+@env ay_octave_pluck = 15 12 10 8 6 5 4:2 3:3 2:4 0
+@arp ay_octave_pluck = 12:2 0
+$ay_octave_pluck = @0 @env ay_octave_pluck @vib off @arp ay_octave_pluck @detune off
+@env ay_stab_pluck = 15 10 6 3 1 0
+$ay_stab_pluck = @0 @env ay_stab_pluck @vib off @arp off @detune off

@@ -1,0 +1,5 @@
+; va の音色集：鍵盤（#include "@va/keys"）。和音と単音で使う
+$e_piano = @12 %fm_ratio=100 %fm_index=12 %fm_env=30 %fm_decay=15 %decay=80 %sustain=30 %release=40 %cho=30 %rev=20 %gain=112
+$soft_keys = @12 %fm_ratio=100 %fm_index=8 %fm_env=25 %fm_decay=20 %decay=100 %sustain=40 %release=40 %cho=20 %rev=20 %gain=107
+$fmx_epiano = @15 %fmx_ops=4 %fmx_algo=4 %fmx1_ratio=100 %fmx1_level=100 %fmx2_ratio=100 %fmx2_level=15 %fmx2_env=20 %fmx2_decay=40 %fmx3_ratio=100 %fmx3_level=60 %fmx3_det=102 %fmx4_ratio=1400 %fmx4_level=12 %fmx4_env=40 %fmx4_decay=8 %decay=80 %sustain=30 %release=40 %cho=30 %rev=20 %gain=108
+$grand_piano = @16 %add_n=32 %add_tilt=11 %add_fund=6 %add_inh=8 %add_hammer=12 %attack=1 %decay=255 %sustain=100 %release=40 %poly=1 %cutoff=100 %res=0 %add_decay=12 %add_dtilt=20 %add_after=35 %add_even=6 %add_lev=50 %add_tilt_key=60 %add_inh_key=62 %fm_uni=3 %fm_det=4 %width=40 %add_body=60 %add_strike=60 %add_beat=40 %add_thump=30 %add_thump_var=80 %add_click=25 %add_vel=50 %rev=40 %gain=78

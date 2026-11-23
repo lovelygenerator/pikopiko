@@ -1,0 +1,106 @@
+; デモ曲：8bit のハードバウンス（basic 音源だけ、F マイナー、155 BPM、32 小節）。
+; 同じ曲の va 版は songs/va/demo_hard_bounce.mml、音色だけを va に替えた版は songs/va/demo_hard_bounce_8bit2va.mml。
+; 書き出し: cargo run -p pikopiko-cli -- render crates/pikopiko/songs/basic/demo_hard_bounce.mml -o demo_hard_bounce.wav
+#title HARD BOUNCE DEMO (8bit)
+#comment basic 音源だけで作った 8bit のハードバウンス。F マイナー、155 BPM。
+#comment イントロ 8 小節 → ブレイク・ビルド 8 小節 → ドロップ 16 小節（計 32 小節）。
+
+; ===== 音色の定義 =====
+; キック：三角波を 2 オクターブ上から一気に落とす + ノイズのクリック
+@env ke = 15:3 13:3 11:3 8:3 5:3 2:3 0
+@detune kd = 2400:1 1600:1 1000:1 500:1 200:1 0:2 -300:3 -500
+@env kc = 12 6 0
+; クラップ（2 回たたいて聞かせる）、スネア、クラッシュ
+@env cl = 15:2 5:1 14:2 10:3 7:3 4:3 2:3 0
+@env sn = 15:2 10:2 6:2 3:2 0
+@env cr = 13:3 11:6 9:8 7:10 5:12 3:12 1:12 0
+; ハイハット（クローズ / オープン）
+@env hh = 10 6 3 0
+@env oh = 12:2 9:2 7:2 5:2 3:2 0
+; ベース：裏拍で跳ねる。頭に少し音程を落としてバウンス感を出す
+@env bs = 15:2 13:3 * 11 / 6:2 3:2 0
+@detune bd = 400:1 200:1 100:1 0
+; リード
+@env ld = 15:2 13:3 * 11 / 7:3 4:3 0
+@vib lv = 18 60 18
+@detune dw = 12
+; アルペジオ（1 音で和音に聞かせる）
+@arp mi = * 0:2 3:2 7:2 12:2
+@arp ma = * 0:2 4:2 7:2 12:2
+@env pd = 6 9 12 * 10 / 6:3 3:3 0
+; ビルドのライザー（4 小節で 2 オクターブ上げる）
+@detune rise = 0:15 100:15 200:15 300:15 400:15 500:15 600:15 700:15 800:15 900:15 1000:15 1100:15 1200:15 1300:15 1400:15 1500:15 1600:15 1700:15 1800:15 1900:15 2000:15 2100:15 2200:15 2300:15 2400
+@env up = 2:30 3:30 4:30 5:30 6:30 7:30 8:30 9:30 10:30 11:30 12:30 13 / 0
+
+; ===== フレーズ =====
+; フック（Fm → D♭ → E♭ → Cm、各 1 小節）
+$hook1 = f8 f16 a-16 r16 >c8 <a-16 r16 f8 g16 a-8 g16
+$hook2 = f8 f16 a-16 r16 >c8 d-16 r16 c8 <b-16 a-8 g8
+$hook3 = g8 g16 b-16 r16 >e-8 <b-16 r16 g8 a-16 b-8 a-16
+$hook4 = g8 g16 >c16 r16 e-8 d16 r16 c8 <b-16 {g >c}4 <
+$hook4b = g8 g16 >c16 r16 e-8 d16 c16 r16 {c >f}4. <<
+$hook = $hook1 $hook2 $hook3 $hook4
+$hookb = $hook1 $hook2 $hook3 $hook4b
+; ベース（裏拍）
+$bp = [r8 f8]4 [r8 d-8]4 [r8 e-8]4 [r8 c8]4
+$bpd = [r8 f8]3 r8 >f8< [r8 d-8]3 r8 >d-8< [r8 e-8]3 r8 >e-8< [r8 c8]3 r8 >c8<
+; アルペジオ（4 小節）
+$ap = @arp mi f1 @arp ma d-1 e-1 @arp mi c1
+; ハイハット 1 拍分（オープンは裏拍）
+$hb = @env hh c16 c16 @env oh c16 @env hh c16
+; キック 1 小節
+$kb = c4 c4 c4 c4
+
+; ===== トラック =====
+; A リード（矩形波 25%）
+A t155 %pan=6 @1 @env ld @vib lv o5
+A [r1]8                                   ; イントロ
+A v9 $hook [r1]4                          ; ブレイク → ビルド
+A v11 $hook $hook $hook $hookb            ; ドロップ
+
+; B リードの重ね（12.5%、1 オクターブ上）とビルドのライザー
+B %pan=10
+B [r1]8
+B [r1]4 @2 @env up @detune rise o4 v12 f1^1^1^1
+B @0 @env ld @detune dw @vib lv o6 v7 $hook $hook $hook $hookb
+
+; C ベース（50%）
+C @2 @env bs o2 q7
+C v13 $bp $bp
+C v9 f1 d-1 e-1 c1 [r1]4
+C v12 @detune bd $bpd $bpd $bpd $bpd
+
+; D キック（三角波）
+D @3 @env ke @detune kd o2 v13
+D [$kb]8
+D [r1]8
+D [$kb]16
+
+; H キックのクリック（ノイズ）
+H @4 @env kc o7 v9
+H [$kb]8
+H [r1]8
+H [$kb]16
+
+; E クラップ・スネアロール（ノイズ）
+E @4 [r1]4 @env cl o5 v12 [r4 c4 r4 c4]4
+E [r1]4 @env sn o6 v5 l4 c c c c v7 l8 [c]8 v9 l16 [c]16 v12 l32 [c]24 r4
+E @env cl o5 v9 [r4 c4 r4 c4]16
+
+; F ハイハット（ノイズ）
+F %pan=10 @4 o7 v9
+F [r1]2 [$hb]24
+F v6 @env hh [c8]32 [r1]4
+F v9 [$hb]64
+
+; G アルペジオ（12.5%）
+G %pan=11 @0 @env pd o4
+G v7 $ap $ap
+G v9 $ap $ap
+G v5 $ap $ap $ap $ap
+
+; I ノイズのライザーとクラッシュ
+I @4
+I [r1]8
+I [r1]4 @env up @detune rise o5 v10 c1^1^1^1
+I @detune off @env cr o6 v10 c1 [r1]15

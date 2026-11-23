@@ -1,0 +1,5 @@
+; sfx-hd の音色集：ショット・レーザー（#include "@sfx-hd/shoot"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が基準の高さ）
+$hd_laser = @0
+$hd_laser_heavy = @0 %l1_pend=52 %l1_decay=350 %l4_src=1 %l4_level=70 %l4_pitch=64 %l4_pend=40 %l4_ptime=200 %l4_decay=300 %drive=45 %rev=30
+$hd_blaster = @1
+$hd_shotgun = @1 %l1_decay=300 %l1_cend=70 %l2_pitch=64 %l2_pend=30 %l2_decay=280 %drive=60 %rev=30 %rev_size=60

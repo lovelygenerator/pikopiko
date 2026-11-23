@@ -1,0 +1,5 @@
+; sfx の音色集：UI の音（選択・決定・キャンセル・カーソル）（#include "@sfx/ui"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が %freq の高さ）
+$select = @6
+$confirm = @6 %freq=84 %arp=55 %arp_time=4 %sustain=6 %decay=12
+$cancel = @6 %freq=76 %slide=55 %sustain=5 %decay=10
+$cursor = @6 %wave=4 %freq=91 %sustain=2 %decay=3 %vol=60

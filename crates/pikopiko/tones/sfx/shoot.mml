@@ -1,0 +1,4 @@
+; sfx の音色集：ショット・レーザー（#include "@sfx/shoot"）。音色 @n（カテゴリ）に % で上書きした効果音。1 音符で 1 回鳴らす（o4 c が %freq の高さ）
+$laser = @1
+$laser_heavy = @1 %wave=1 %freq=92 %slide=58 %min_freq=30 %sustain=20 %decay=30 %flange=25 %flange_sweep=70
+$shot = @1 %freq=96 %slide=40 %duty=15 %sustain=4 %decay=10 %hpf=25

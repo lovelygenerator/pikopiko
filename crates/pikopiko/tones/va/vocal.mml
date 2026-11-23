@@ -1,0 +1,4 @@
+; va の音色集：声（#include "@va/vocal"）。o5 前後の旋律で使う
+$vocal_lead = @1 %voices=3 %detune=15 %formant=100 %vowel=0 %formant_shift=17 %lfo_dest=7 %lfo_depth=40 %lfo_sync=8 %penv=52 %pdecay=4 %release=20 %rev=35 %dly=25 %gain=90
+$vocal_chop = @2 %pw=40 %formant=100 %vowel=100 %formant_shift=19 %penv=55 %pdecay=2 %decay=18 %sustain=0 %release=8 %rev=30 %dly=30 %gain=144
+$ah_voice = @0 %formant=100 %vowel=0 %formant_shift=15 %osc2=1 %osc2_fine=56 %osc2_mix=50 %lfo_dest=7 %lfo_depth=30 %lfo_sync=4 %release=20 %rev=30 %gain=38

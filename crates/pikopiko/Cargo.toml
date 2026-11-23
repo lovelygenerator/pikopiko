@@ -1,0 +1,107 @@
+[package]
+name = "pikopiko"
+description = "MML parser, compiler and chiptune player for games, with diagnostics designed for tools and AI."
+documentation = "https://docs.rs/pikopiko"
+readme = "README.md"
+keywords = ["mml", "chiptune", "music", "audio", "gamedev"]
+categories = ["multimedia::audio", "game-development", "parser-implementations"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# docs.rs では機能で入る部分（拡張音源・出力・serde・fluent）もすべて文書にする
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+default = []
+serde = ["dep:serde"]
+# 使う側（CLI・MCP サーバー・エディタなど）の画面の文言を Fluent で引く `lang::I18n`。既定では入れない
+# （MML を解析して鳴らすだけの利用者に依存を増やさないため）
+fluent = ["dep:fluent-bundle", "dep:unic-langid"]
+# 拡張音源 `va`（バーチャルアナログのシンセ音源、synth::va）
+va = ["pikopiko-runtime/libm"]
+# VGM への書き出し（`export::vgm`。AY-3-8912 / YM2149 のレジスタの書き込みの記録）
+vgm = []
+# 音源 `sn76489`（TI SN76489。SMS・メガドライブ・ゲームギアなどの PSG）。実体は pikopiko-runtime の synth::sn76489
+sn76489 = ["pikopiko-runtime/sn76489"]
+# 音源 `2a03`（ファミコン / NES の APU、DPCM なし）。実体は pikopiko-runtime の synth::apu2a03
+apu2a03 = ["pikopiko-runtime/apu2a03"]
+# 音源 `scc`（コナミ SCC。波形メモリ）。実体は pikopiko-runtime の synth::scc
+scc = ["pikopiko-runtime/scc"]
+# 音源 `dmg`（ゲームボーイの APU）。実体は pikopiko-runtime の synth::dmg
+dmg = ["pikopiko-runtime/dmg"]
+# 効果音音源 `sfx`（レトロ系、synth::sfx）。合成エンジンは pikopiko-runtime の synth::sfx
+sfx = ["pikopiko-runtime/sfx", "pikopiko-runtime/alloc"]
+# 効果音音源 `sfx-hd`（現代系、synth::sfx_hd）
+sfx-hd = ["pikopiko-runtime/libm"]
+# 複数の曲を同時に鳴らすミキサー（mixer::Mixer。フェード・効果音の割り込み・再生位置・出力の EQ）
+mixer = ["dep:rtrb", "output-eq"]
+# ミキサーを cpal でオーディオデバイスへ出す（mixer::Output）。Rust 1.85 以上が要る。
+# kira 機能と一緒に入れると、kira の cpal の出力も入る（examples/kira_play.rs）
+cpal = ["mixer", "dep:cpal", "kira?/cpal"]
+# kira のサウンドとして鳴らすアダプタ（kira::PikoSoundData など）。Rust 1.86 以上が要る
+# （kira 0.12 は edition 2024 で、依存の triple_buffer 9 が 1.86 以上を要る）
+kira = ["dep:kira", "dep:rtrb", "output-eq"]
+# 出力の EQ（runtime::output。鳴らし終えた音の帯域の補正）。mixer・kira 機能は自分で入れる。
+# WAV に書き出す前にかけるときなど、出力を自分で扱う使う側が入れる
+output-eq = ["pikopiko-runtime/libm"]
+
+[dependencies]
+# ランタイム（音源の口・エンベロープ・音程エフェクト・Sequencer）と、内蔵音源 ay・buzzer の実体
+pikopiko-runtime = { workspace = true, features = ["ay", "buzzer"] }
+serde = { version = "1", features = ["derive"], optional = true }
+fluent-bundle = { version = "0.16", optional = true }
+unic-langid = { version = "0.9", optional = true }
+rtrb = { version = "0.4", optional = true }
+cpal = { version = "0.18", optional = true }
+# 出力（cpal）は利用者の kira が持つ。ここではサウンドの部品だけを使う
+kira = { version = "0.12", default-features = false, optional = true }
+
+[build-dependencies]
+# locales/*.ftl（診断の文・エラーの文）を静的な表にする
+pikopiko-textgen = { workspace = true }
+
+[dev-dependencies]
+serde_json = "1"
+# 速さの測定（benches/）。ライブラリの依存は増えない
+criterion = { version = "0.5", default-features = false }
+pikopiko-runtime = { workspace = true, features = ["ay", "buzzer", "testing"] }
+
+[[bench]]
+name = "engine"
+harness = false
+
+[[example]]
+name = "perf_worst"
+required-features = ["va"]
+
+[[example]]
+name = "va_macros"
+required-features = ["va"]
+
+[[example]]
+name = "va_tone_report"
+required-features = ["va"]
+
+[[example]]
+name = "sfx_export"
+required-features = ["sfx"]
+
+[[example]]
+name = "sfx_hd_export"
+required-features = ["sfx-hd"]
+
+[[example]]
+name = "kira_play"
+required-features = ["kira", "cpal"]
+
+[[example]]
+name = "mixer_game"
+required-features = ["cpal", "va"]
+
+[lints]
+workspace = true

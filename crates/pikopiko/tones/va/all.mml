@@ -1,0 +1,13 @@
+; va の音色集をまとめて読む（#include "@va/all"）
+#include "@va/lead"
+#include "@va/guitar"
+#include "@va/pluck"
+#include "@va/pad"
+#include "@va/chord"
+#include "@va/bell"
+#include "@va/keys"
+#include "@va/vocal"
+#include "@va/strings"
+#include "@va/bass"
+#include "@va/drums"
+#include "@va/fx"

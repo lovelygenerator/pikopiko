@@ -1,0 +1,464 @@
+//! 展開：ループ、マクロ、状態を解決したフラットなイベント列を作る。
+
+use crate::compiler::ast::{Ast, ChordNote, EnvelopeDef, Length, Node, Swing, SynthDirective};
+use crate::compiler::diagnostic::{codes, term, DiagArg, Diagnostic, Span};
+use crate::compiler::parser::dots_ok;
+use crate::msg;
+use crate::synth::{self, OptionKind, SynthConfig, SynthSpec};
+use crate::{MAX_LENGTH_NUMBER, NOTATION_SCALE, NOTATION_WHOLE, PPQ, WHOLE_TICKS};
+
+// 展開の部品。展開の流れ・1 トラックの展開・1 項目の処理・時間で変わる値・警告に分け、
+// 名前はこのファイルの `use` を通して共有する（どれも `song` の中だけで使う）。
+// このファイル自身には、展開の結果の型（`Song`・`Event` など、公開している形）を置く。
+mod bars;
+mod expand;
+mod expander;
+mod node;
+mod ramps;
+mod swing;
+mod warnings;
+
+use bars::BarMemo;
+use expand::*;
+use expander::*;
+use ramps::*;
+use warnings::*;
+
+pub(crate) use expander::node_span;
+pub use expander::MAX_ENVELOPES;
+pub(crate) use warnings::notation_ticks;
+
+/// 既定値（`docs/spec.md` と一致させる）。
+pub const DEFAULT_TEMPO: u16 = pikopiko_runtime::defaults::TEMPO;
+/// 既定のテンポ（1/1000 BPM）。[`EventKind::Tempo`] と同じ単位。
+pub const DEFAULT_TEMPO_MILLI: u32 = pikopiko_runtime::defaults::TEMPO_MILLI;
+pub const DEFAULT_OCTAVE: u8 = 4;
+pub const DEFAULT_LENGTH_TICKS: u32 = WHOLE_TICKS / 4;
+pub const DEFAULT_VOLUME: u8 = pikopiko_runtime::defaults::VOLUME;
+pub const DEFAULT_GATE: u8 = 8;
+/// `basic` 音源の既定の音色。音源ごとの既定は [`Song::default_tone`]。
+pub const DEFAULT_TONE: u8 = 2;
+
+/// 展開後のイベント数の上限。
+pub const MAX_EVENTS: usize = 1_000_000;
+/// 展開中に訪れるノード数の上限（休符だけの巨大ループ対策）。
+pub const MAX_STEPS: usize = 10_000_000;
+/// 1 つの和音の音の数の上限（`'c e g'`）。
+pub const MAX_CHORD_NOTES: usize = 8;
+
+/// 和音の音（MIDI ノート番号、書いた順）。最大 [`MAX_CHORD_NOTES`] 音の固定長で、確保しない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ChordKeys {
+    len: u8,
+    keys: [u8; MAX_CHORD_NOTES],
+}
+
+impl ChordKeys {
+    /// `keys` から作る。空か [`MAX_CHORD_NOTES`] 音を超えるときは `None`。
+    pub fn new(keys: &[u8]) -> Option<Self> {
+        if keys.is_empty() || keys.len() > MAX_CHORD_NOTES {
+            return None;
+        }
+        let mut k = [0u8; MAX_CHORD_NOTES];
+        k[..keys.len()].copy_from_slice(keys);
+        Some(ChordKeys {
+            len: keys.len() as u8,
+            keys: k,
+        })
+    }
+
+    /// 音（書いた順）。
+    pub fn as_slice(&self) -> &[u8] {
+        &self.keys[..self.len as usize]
+    }
+
+    pub fn len(&self) -> usize {
+        self.len as usize
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    serde(tag = "type", content = "value", rename_all = "snake_case")
+)]
+pub enum EventKind {
+    /// 音を鳴らす。直前の音が鳴っていればつなぐ（`&`）。
+    NoteOn {
+        key: u8,
+        vel: u8,
+    },
+    NoteOff,
+    /// 和音を鳴らす（`'c e g'4`）。`legato` は、前の音を離さずに隙間なく続くとき `true`
+    /// （そのときは前の音の `NoteOff` を置かない）。音源には [`crate::Synth::chord_on`] で渡す。
+    Chord {
+        keys: ChordKeys,
+        vel: u8,
+        legato: bool,
+    },
+    /// テンポ（1/1000 BPM。`t120` なら 120000、`t128.5` なら 128500）。曲全体に効く。
+    Tempo(u32),
+    Tone(u8),
+    /// 音源のパラメータ。`id` は [`SynthSpec::params`] の添字。
+    Param {
+        id: u16,
+        value: u32,
+    },
+    /// 以降の音に使う音量エンベロープ（`@env 名前`）。値は [`Song::envelopes`] の添字。
+    Envelope(u8),
+    /// 以降の音に使うビブラート（`@vib 名前`）。値は [`Song::vibratos`] の添字、`None` は解除（`off`）。
+    Vibrato(Option<u8>),
+    /// 以降の音に使うデチューン（`@detune 名前`）。値は [`Song::detunes`] の添字、`None` は解除（`off`）。
+    Detune(Option<u8>),
+    /// 以降の音に使うアルペジオ（`@arp 名前`）。値は [`Song::arps`] の添字、`None` は解除（`off`）。
+    Arp(Option<u8>),
+    /// 以降の音に使う音色のエンベロープ（`@duty 名前`）。値は [`Song::duties`] の添字、`None` は解除（`off`）。
+    Duty(Option<u8>),
+    /// 波形メモリを書く（`@wave 名前`）。値は [`Song::waves`] の添字。音源のそのトラックのチャンネルの
+    /// 波形メモリを書き換える（`Synth::set_wave`）。音色（`Tone`）と同じく、次の音から効く状態を作る。
+    Wave(u8),
+    /// ポルタメント（`{c e}4`）。直前の `NoteOn` の音程から `cents` セントだけ、`frames` フレーム
+    /// （[`Song::frame_hz`] 分の 1 秒）かけて直線で動かし、そのあとは保つ。`NoteOn` と同じ tick の、その直後に置く。
+    /// フレーム数は展開のときのテンポ（曲全体のテンポの変化を含む）から決めてある。
+    Portamento {
+        cents: i16,
+        frames: u16,
+    },
+    /// ショットを鳴らす（`!名前`）。`id` は [`Song::shots`] の添字、`vel` は音量（0〜15）。
+    /// 音源には渡さず、`Player` が音源の音に重ねる。
+    Shot {
+        id: u8,
+        vel: u8,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Event {
+    pub tick: u64,
+    pub track: u8,
+    pub kind: EventKind,
+    /// このイベントを生んだソース位置。
+    pub span: Span,
+}
+
+/// 再生できる形の曲。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Song {
+    /// 4分音符あたりのtick数。
+    pub ppq: u32,
+    /// tick順に並んだイベント。
+    pub events: Vec<Event>,
+    /// ループ再生で戻る位置。`None` なら先頭。
+    pub loop_tick: Option<u64>,
+    /// 曲の長さ（最も長いトラックの終わり）。
+    pub length_ticks: u64,
+    /// トラック名（`A` から、書いたいちばん後ろの名前まで。書かなかった名前も空のトラックとして入る）。
+    /// `Event::track` はこの添字で、音源のチャンネルの番号と同じ（名前で決まり、書いた順ではない）。
+    pub tracks: Vec<String>,
+    /// 使う音源と、そのオプション。
+    pub synth: SynthConfig,
+    /// 各トラックの最初の音色（音源の既定）。
+    pub default_tone: u8,
+    /// 曲で使う音量エンベロープ（最初に使われた順）。[`EventKind::Envelope`] はこの添字。
+    pub envelopes: Vec<VolumeEnvelope>,
+    /// 曲で使うビブラート（最初に使われた順）。[`EventKind::Vibrato`] はこの添字。
+    pub vibratos: Vec<Vibrato>,
+    /// 曲で使うデチューン（最初に使われた順）。[`EventKind::Detune`] はこの添字。
+    pub detunes: Vec<DetuneEnvelope>,
+    /// 曲で使うアルペジオ（最初に使われた順）。[`EventKind::Arp`] はこの添字。
+    /// 段の値は半音 × 100 セントで、デチューンと同じ形。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub arps: Vec<DetuneEnvelope>,
+    /// 曲で使う音色のエンベロープ（最初に使われた順）。[`EventKind::Duty`] はこの添字。
+    /// 段の値は音色の番号で、形は音量エンベロープと同じ。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub duties: Vec<VolumeEnvelope>,
+    /// 曲で使う波形メモリの波形（最初に使われた順）。[`EventKind::Wave`] はこの添字。
+    /// 値は符号つき 8 ビットで、[`pikopiko_runtime::WAVE_LEN`] 個。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub waves: Vec<[i8; pikopiko_runtime::WAVE_LEN]>,
+    /// 曲の情報（`#title` など）。再生には使わない。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub meta: SongMeta,
+    /// 1 秒あたりのフレーム数（`#frame`、50 か 60。既定 60）。音量エンベロープ・音程エフェクト・
+    /// ポルタメントの 1 フレームの長さ。
+    #[cfg_attr(feature = "serde", serde(default = "default_frame_hz"))]
+    pub frame_hz: u8,
+    /// マーカー（`@mark 名前`）。tick の順。音には影響しない。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub markers: Vec<Marker>,
+    /// 拍子（`#meter`、既定 4/4）。小節と拍の通知、拍・小節に合わせた移動に使う。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub meter: Meter,
+    /// 曲で使うショット（最初に使われた順）。[`EventKind::Shot`] はこの添字。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub shots: Vec<Shot>,
+}
+
+/// ショット（`@shot 名前 = 音源 MML`）。中身は 1 トラックの曲で、`Player` を作るときに音にする。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Shot {
+    pub name: String,
+    /// 鳴らすたびに音源へ知らせる（[`crate::Synth::shot_duck`]、サイドチェインの起点）。
+    pub duck: bool,
+    /// 中身の曲（音源は `song.synth`）。
+    pub song: Box<Song>,
+}
+
+/// 1 つのショットの長さの上限（秒）。
+pub const MAX_SHOT_SECS: f64 = 10.0;
+
+/// マーカー（`@mark 名前`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Marker {
+    pub name: String,
+    /// 位置（tick）。
+    pub tick: u64,
+}
+
+/// 拍子（`#meter 3/4` なら `num` = 3、`den` = 4）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Meter {
+    /// 1 小節の拍の数（1〜32）。
+    pub num: u8,
+    /// 拍の音符（1・2・4・8・16・32）。
+    pub den: u8,
+}
+
+impl Default for Meter {
+    fn default() -> Self {
+        Meter { num: 4, den: 4 }
+    }
+}
+
+impl Meter {
+    /// 1 拍の tick 数（`ppq` は 4 分音符の tick 数）。
+    pub fn beat_ticks(&self, ppq: u32) -> u64 {
+        (ppq as u64 * 4 / self.den.max(1) as u64).max(1)
+    }
+
+    /// 1 小節の tick 数。
+    pub fn bar_ticks(&self, ppq: u32) -> u64 {
+        self.beat_ticks(ppq) * self.num.max(1) as u64
+    }
+}
+
+impl Song {
+    /// 名前でマーカーの番号（[`Song::markers`] の添字）を引く。
+    pub fn marker_index(&self, name: &str) -> Option<u8> {
+        self.markers
+            .iter()
+            .position(|m| m.name == name)
+            .and_then(|i| u8::try_from(i).ok())
+    }
+}
+
+#[cfg(feature = "serde")]
+fn default_frame_hz() -> u8 {
+    pikopiko_runtime::envelope::FRAME_HZ as u8
+}
+
+/// 曲の情報（`#title` `#composer` `#copyright` `#artist` `#comment`）。書いていないものは `None`。
+/// `#comment` を何行も書いたときは、改行でつないだ 1 つの文字列になる。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct SongMeta {
+    #[cfg_attr(
+        feature = "serde",
+        serde(skip_serializing_if = "Option::is_none", default)
+    )]
+    pub title: Option<String>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(skip_serializing_if = "Option::is_none", default)
+    )]
+    pub composer: Option<String>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(skip_serializing_if = "Option::is_none", default)
+    )]
+    pub copyright: Option<String>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(skip_serializing_if = "Option::is_none", default)
+    )]
+    pub artist: Option<String>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(skip_serializing_if = "Option::is_none", default)
+    )]
+    pub comment: Option<String>,
+}
+
+impl SongMeta {
+    /// 指令の名前（`title` など）。classic 方言では大文字小文字を区別せずに比べる。
+    pub const NAMES: [&'static str; 5] = ["title", "composer", "copyright", "artist", "comment"];
+
+    /// 何も書いていないか。
+    pub fn is_empty(&self) -> bool {
+        self == &SongMeta::default()
+    }
+
+    /// 名前（[`SongMeta::NAMES`] のどれか）の値。
+    pub fn get(&self, name: &str) -> Option<&str> {
+        match name {
+            "title" => self.title.as_deref(),
+            "composer" => self.composer.as_deref(),
+            "copyright" => self.copyright.as_deref(),
+            "artist" => self.artist.as_deref(),
+            "comment" => self.comment.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn slot(&mut self, name: &str) -> Option<&mut Option<String>> {
+        match name {
+            "title" => Some(&mut self.title),
+            "composer" => Some(&mut self.composer),
+            "copyright" => Some(&mut self.copyright),
+            "artist" => Some(&mut self.artist),
+            "comment" => Some(&mut self.comment),
+            _ => None,
+        }
+    }
+}
+
+/// 展開したビブラート。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Vibrato {
+    /// 定義した名前。
+    pub name: String,
+    /// かかり始めるまでのフレーム数（1/60 秒）。
+    pub delay: u8,
+    /// 速さ（0.1Hz 単位）。
+    pub speed: u8,
+    /// 深さ（セント）。
+    pub depth: u8,
+}
+
+/// 展開したデチューン（ピッチエンベロープ）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct DetuneEnvelope {
+    /// 定義した名前。
+    pub name: String,
+    /// 段 `(セント, フレーム数)`。
+    pub steps: Vec<(i16, u8)>,
+    /// 繰り返しの始まり（`*`）の段の番号。
+    pub loop_at: Option<u16>,
+    /// 余韻（`/`）の始まりの段の番号。
+    pub release_at: Option<u16>,
+}
+
+impl Vibrato {
+    /// 再生側で使う形。
+    pub fn view(&self) -> pikopiko_runtime::pitch::Vibrato {
+        pikopiko_runtime::pitch::Vibrato {
+            delay: self.delay,
+            speed: self.speed,
+            depth: self.depth,
+        }
+    }
+}
+
+impl DetuneEnvelope {
+    /// 再生側で使う形（借用）。
+    pub fn view(&self) -> pikopiko_runtime::pitch::Detune<'_> {
+        pikopiko_runtime::pitch::Detune {
+            steps: self.steps.as_slice().into(),
+            loop_at: self.loop_at,
+            release_at: self.release_at,
+        }
+    }
+}
+
+/// 展開した音量エンベロープ。段は1バイトに詰めた形
+/// （[`pikopiko_runtime::envelope::pack_step`]）で、イベント列バイナリにもそのまま入る。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct VolumeEnvelope {
+    /// 定義した名前。
+    pub name: String,
+    /// 詰めた段。17フレーム以上の段は、同じ値の段に分けてある。
+    pub steps: Vec<u8>,
+    /// 繰り返しの始まり（`*`）の段の番号。
+    pub loop_at: Option<u16>,
+    /// 余韻（`/`）の始まりの段の番号。
+    pub release_at: Option<u16>,
+}
+
+impl VolumeEnvelope {
+    /// 定義から作る。
+    pub fn from_def(def: &EnvelopeDef) -> Self {
+        use pikopiko_runtime::envelope::{pack_step, MAX_STEP_FRAMES};
+        let mut steps = Vec::new();
+        let mut loop_at = None;
+        let mut release_at = None;
+        for (i, st) in def.steps.iter().enumerate() {
+            if def.loop_at == Some(i) {
+                loop_at = Some(steps.len() as u16);
+            }
+            if def.release_at == Some(i) {
+                release_at = Some(steps.len() as u16);
+            }
+            let mut left = st.frames.max(1);
+            while left > 0 {
+                let f = left.min(MAX_STEP_FRAMES);
+                steps.push(pack_step(st.value, f));
+                left -= f;
+            }
+        }
+        VolumeEnvelope {
+            name: def.name.clone(),
+            steps,
+            loop_at,
+            release_at,
+        }
+    }
+
+    /// 再生側で使う形（借用）。
+    pub fn view(&self) -> pikopiko_runtime::envelope::Envelope<'_> {
+        pikopiko_runtime::envelope::Envelope {
+            steps: &self.steps,
+            loop_at: self.loop_at,
+            release_at: self.release_at,
+        }
+    }
+}
+
+fn rank(k: &EventKind) -> u8 {
+    match k {
+        EventKind::NoteOff => 0,
+        EventKind::Tempo(_) => 1,
+        EventKind::Tone(_)
+        | EventKind::Param { .. }
+        | EventKind::Envelope(_)
+        | EventKind::Vibrato(_)
+        | EventKind::Detune(_)
+        | EventKind::Arp(_)
+        | EventKind::Duty(_)
+        | EventKind::Wave(_) => 2,
+        EventKind::NoteOn { .. } | EventKind::Chord { .. } | EventKind::Shot { .. } => 3,
+        EventKind::Portamento { .. } => 4,
+    }
+}
+
+/// ASTを展開して `Song` にする。エラーがあれば `None`。警告だけなら `Some`。
+/// `synths` は `#synth` で選べる音源の一覧。
+pub fn expand(ast: &Ast, synths: &[&SynthSpec]) -> (Option<Song>, Vec<Diagnostic>) {
+    expand_impl(ast, synths, false)
+}
+
+impl<'a> Expander<'a> {}
