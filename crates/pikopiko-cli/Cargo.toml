@@ -42,16 +42,16 @@ default = ["cli", "audio", "mcp", "lsp", "mp3", "va", "sn76489", "apu2a03", "scc
 # コマンドライン `pikopiko`（実行ファイル）と、それだけが使う部品（引数の形 `args`・利用者の音色集の
 # 読み込み `tones`）。既定で入れる。CLI だけが使う依存（clap・toml・pikopiko-visualizer）はここで入れ、
 # `lsp` だけを入れたときに入らないようにする
-cli = ["dep:clap", "lingokit/clap", "defs", "dep:pikopiko-visualizer"]
+cli = ["dep:clap", "lingokit/clap", "defs", "dep:pikopiko-visualizer", "dep:serde_json"]
 # 利用者の音色集（`--tones`）と定義ファイルの音源（`--synth-def`）の TOML を読む部品（`tones`・`synthdefs`）。
 # TOML の読み込み（`toml`）だけを足す小さな機能で、`cli`・`mcp`・`lsp` が使う
 defs = ["dep:toml"]
 # play コマンド（オーディオデバイスへの出力）
-audio = ["cli", "pikopiko/cpal"]
+audio = ["cli", "pikopiko/output"]
 # MCP サーバー pikopiko-mcp（と、その部品 pikopiko_cli::mcp）。既定で入れる
 # lingokit の rmcp 機能はツールの説明の言語の切り替え（PIKOPIKO_MCP_LOCALIZE_SCHEMA）に使う。
 # lingokit が rmcp の ToolRouter の公開の形に頼るため、rmcp は ~3.10 に固定する
-mcp = ["dep:rmcp", "dep:tokio", "lingokit/rmcp", "dep:clap", "lingokit/clap", "defs"]
+mcp = ["dep:rmcp", "dep:tokio", "lingokit/rmcp", "dep:clap", "lingokit/clap", "defs", "dep:serde_json"]
 # リモート MCP（Streamable HTTP）：`pikopiko-mcp --http <アドレス>`。既定では入らない
 # （HTTP の部品 hyper などが増えるため）。TLS は持たない（必要なら手前のリバースプロキシで終わらせる）
 mcp-http = [
@@ -70,7 +70,7 @@ mcp-http = [
 # `cli`・`mcp`・`audio` に依存しない（エディタなどがライブラリとして変換の口だけを使えるように）。
 # `--tones`・`--synth-def` を読むため、TOML の部品 `defs` だけは入る（clap・rmcp などは入らない）。
 # lsp-server は同期で動く小さな部品（非同期のランタイムを要らない）
-lsp = ["dep:lsp-server", "dep:lsp-types", "defs"]
+lsp = ["dep:lsp-server", "dep:lsp-types", "defs", "dep:serde_json"]
 # 試聴の音（tone の -o・measure_tone）を MP3 でも書き出す。既定で入れる
 # （Rust だけで書かれたエンコーダ。C のライブラリを組み立てない）
 mp3 = ["dep:audio2mp3-core"]
@@ -102,7 +102,8 @@ lingokit = "0.1.1"
 # コマンドライン引数の解析（`string` は訳した文を help に渡すため）
 clap = { version = "4.6", features = ["derive", "string"], optional = true }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# JSON の読み書き（CLI の --json・MCP・言語サーバーだけが使う。どれも入れないビルドには入れない）
+serde_json = { version = "1", optional = true }
 rmcp = { version = "~3.10", features = ["server", "transport-io", "macros"], optional = true }
 tokio = { version = "1", features = ["rt", "macros", "io-std"], optional = true }
 # リモート MCP（mcp-http 機能）の HTTP サーバー。TLS は入れない

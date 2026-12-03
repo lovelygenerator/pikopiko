@@ -1,0 +1,4 @@
+; va の音色集：音程のある打楽器（#include "@va/perc"）
+$timpani = @19 %decay=120 %timp_mallet=45 %rev=20 %gain=119
+$timpani_hard = @19 %decay=60 %timp_mallet=100 %timp_thump=15 %timp_pos=12 %rev=12 %gain=145
+$timpani_soft = @19 %decay=180 %timp_mallet=0 %timp_thump=90 %timp_pos=45 %rev=35 %gain=105

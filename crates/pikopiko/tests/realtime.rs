@@ -213,3 +213,12 @@ fn sequencer_render_does_not_allocate() {
 fn shot_render_does_not_allocate() {
     exercise("@shot h = basic @1 o4 c8\n@shot z = basic @0 o6 l64 c<c<c\nA t140 l8 [c !h e !z g !h,5]16\nB @3 o2 l8 [c !h]16\nC r1");
 }
+
+/// チップの音源をトラックのミキサーに通す曲（バス・送り・ミキサーのパン）も、鳴らす間は確保しない。
+#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[test]
+fn chip_through_the_mixer_does_not_allocate() {
+    let src = "#synth ay\n#bus glue %comp=60\nA t140 %bus=glue l16 [cdefgab>c<]4\nB %mix.pan=4 %rev=30 o2 l8 [c g]8\nC @1 %dly=20 l32 [c r]16";
+    let song = Arc::new(pikopiko::synth::compile(src).0.unwrap());
+    exercise_song(pikopiko::synth::player(song, 44_100));
+}

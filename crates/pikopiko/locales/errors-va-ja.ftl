@@ -8,6 +8,6 @@ err-sample-empty = 音が入っていない
 err-sample-too-long = 長すぎる（{ $max } 秒まで）
 err-sample-bad-rate = サンプルレートが 0
 err-sample-bad-slot = サンプルのスロット { $slot } は範囲の外（サンプラーのスロットは 0〜7）
-err-sample-not-drum = 音色 @{ $tone } はドラムではない（@5〜@11 のドラムの音色に登録できる）
+err-sample-not-drum = 音色 @{ $tone } はドラムではない（@5〜@11・@21〜@25 のドラムの音色に登録できる）
 err-dx7-unrecognized = DX7 のバルクダンプ（4104 バイト）・1 ボイスのダンプ（163 バイト）・詰めた 1 ボイス（128 バイト）のどれでもない
 err-dx7-bad-value = ボイス { $voice } に DX7 の範囲の外の値がある

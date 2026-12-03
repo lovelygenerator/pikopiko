@@ -31,7 +31,7 @@ pikopiko spec                         # 文法仕様（AIに渡す用）
 
 ```toml
 [dependencies]
-pikopiko = "0.1"
+pikopiko = "0.2"
 ```
 
 ```sh

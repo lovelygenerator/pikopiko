@@ -244,6 +244,7 @@ fn head(nodes: &[Node]) -> &[Node] {
                     | Node::Extend { .. }
                     | Node::Tie { .. }
                     | Node::Chord { .. }
+                    | Node::Roll { .. }
                     | Node::Portamento { .. }
                     | Node::Loop { .. }
                     | Node::Shot { .. }

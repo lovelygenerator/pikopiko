@@ -24,9 +24,8 @@ diag-E0206-twice = Only one `|` per loop
 diag-E0207-unclosed = `[` is not closed
 diag-E0208-unopened = `]` without a matching `[`
 diag-E0209-macro-name-missing = No macro name after `$` (letters, digits and `_` are allowed)
-diag-E0210-after-chord = `&` cannot follow a chord (extend it with `^`)
+diag-E0210-chord-to-note = After a chord, `&` must be followed by a chord (extend a chord with `^`)
 diag-E0210-after-portamento = `&` cannot follow a portamento `{"{"} {"}"}` (extend it with `^`)
-diag-E0210-before-chord = `&` cannot come before a chord (a chord that follows the previous note with no gap is joined smoothly by the synth)
 diag-E0210-no-note-after = No note after `&`
 diag-E0210-no-note-after-tie = No note after `&` (`&` joins a note to a note)
 diag-E0210-no-note-before = No note before `&` (`&` joins a note to a note)
@@ -39,6 +38,7 @@ diag-E0215-renamed = The directive `#{ $name }` was renamed to `#{ $new }`
 diag-E0216-missing = A dialect name is required after `#dialect` ({ $names })
 diag-E0216-unknown = Unknown dialect `{ $name }` (available: { $names })
 diag-E0217-sample-position = `#sample` must come before track lines, macro lines and definition lines
+diag-E0217-wavetable-position = `#wavetable` must come before track lines, macro lines and definition lines
 diag-E0217-include-position = `#include` must come before track lines, macro lines and definition lines
 diag-E0217-position = `#{ $name }` must come before track lines and macro lines
 diag-E0218-synth = `#synth` can be written only once
@@ -48,6 +48,7 @@ diag-E0218-meter = `#meter` can be written only once (already set on line { $lin
 diag-E0218-swing = `#swing` can be written only once (already on line { $line })
 diag-E0218-twice = `#{ $key }` can be written only once (already set on line { $line })
 diag-E0219-param-syntax = Write parameters as `%name=number` (no spaces, lowercase name)
+diag-E0219-word = Only `%bus` takes a name as its value (`%bus=drums`, a bus defined with `#bus`). Write `%{ $name }` with a number, without `,length`
 diag-E0220-env-name-missing = No envelope name after `@env` (letters, digits and `_` are allowed)
 diag-E0220-tilde-name-missing = No envelope name after `~` (letters, digits and `_` are allowed)
 diag-E0221-env-at-line-start = `@env` at the start of a line is an envelope definition: write `@env name = value …` (to use it in a track, write `A @env name c`)
@@ -74,6 +75,8 @@ diag-E0223-unreadable = Cannot read `{ $word }` (a step is `{ $value_name }` or 
 diag-E0223-vib-count = Write vibrato as `@vib name = delay speed depth` with three numbers (delay in frames, speed in 0.1 Hz, depth in cents)
 diag-E0223-vib-not-number = Cannot read `{ $word }` (write the { $label } as a number)
 diag-E0223-wave-count = A waveform is `@wave name = v0 v1 … v31`: exactly { $need } numbers are needed (found { $count })
+diag-E0223-wavetable-count = A wavetable is `@wavetable name = wave1 wave2 …`: list { $min } to { $max } `@wave` names (found { $count })
+diag-E0223-wavetable-not-name = `{ $word }` cannot be read as a `@wave` name (list `@wave` names after `@wavetable`)
 diag-E0223-wave-not-number = Cannot read `{ $word }` (write each waveform value as an integer from -128 to 127)
 diag-E0224-reserved = `off` is reserved for clearing and cannot be used in a definition
 diag-E0225-count = Write portamento with two notes ({ $count } found). Example: `{"{"}c e{"}"}4`
@@ -93,6 +96,9 @@ diag-E0227-backtick = Enclose chords in single quotes (`'c e g'4`). Backquotes a
 diag-E0228-sample = `#sample` needs a slot, a path in `"` and optionally the root key (MIDI note number 0-127), like `#sample 0 "kick.wav" 60`
 diag-E0228-swing = The value of `#swing` and `@swing` is `unit percent` (unit 8 or 16; percent is the share of the pair taken by the first note, 50-75; 50 means straight). Example: `#swing 8 62`
 diag-E0228-sample-slot = The slot of `#sample` is 0 to { $max }
+diag-E0228-wavetable = `#wavetable` needs a slot and a path in `"` (optionally followed by `frame=points per cycle` and `norm=0`), like `#wavetable 0 "growl.wav"`
+diag-E0228-wavetable-slot = The slot of `#wavetable` is 0 to { $max }
+diag-E0228-wavetable-key = `{ $key }` cannot be used with `#wavetable` (only `frame=points per cycle`, `morph=1`, `2`, `4` or `8`, `extract=2` to `256`, and `norm=0` or `norm=1`)
 diag-E0228-frame = The value of `#frame` is 50 or 60 (frames per second)
 diag-E0228-include-path = A path in `"` is required after `#include`
 diag-E0228-meter = The value of `#meter` is `beats/unit` (beats 1–32, unit 1, 2, 4, 8, 16 or 32)
@@ -105,6 +111,23 @@ diag-E0230-trigger-name = A shot name is required after `!` (`!kick`)
 diag-E0230-in-shot = A shot `!{ $name }` cannot be played inside the body of a shot
 diag-E0230-volume = The shot volume `!{ $name },{ $value }` must be 0 to 15
 diag-E0231-number = The bar number `{ $value }` after `@bar` is not valid (bars count from 1; without a number it means "the start of some bar")
+diag-E0232-slot = `@layer` must be followed directly (no space) by the layer number, 2 or 3 (`@layer2 name`, `@layer3 name`)
+diag-E0232-name-missing = `@layer{ $slot }` needs a layer name (starting with a lowercase letter) or `off` (`@layer{ $slot } body`)
+diag-E0232-def-name = A layer name is required after `@layer` (starts with a lowercase letter; lowercase letters, digits and `_` are allowed; `@layer body = @13 %wt=2`)
+diag-E0232-eq-missing = The definition of layer `{ $name }` has no `=` (`@layer { $name } = timbre`)
+diag-E0232-in-shot = Layers cannot be selected inside the body of a shot
+diag-E0233-no-note = A roll `:` must follow the length of a note or chord (`e1:32`, `'d a'1:32`)
+diag-E0233-division = A roll `:` needs the length of each stroke (`e1:32` plays a whole note as 32nd notes)
+diag-E0233-target = The roll dynamics target { $value } is out of range (0–15)
+diag-E0233-target-missing = A roll `,` needs a dynamics target (0–15) (`e1:32,15`)
+diag-E0233-not-divisible = The roll length ({ $length } ticks) is not divisible by the stroke length ({ $div } ticks) (a whole note is 1920 ticks)
+diag-E0233-longer = The roll stroke length ({ $div } ticks) is longer than the note ({ $length } ticks)
+diag-E0234-missing = `#bus` needs a bus name (`#bus drums %comp=60`)
+diag-E0234-name = The bus name `{ $name }` must start with a lowercase letter and use only lowercase letters, digits and `_`
+diag-E0234-duplicate = The bus `{ $name }` is already defined (line { $line })
+diag-E0234-value = Write the values of `#bus` as `%name=value` (got `{ $word }`)
+diag-E0234-out-missing = `#out` needs an output name (`#out drums %comp=60`)
+diag-E0234-out-value = Write the values of `#out` as `%name=value` (got `{ $word }`)
 diag-E0301-envelope-value = Envelope value { $value } is out of range (0–15)
 diag-E0301-frames = Frame count { $frames } is out of range (1–255)
 diag-E0301-gate-cut = Value { $value } of `q%` is out of range (0–{ $whole }; whole note = { $whole })
@@ -137,6 +160,7 @@ diag-E0406-mismatch = Loop points are at different positions in different tracks
 diag-E0407-undefined = Envelope `@env { $name }` is not defined (define it with `@env { $name } = 15 12 9 …` at the start of a line)
 diag-E0408-duplicate = Envelope `~{ $name }` is already defined (line { $line })
 diag-E0409-undefined = `{ $cmd } { $name }` is not defined (define it with `{ $example }` at the start of a line; clear it with `{ $cmd } off`)
+diag-E0409-undefined-wavetable = `@wavetable { $name }` is not defined (define it at the start of a line with `@wavetable { $name } = wave1 wave2 …`; choose another table with `%wt`)
 diag-E0410-duplicate = `{ $cmd } { $name }` is already defined (line { $line })
 diag-E0411-across = An accelerando / ritardando (`ttarget,length`) crosses the loop point `*`. End it before the loop point or start it at the loop point
 diag-E0412-across = A parameter change (`%name=value,length`) crosses the loop point `*`. End it before the loop point or start it at the loop point
@@ -146,6 +170,14 @@ diag-E0415-undefined = Shot `{ $name }` is not defined (define it with `@shot { 
 diag-E0416-duplicate = Shot `{ $name }` is already defined on line { $line }
 diag-E0417-too-long = Shot `{ $name }` is too long: { $secs } s (up to { $max } s)
 diag-E0418-misaligned = Marker `{ $name }` is at different positions in different tracks: track { $track } has it at bar { $at_bar }, beat { $at_beat }{ $at_extra }, and track { $other } on line { $line } at bar { $other_bar }, beat { $other_beat }{ $other_extra } (they differ by `{ $rest }`; markers with the same name must be at the same position in every track)
+diag-E0419-undefined = Layer `{ $name }` is not defined (define it with `@layer { $name } = timbre`)
+diag-E0420-duplicate = Layer `{ $name }` is already defined on line { $line }
+diag-E0421-not-timbre = The body of layer `{ $name }` can contain only a timbre (`@n`, `%name=value` and macros). Write notes, rests, values that change over time and performance commands such as `@env` in the track that selects the layer
+diag-E0422-undefined = The bus `{ $name }` is not defined (define it with `#bus { $name } …`)
+diag-E0423-cycle = The bus `{ $name }` sends back to itself through `%bus` (a bus can only send onward)
+diag-E0424-send = The output `{ $name }` cannot send to another bus (its sound leaves the song; to group sounds first, make a `#bus` that sends to it)
+diag-E0424-not-out = `%out=` takes the name of an output defined with `#out` (`{ $name }` is not one; use `%bus=` to send to a bus)
+diag-E0424-many = A song can have up to { $max } outputs (`{ $name }` is one too many)
 diag-E0501-missing = A synth name is required after `#synth`
 diag-E0501-unknown = Unknown synth `{ $name }` (available: { $names })
 diag-E0502-bad-choice = Value `{ $value }` of option `{ $key }` cannot be used ({ $choices })
@@ -154,8 +186,11 @@ diag-E0502-twice = Option `{ $key }` appears twice
 diag-E0502-unknown = Synth `{ $synth }` has no option `{ $key }` (available: { $names })
 diag-E0502-unknown-none = Synth `{ $synth }` has no option `{ $key }` (it has no options)
 diag-E0503-name = Synth `{ $synth }` has { $max } tracks (A-{ $last }). Track { $name } is not available (the track name selects the channel)
+diag-E0503-bus = Synth `{ $synth }` can route at most { $max } tracks, but there are { $tracks } tracks (including layers) and { $buses } buses
 diag-E0504-unknown = Synth `{ $synth }` has no parameter `{ $name }` (available: { $names })
 diag-E0504-unknown-none = Synth `{ $synth }` has no parameter `{ $name }` (it has no parameters)
+diag-E0504-bus = `#bus` takes only track mixer values (`trim`, `fader`, `comp`, `eq…`, `rev`, `bus` and so on). `{ $name }` is not one
+diag-E0504-mix = The track mixer has no value `{ $name }`
 diag-E0505-unknown = Synth `{ $synth }` has no tone @{ $value } (available: { $tones })
 diag-E0506-too-many = Synth `{ $synth }` can play up to { $max } notes at once per track (the chord has { $count }). Use separate tracks with one note each
 diag-E0506-mono = Synth `{ $synth }` plays one note at a time per track (the chord has { $count }). Use separate tracks with one note each, or play it as an arpeggio (broken chord)
@@ -165,10 +200,22 @@ diag-E0604-no-channels = `{ $path }` has no channels
 diag-E0604-empty = `{ $path }` has no sound in it
 diag-E0604-too-long = `{ $path }` is too long (up to { $max } seconds)
 diag-E0604-bad-rate = `{ $path }` has a sample rate of 0
+diag-E0605-too-short = `{ $path }` is shorter than one cycle ({ $frame } points). If the cycle length is different, write it with `frame=`
+diag-E0605-too-many-frames = `{ $path }` has too many frames (single cycles): { $frames } (up to { $max }). If the cycle length is different, write it with `frame=`
+diag-E0605-bad-frame = The cycle length { $frame } of `{ $path }` cannot be used ({ $min } to { $max })
+diag-E0605-extract-no-pitch = No pitch can be found anywhere in `{ $path }` (`extract=` takes single cycles from a recording that has a pitch, such as a voice or an instrument)
+diag-E0605-memory = Adding `{ $path }` makes the imported wavetables exceed the memory limit for one song ({ $max } MB)
+diag-E0605-slots = There is no free slot for `@wavetable { $name }` (`#wavetable` and `@wavetable` share { $max } slots)
+diag-E0605-wav-not-wav = `{ $path }` is not a WAV file (RIFF / WAVE)
+diag-E0605-wav-unsupported = `{ $path }` has an unsupported WAV format (format { $format }, { $bits } bits; integer PCM 8/16/24/32 bit and 32-bit float are supported)
+diag-E0605-wav-no-channels = `{ $path }` has no channels
+diag-E0605-wav-empty = `{ $path }` has no sound in it
+diag-E0605-wav-bad-rate = `{ $path }` has a sample rate of 0
 diag-E0601-not-given = `{ $path }` was not given (given: { $names })
 diag-E0601-not-given-none = `{ $path }` was not given (nothing can be included)
 diag-E0601-read-failed = Cannot read `{ $path }`: { $error }
 diag-E0601-sample-unavailable = Cannot load `{ $path }` (`#sample` is not available in this environment)
+diag-E0601-wavetable-unavailable = Cannot load `{ $path }` (`#wavetable` is not available in this environment)
 diag-E0601-unavailable = Cannot include `{ $path }` (`#include` is not available in this environment)
 diag-E0601-library-none = Cannot include `{ $path }` (no synth with a built-in tone library; build with an extension synth feature)
 diag-E0601-library-synth = No tone library for the synth of `{ $path }` (available: { $names })
@@ -186,8 +233,18 @@ diag-W0105-unused-duty = Tone envelope `@duty { $name }` is not used
 diag-W0105-unused-detune = Detune `@detune { $name }` is not used
 diag-W0105-unused-vib = Vibrato `@vib { $name }` is not used
 diag-W0105-unused-wave = Waveform `@wave { $name }` is not used
+diag-W0105-unused-wavetable = Wavetable `@wavetable { $name }` is not used
 diag-W0115-slot = `%gr_src={ $value }` reads grains from sample slot { $slot }, but no `#sample` is registered there, so the granular effect plays nothing (register one with `#sample { $slot } "file.wav"`)
 diag-W0116-wave = Synth `{ $synth }` has no wave memory, so `@wave` changes nothing; use a synth with one (`scc`, `dmg`, `basic` `@5`, `va` `@13`)
+diag-W0116-wavetable = Synth `{ $synth }` has no wavetables, so `@wavetable` changes nothing; use it with `va` `@13`
+diag-W0117-unsupported = Synth `{ $synth }` cannot have layers, so `@layer2` and `@layer3` have no effect
+diag-W0118-unused = Layer `{ $name }` is defined but never used
+diag-W0119-many = The roll has { $count } strokes (more than 256; check the stroke length)
+diag-W0120-bus = Synth `{ $synth }` does not use the track mixer, so `#bus` is ignored
+diag-W0120-mix = Synth `{ $synth }` does not use the track mixer yet, so `%mix.name` is ignored
+diag-W0120-out = Synth `{ $synth }` does not use the track mixer, so `#out` is ignored
+diag-W0121-unused = The bus `{ $name }` is not used (no track sends to it with `%bus={ $name }`)
+diag-W0122-binary = The binary for microcontrollers does not use track mixer values, `#bus` or `#out` (synth `{ $synth }` mixes the channels itself)
 diag-W0114-duty = Synth `{ $synth }` does not select the pulse width or waveform by tone number, so `@duty` switches to other tones instead of animating the timbre
 diag-W0106-buzz = With `%env=1` the envelope repeats at about { $hz } Hz (`%env_shape={ $shape }` `%env_period={ $period }`), so the pitch is set by the envelope (buzz sound) and { $what } has almost no effect
 diag-W0106-unpitched = Tone `@{ $tone }` of synth `{ $synth }` ({ $tone_desc }) has no pitch, so { $what } has no effect

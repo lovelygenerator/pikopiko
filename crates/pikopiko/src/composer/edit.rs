@@ -13,6 +13,8 @@ use crate::{CompileOptions, Diagnostic, Dialect, Span};
 
 mod format;
 pub use format::{format, FormatOptions};
+mod definitions;
+pub use definitions::{insert_definitions, missing_definitions, preset_lines};
 mod timbre;
 pub use timbre::{replace_timbre, set_timbre_params, timbres, Timbre, TimbreTarget};
 
@@ -436,10 +438,23 @@ impl Ctx<'_> {
                 | Node::Detune { .. }
                 | Node::Arp { .. }
                 | Node::Duty { .. }
-                | Node::Wave { .. } => {}
+                | Node::Wave { .. }
+                | Node::Wavetable { .. }
+                | Node::Layer { .. } => {}
                 Node::Loop { body, break_at, .. } => {
                     close(group.take(), edits);
                     self.walk(body, *break_at, edits, notes, skipped);
+                }
+                // ロール `e1:32` は中の音符・和音だけを動かす（`:32,15` はそのまま）
+                Node::Roll { note, .. } => {
+                    close(group.take(), edits);
+                    self.walk(
+                        std::slice::from_ref(note.as_ref()),
+                        None,
+                        edits,
+                        notes,
+                        skipped,
+                    );
                 }
                 Node::MacroRef { span, .. } => {
                     close(group.take(), edits);

@@ -4,7 +4,7 @@
 //! ロックなしで読める。ここでは読み方（長さ・順序）を合わせるだけで、計算は [`Analyzer`]・[`Meter`] が行う。
 //! 本体のミキサーを使わないアプリは、この口を使わず、波形とピークを自分で渡す。
 
-use pikopiko::player::mixer::{MixerHandle, SoundId, MAX_TRACK_ACTIVITY, SCOPE_LEN};
+use pikopiko::mixer::{MixerHandle, SoundId, MAX_TRACK_ACTIVITY, SCOPE_LEN};
 use pikopiko::player::TrackActivity;
 use pikopiko::{Song, PPQ};
 
@@ -103,7 +103,7 @@ pub fn feed_stereo(
 /// 読み進めた位置（最初は [`MixerHandle::tap_cursor`] の値か 0）。`left`・`right` は読むための置き場
 /// （長さは好きでよい。長いほど回数が減る）。
 ///
-/// 画面の更新が遅れて、ミキサーの音の輪（[`STREAM_LEN`](pikopiko::player::mixer::STREAM_LEN)）から消えてしまった音は読めない。その数を
+/// 画面の更新が遅れて、ミキサーの音の輪（[`STREAM_LEN`](pikopiko::mixer::STREAM_LEN)）から消えてしまった音は読めない。その数を
 /// 返す（普通は 0。0 でないときの統合ラウドネスは、その分の時間が詰まった値になる）。
 /// `loudness` のサンプルレートは、ミキサーの [`MixerHandle::sample_rate`] に合わせて作る。
 pub fn feed_loudness(

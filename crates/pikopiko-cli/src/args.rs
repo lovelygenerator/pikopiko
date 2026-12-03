@@ -174,7 +174,7 @@ pub enum Command {
     },
     /// Play one timbre with the audition phrase of a category and measure it
     Tone {
-        /// Category (lead, pluck, pad, chord, bell, keys, vocal, strings, guitar, bass, kick, snare, hat, crash, tom, fx)
+        /// Category (lead, pluck, pad, chord, bell, keys, vocal, strings, guitar, bass, kick, snare, hat, crash, tom, fx, perc, brass)
         #[arg(value_name = "CATEGORY")]
         category: String,
         /// File with the timbre (@n %... or a macro line $name = ...; - for standard input)

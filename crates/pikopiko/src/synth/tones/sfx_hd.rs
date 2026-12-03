@@ -9,7 +9,7 @@
 //! - プリセット（[`crate::synth::sfx_hd::presets::PRESETS`]）は音色集の音色をそのまま並べたもの（ビルドのとき作る）。
 //!   音色の正本はこのファイルだけで、プリセットと音色集で同じ名前の中身が違うことはない。
 //! - 音色の説明は `locales/synths-sfx-hd-*.ftl` の `synth-sfx-hd-library-<名前>`。
-//! - 中身は音の約束になる：変えるとその音色を使う曲の音が変わる（`tests/sfx_hd_determinism.rs` が見張る）。
+//! - 中身は音の約束になる：変えるとその音色を使う曲の音が変わる（`tests/integration/sfx_hd_determinism.rs` が見張る）。
 //!
 //! ```
 //! let src = "#synth sfx-hd\n#include \"@sfx-hd/pickup\"\nA $hd_coin o4 c4";

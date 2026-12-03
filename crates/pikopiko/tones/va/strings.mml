@@ -1,6 +1,7 @@
-; va の音色集：弦楽器（#include "@va/strings"）。胴の共鳴と弓のノイズ。旋律と合奏で使う
-$violin = @0 %body=85 %bow=18 %scratch=35 %attack=6 %decay=40 %sustain=85 %release=18 %cutoff=100 %fenv=12 %fdecay=30 %lfo_dest=0 %lfo_depth=12 %lfo_rate=55 %lfo_key=1 %lfo_fade=45 %rev=30 %gain=91
-$violin_double = @0 %poly=1 %humanize=25 %body=70 %bow=30 %scratch=35 %attack=12 %decay=40 %sustain=85 %release=18 %cutoff=100 %fenv=12 %fdecay=30 %lfo_dest=0 %lfo_depth=8 %lfo_rate=55 %lfo_key=1 %lfo_fade=45 %width=40 %rev=40 %cho=20 %gain=103
-$viola = @0 %body=85 %body_shift=19 %bow=20 %scratch=30 %attack=8 %decay=40 %sustain=85 %release=22 %cutoff=92 %fenv=10 %fdecay=30 %lfo_dest=0 %lfo_depth=10 %lfo_rate=52 %lfo_key=1 %lfo_fade=50 %rev=30 %gain=88
-$cello = @0 %body=85 %body_shift=7 %bow=22 %scratch=30 %attack=10 %decay=50 %sustain=85 %release=28 %cutoff=85 %fenv=10 %fdecay=35 %lfo_dest=0 %lfo_depth=9 %lfo_rate=50 %lfo_key=1 %lfo_fade=55 %rev=30 %gain=116
-$string_section = @1 %voices=5 %detune=18 %width=80 %poly=1 %humanize=60 %body=60 %bow=10 %attack=30 %release=60 %cutoff=90 %lfo_dest=0 %lfo_depth=4 %lfo_rate=55 %lfo_fade=60 %rev=45 %cho=20 %gain=180
+; va の音色集：弦楽器（#include "@va/strings"）。胴の共鳴・共鳴弦・弓の位置と揺らぎ。旋律と合奏で使う
+$violin = $base_bowed %cutoff=92 %attack=8 %release=22 %eq_freq=50 %eq2_freq=88 %eq3_freq=64 %lfo_rate=60 %lfo2_rate=60 %gain=28
+$violin_double = @0 %poly=1 %humanize=25 %body=70 %bow=30 %scratch=35 %attack=12 %decay=40 %sustain=85 %release=18 %cutoff=100 %fenv=12 %fdecay=30 %lfo_dest=0 %lfo_depth=8 %lfo_rate=55 %lfo_key=1 %lfo_fade=45 %width=40 %rev=40 %cho=20 %gain=94
+$viola = $base_bowed %cutoff=88 %attack=9 %release=24 %eq_freq=47 %eq2_freq=86 %eq3_freq=61 %lfo_rate=56 %lfo2_rate=56 %body_shift=19 %gain=24
+$cello = $base_bowed %cutoff=82 %attack=10 %release=28 %eq_freq=41 %eq2_freq=82 %eq3_freq=57 %lfo_rate=52 %lfo2_rate=52 %body_shift=7 %gain=14
+$string_section = @1 %voices=5 %detune=18 %width=80 %poly=1 %humanize=60 %body=60 %bow=10 %attack=30 %release=60 %cutoff=90 %lfo_dest=0 %lfo_depth=4 %lfo_rate=55 %lfo_fade=60 %rev=45 %cho=20 %gain=170
+$violin_section = $base_bowed %cutoff=92 %attack=8 %release=22 %eq_freq=50 %eq2_freq=88 %eq3_freq=64 %lfo_rate=60 %lfo2_rate=60 %ens=8 %ens_time=25 %ens_pitch=9 %ens_jitter=4 %ens_vib=70 %ens_spread=90 %gain=47

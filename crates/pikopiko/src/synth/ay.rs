@@ -53,6 +53,13 @@ const PARAMS: &[ParamInfo] = &[
         default: 8,
         scope: Scope::Track,
     },
+    ParamInfo {
+        name: "alias",
+        min: 0,
+        max: 1,
+        default: 0,
+        scope: Scope::Synth,
+    },
 ];
 
 const OPTIONS_AY: &[OptionInfo] = &[
@@ -106,14 +113,22 @@ pub const AY_3_8912: SynthSpec = SynthSpec {
     unpitched_tones: &[1],
     duty_tones: false,
     wave_memory: false,
-    params: PARAMS,
+    params: chip_params!(PARAMS),
     options: OPTIONS_AY,
     presets: &[],
     knobs: &[],
     tone_files: super::tones::chip::AY_FILES,
     check_sample: None,
+    check_wavetable: None,
     key_range,
-    create: |cfg, sr, n| Box::new(AySynth::new(ay_config(AyVariant::Ay, cfg), sr, n)),
+    create: |cfg, sr, n| {
+        chip_create!(
+            Box::new(AySynth::new(ay_config(AyVariant::Ay, cfg), sr, n)),
+            PARAMS.len(),
+            n,
+            sr
+        )
+    },
 };
 
 pub const YM2149: SynthSpec = SynthSpec {
@@ -127,7 +142,7 @@ pub const YM2149: SynthSpec = SynthSpec {
     unpitched_tones: &[1],
     duty_tones: false,
     wave_memory: false,
-    params: PARAMS,
+    params: chip_params!(PARAMS),
     options: OPTIONS_YM,
     presets: &[],
     knobs: &[],
@@ -135,8 +150,16 @@ pub const YM2149: SynthSpec = SynthSpec {
     // 一覧と説明が 2 重になるので置かない
     tone_files: &[],
     check_sample: None,
+    check_wavetable: None,
     key_range,
-    create: |cfg, sr, n| Box::new(AySynth::new(ay_config(AyVariant::Ym, cfg), sr, n)),
+    create: |cfg, sr, n| {
+        chip_create!(
+            Box::new(AySynth::new(ay_config(AyVariant::Ym, cfg), sr, n)),
+            PARAMS.len(),
+            n,
+            sr
+        )
+    },
 };
 
 /// `#synth` の設定を `pikopiko_runtime::synth::ay` の設定に直す。

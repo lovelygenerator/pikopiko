@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use pikopiko::compile;
-use pikopiko::player::mixer::mixer;
+use pikopiko::mixer::mixer;
 use pikopiko_visualizer::mixer::{feed_analyzer, feed_meter};
 use pikopiko_visualizer::{Analyzer, Config, Meter, FFT_SIZE};
 

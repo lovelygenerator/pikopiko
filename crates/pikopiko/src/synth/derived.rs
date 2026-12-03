@@ -207,6 +207,7 @@ fn derive(def: &SynthDef, taken: &[&SynthSpec]) -> Result<&'static SynthSpec, De
         knobs: &[],
         tone_files: &[],
         check_sample: base.check_sample,
+        check_wavetable: base.check_wavetable,
         key_range: derived_key_range,
         create: derived_create,
     })))

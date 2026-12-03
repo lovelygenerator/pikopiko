@@ -1,11 +1,11 @@
 ; va の音色集：和音（#include "@va/chord"）。和音のリズムで使う
 ; future bass 向け（kawaii future bass の見本は songs/va/demo_future_bass.mml）
-$fb_chord = @1 %voices=9 %detune=40 %width=95 %hpf=30 %cutoff=100 %release=25 %lfo_dest=2 %lfo_depth=55 %lfo_sync=2 %lfo2_dest=1 %lfo2_depth=30 %lfo2_sync=2 %duck=85 %cho=30 %rev=30 %gain=153
-$fb_stab = @1 %voices=9 %detune=45 %width=100 %hpf=30 %cutoff=110 %penv=50 %pdecay=3 %decay=40 %sustain=60 %release=20 %duck=90 %cho=30 %rev=25 %gain=180
+$fb_chord = @1 %voices=9 %detune=40 %width=95 %hpf=30 %cutoff=100 %release=25 %lfo_dest=2 %lfo_depth=55 %lfo_sync=2 %lfo2_dest=1 %lfo2_depth=30 %lfo2_sync=2 %duck=85 %cho=30 %rev=30 %gain=178
+$fb_stab = @1 %voices=9 %detune=45 %width=100 %hpf=30 %cutoff=110 %penv=50 %pdecay=3 %decay=40 %sustain=60 %release=20 %duck=90 %cho=30 %rev=25 %gain=191
 ; グラニュラー：colour bass の刻んだコード（粒を鳴らしている音の高さに合わせて並べる）
-$grain_chop = @0 %osc2=1 %osc2_fine=60 %grain=100 %gr_track=1 %gr_align=1 %gr_size=6 %gr_pitch=31 %gr_spread=0 %gr_width=30 %release=10 %gain=84
-$grain_buzz = @0 %osc2=1 %osc2_fine=60 %grain=100 %gr_track=1 %gr_align=1 %gr_size=5 %gr_pitch=38 %gr_spread=0 %gr_width=40 %tdrive=55 %cutoff=110 %release=10 %gain=40
-$saw_stab = @0 %osc2=1 %osc2_fine=57 %osc2_mix=70 %cutoff=85 %fenv=30 %fdecay=12 %decay=30 %sustain=40 %release=20 %width=60 %rev=25 %cho=25 %gain=126
+$grain_chop = @0 %osc2=1 %osc2_fine=60 %grain=100 %gr_track=1 %gr_align=1 %gr_size=6 %gr_pitch=31 %gr_spread=0 %gr_width=30 %release=10 %gain=80
+$grain_buzz = @0 %osc2=1 %osc2_fine=60 %grain=100 %gr_track=1 %gr_align=1 %gr_size=5 %gr_pitch=38 %gr_spread=0 %gr_width=40 %tdrive=55 %cutoff=110 %release=10 %gain=38
+$saw_stab = @0 %osc2=1 %osc2_fine=57 %osc2_mix=70 %cutoff=85 %fenv=30 %fdecay=12 %decay=30 %sustain=40 %release=20 %width=60 %rev=25 %cho=25 %gain=111
 ; trance_gate は 16 分音符で音量を刻むゲートのパッド（和音を伸ばして使う）
 $trance_gate = @1 %voices=9 %detune=40 %width=90 %cutoff=95 %lfo_dest=2 %lfo_depth=100 %lfo_wave=3 %lfo_sync=1 %rev=30 %gain=215
 ; グラニュラー：拍に合わせた粒のアルペジオ（1 音か和音を伸ばして使う）

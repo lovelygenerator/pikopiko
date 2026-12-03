@@ -18,4 +18,5 @@ synth-dmg-param-sweep_shift = Sweep amount of track A. 0 = off, 1-7 = the pitch 
 synth-dmg-param-sweep_period = Sweep interval, 0-7. 1-7 = one step every value ticks of 128 Hz, 0 = no sweep (as on the hardware register)
 synth-dmg-param-sweep_neg = Sweep direction. 0 = pitch goes up, 1 = pitch goes down, as on the hardware (the opposite of `2a03`)
 synth-dmg-param-pan = Pan position of this track. 0 = left, 8 = center, 16 = right. Stands in for the per-channel stereo switch of the real hardware. Changing it can cause a click
+synth-dmg-param-alias = 1 = turn off band-limiting and use the previous sound that samples the waveform at each sample point (high notes get aliasing grit). 0 (default) band-limits the waveform steps for a cleaner sound closer to the real hardware output
 synth-dmg-option-clock = Clock frequency (Hz). The default is 4194304

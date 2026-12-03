@@ -1,5 +1,6 @@
 //! 音符まわりの構文：音長（`length`・`tick_length`・付点）、テンポの小数（`tempo_fraction`）、
-//! 臨時記号（`accidental`）、ポルタメント `{ }`（`portamento`）、和音 `' '`（`chord`）。
+//! 臨時記号（`accidental`）、ポルタメント `{ }`（`portamento`）、和音 `' '`（`chord`）、
+//! ロールの後置 `:分割,目標`（`roll_suffix`）。
 //!
 //! `Parser` のメソッドのうち、1 つの音を読むための部品をまとめる。音長は内部の tick
 //! （`NOTATION_SCALE` 倍）にして返し、範囲外は丸めずに診断にする。
@@ -7,6 +8,91 @@
 use super::*;
 
 impl<'a> Parser<'a> {
+    /// 音符・和音の直後の `:分割` / `:分割,目標`（ロール）を読む。`:` がなければ `node` をそのまま返す。
+    ///
+    /// 分割は音長と同じ形（数と付点、または `%` と tick 数）で読み、割り切れるかどうかは
+    /// `l` の既定の音長が決まる翻訳のときに確かめる（ここでは形だけ）。誤りがあっても元の音符は
+    /// 残し、ロールにしないで読み進める（1 つの誤りから時間のずれを重ねて出さない）。
+    pub(super) fn roll_suffix(&mut self, mut node: Node) -> Node {
+        let Some(Tok {
+            t: T::Colon,
+            span: colon,
+            ..
+        }) = self.peek_glued()
+        else {
+            return node;
+        };
+        let colon = *colon;
+        self.pos += 1;
+        if !matches!(
+            self.peek_glued().map(|t| &t.t),
+            Some(T::Num(_) | T::Percent)
+        ) {
+            self.err(codes::BAD_ROLL, colon, msg!("E0233-division"));
+            return node;
+        }
+        let (div, mut end) = self.length(colon);
+        let mut target = None;
+        if let Some(Tok {
+            t: T::Comma,
+            span: comma,
+            ..
+        }) = self.peek_glued()
+        {
+            let comma = *comma;
+            self.pos += 1;
+            match self.number() {
+                Some((v, sp)) if v <= 15 => {
+                    target = Some(v as u8);
+                    end = sp;
+                }
+                Some((v, sp)) => {
+                    self.diags.push(
+                        Diagnostic::error(
+                            codes::BAD_ROLL,
+                            comma.to(sp),
+                            msg!("E0233-target", value = v),
+                        )
+                        .with_suggestion(",15"),
+                    );
+                    return node;
+                }
+                None => {
+                    self.err(codes::BAD_ROLL, comma, msg!("E0233-target-missing"));
+                    return node;
+                }
+            }
+        }
+        let span = node.span_mut().to(end);
+        Node::Roll {
+            note: Box::new(node),
+            div,
+            target,
+            span,
+        }
+    }
+
+    /// 音符・和音の後ろでない `:`。続く分割と `,目標` は読み飛ばす（数が E0212 として重ねて出ないように）。
+    pub(super) fn stray_colon(&mut self, colon: Span) -> Node {
+        self.err(codes::BAD_ROLL, colon, msg!("E0233-no-note"));
+        let mut end = colon;
+        if matches!(
+            self.peek_glued().map(|t| &t.t),
+            Some(T::Num(_) | T::Percent)
+        ) {
+            end = self.length(colon).1;
+        }
+        if matches!(self.peek_glued().map(|t| &t.t), Some(T::Comma)) {
+            self.pos += 1;
+            if let Some((_, sp)) = self.number() {
+                end = sp;
+            }
+        }
+        Node::Error {
+            span: colon.to(end),
+        }
+    }
+
     /// 音長（数値と付点、または `%` と tick 数）を読む。`end` は読んだ最後の位置。
     pub(super) fn length(&mut self, start: Span) -> (Length, Span) {
         if let Some(Tok {

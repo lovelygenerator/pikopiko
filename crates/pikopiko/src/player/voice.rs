@@ -1,5 +1,6 @@
 //! 音源（ボイス）。トラックごとに1つ持つ。差し替えたいときは [`Voice`] を実装する。
 
+use pikopiko_runtime::kit::Blep;
 use pikopiko_runtime::WAVE_LEN;
 
 /// 内蔵音色の数（`@0`〜`@5`）。
@@ -27,6 +28,9 @@ pub trait Voice: Send {
     /// 波形メモリを書き換える（`@wave`。[`WAVE_LEN`] 個の符号つき 8 ビット）。波形メモリを持つ音色だけが使う。
     /// 既定は何もしない（持たない独自の音源は、実装しなければ `@wave` が効かないだけ）。確保しない。
     fn set_wave(&mut self, _wave: &[i8]) {}
+    /// 波形の段差を帯域制限するか（`basic` の `%alias`。`true` が既定、`%alias=1` で `false`）。
+    /// 既定は何もしない（独自の音源は、実装しなければ `%alias` が効かないだけ）。確保しない。
+    fn set_band_limit(&mut self, _on: bool) {}
     /// 次の1サンプル（およそ -1.0〜1.0）。
     fn next(&mut self) -> f32;
 }
@@ -44,6 +48,10 @@ pub use pikopiko_runtime::key_to_hz;
 /// | `@3` | 三角波（32段階） |
 /// | `@4` | ノイズ（15ビットLFSR） |
 /// | `@5` | 波形メモリ（32 個。`@wave` で書き換える。最初は `@3` と同じ三角波） |
+///
+/// 矩形波と波形メモリの段差は既定で帯域制限する（[`Blep`]。高い音の折り返しのざらつきを消す。出す音は
+/// 1 サンプル遅れる）。三角波の細かい段とノイズは補わないが、遅れをそろえるため同じ部品に通す。
+/// [`Voice::set_band_limit`] に `false`（`%alias=1`）で前の音（サンプルの時点で拾うだけ）に戻す。
 #[derive(Debug, Clone)]
 pub struct SynthVoice {
     sample_rate: u32,
@@ -58,6 +66,9 @@ pub struct SynthVoice {
     /// 鳴らした音の高さ（MIDIノート番号）と、音程のずれ（セント × 256）。
     key: u8,
     pitch_q8: i32,
+    /// 段差の帯域制限（`band_limit` のとき）。
+    blep: Blep,
+    band_limit: bool,
 }
 
 /// 1音あたりの最大振幅。複数トラックを足しても割れにくい値。
@@ -76,6 +87,50 @@ impl SynthVoice {
             wave: initial_wave(),
             key: 69,
             pitch_q8: 0,
+            blep: Blep::NEW,
+            band_limit: true,
+        }
+    }
+
+    /// この 1 サンプルで位相が `before` から `inc` 進む間の段差を、次のサンプルの補いとして足す
+    /// （[`Blep::process`] の後に呼ぶ。段差の時刻は、次のサンプルの何サンプル前か）。
+    fn band_limit_steps(&mut self, before: u32) {
+        let inc = self.inc as u64;
+        if inc == 0 || inc > 1 << 31 {
+            return;
+        }
+        let start = before as u64;
+        let end = start + inc;
+        let ago = |edge: u64| (end - edge) as f32 / inc as f32;
+        match self.tone {
+            0..=2 => {
+                let duty = match self.tone {
+                    0 => 0x2000_0000u64,
+                    1 => 0x4000_0000,
+                    _ => 0x8000_0000,
+                };
+                let h = 2.0 * self.amp;
+                for (edge, h) in [(duty, -h), (1 << 32, h), (duty + (1 << 32), -h)] {
+                    if start < edge && edge <= end {
+                        self.blep.step(h, ago(edge));
+                    }
+                }
+            }
+            5 => {
+                // 32 段の境（2^27 ごと）を越えるたび、段の値の差で補う
+                const SEG: u64 = 1 << 27;
+                let mut edge = (start / SEG + 1) * SEG;
+                while edge <= end {
+                    let old = self.wave[((edge - SEG) >> 27) as usize % WAVE_LEN];
+                    let new = self.wave[(edge >> 27) as usize % WAVE_LEN];
+                    if old != new {
+                        let h = (new as f32 - old as f32) / 128.0 * self.amp;
+                        self.blep.step(h, ago(edge));
+                    }
+                    edge += SEG;
+                }
+            }
+            _ => {}
         }
     }
 
@@ -103,6 +158,13 @@ impl Voice for SynthVoice {
         self.wave[..n].copy_from_slice(&wave[..n]);
     }
 
+    fn set_band_limit(&mut self, on: bool) {
+        if self.band_limit != on {
+            self.band_limit = on;
+            self.blep = Blep::NEW;
+        }
+    }
+
     fn note_on(&mut self, key: u8, vel: u8) {
         self.key = key;
         self.inc = self.compute_inc(key);
@@ -127,7 +189,12 @@ impl Voice for SynthVoice {
 
     fn next(&mut self) -> f32 {
         if !self.on {
-            return 0.0;
+            // 帯域制限のときは、遅らせていた最後のサンプルを出し切る
+            return if self.band_limit {
+                self.blep.process(0.0)
+            } else {
+                0.0
+            };
         }
         let (p, overflow) = self.phase.overflowing_add(self.inc);
         let before = self.phase;
@@ -154,7 +221,12 @@ impl Voice for SynthVoice {
             }
             _ => square(before, 0x8000_0000),
         };
-        v * self.amp
+        if !self.band_limit {
+            return v * self.amp;
+        }
+        let out = self.blep.process(v * self.amp);
+        self.band_limit_steps(before);
+        out
     }
 }
 
@@ -177,4 +249,49 @@ fn initial_wave() -> [i8; WAVE_LEN] {
         // 0..=15 を -128..=127 に写す（`@3` の `tri / 7.5 - 1.0` と同じ並び）
         ((tri * 255 + 7) / 15 - 128) as i8
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `x` の `hz` の成分の大きさ（Goertzel）。
+    fn tone_at(x: &[f32], hz: f64, sr: f64) -> f64 {
+        let w = 2.0 * core::f64::consts::PI * hz / sr;
+        let k = 2.0 * w.cos();
+        let (mut s1, mut s2) = (0.0f64, 0.0f64);
+        for &v in x {
+            let s0 = v as f64 + k * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        (s1 * s1 + s2 * s2 - k * s1 * s2).sqrt() / x.len() as f64
+    }
+
+    /// 帯域制限（既定）は、矩形波と波形メモリの高い音の折り返しを減らす（9 倍音の折り返しで比べる）。
+    #[test]
+    fn band_limiting_reduces_aliasing() {
+        for tone in [2, 5] {
+            let alias_energy = |band_limit: bool| {
+                let mut v = SynthVoice::new(48_000);
+                v.set_tone(tone);
+                v.set_wave(&core::array::from_fn::<i8, WAVE_LEN, _>(|k| {
+                    if k < WAVE_LEN / 2 {
+                        100
+                    } else {
+                        -100
+                    }
+                }));
+                v.set_band_limit(band_limit);
+                v.note_on(105, 15);
+                let x: Vec<f32> = (0..48_000).map(|_| v.next()).collect();
+                let f0 = key_to_hz(105);
+                let a = (9.0 * f0) % 48_000.0;
+                let alias_hz = if a > 24_000.0 { 48_000.0 - a } else { a };
+                tone_at(&x[4_800..], alias_hz, 48_000.0)
+            };
+            let (raw, clean) = (alias_energy(false), alias_energy(true));
+            assert!(clean * 3.0 < raw, "@{tone}: {raw} → {clean}");
+        }
+    }
 }

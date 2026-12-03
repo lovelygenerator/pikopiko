@@ -43,6 +43,19 @@ pub mod language;
 pub mod player;
 pub mod report;
 pub mod synth;
+
+/// トラックのミキサー（音源によらないエフェクト・混ぜる部品）。使う音源（`va`・`sfx`・`sfx-hd`）の機能で組み込む。
+#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd", feature = "mixer"))]
+pub mod mixer;
+/// 出力デバイス（cpal）へミキサーの音を出す（`output` 機能）。
+#[cfg(feature = "output")]
+pub mod output;
+// ボコーダー（機能 `vocoder`）。他のモジュールに依存しない
+#[cfg(feature = "vocoder")]
+pub mod vocoder;
+// 合成の声（機能 `voice`）。音素の列を「架空の歌い手」に歌わせる。他のモジュールに依存しない
+#[cfg(feature = "voice")]
+pub mod voice;
 /// ランタイム（`pikopiko-runtime`）。音量エンベロープ（`runtime::envelope`）・音程エフェクト
 /// （`runtime::pitch`）・イベント列バイナリ（`runtime::binary`）などを、`pikopiko` と同じ版で使える
 /// （使う側が `pikopiko-runtime` を別に依存に書かなくてよい）。
@@ -61,7 +74,9 @@ use compiler::{include, parser, song};
 pub use compiler::ast::Ast;
 pub use compiler::diagnostic::{Diagnostic, Severity, Span};
 pub use compiler::dialect::Dialect;
-pub use compiler::song::{ChordKeys, Event, EventKind, Marker, Meter, Song, SongMeta};
+pub use compiler::song::{
+    ChordKeys, Event, EventKind, Marker, Meter, Song, SongMeta, SongOut, MAX_OUTS,
+};
 pub use player::voice::{SynthVoice, Voice};
 pub use player::{
     render_to_vec, render_to_vec_looped, render_to_vec_looped_with, render_to_vec_with, Command,
@@ -75,7 +90,7 @@ pub use report::info::{
 pub use synth::{Synth, SynthConfig, SynthSpec};
 
 // crates.io のパッケージにはクレートの外のファイルが入らないので、`docs/spec.md` と `docs/en/spec.md` の
-// 写しを `spec/` に置く（`scripts/release.sh sync` で写し、`tests/spec_copy.rs` が同じ中身かを見張る）。
+// 写しを `spec/` に置く（`scripts/release.sh sync` で写し、`tests/integration/spec_copy.rs` が同じ中身かを見張る）。
 
 /// MML文法仕様（`docs/spec.md` の全文、日本語）。生成AIにそのまま渡せる。日本語版が正本。
 pub const SPEC: &str = include_str!("../spec/ja.md");

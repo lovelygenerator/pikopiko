@@ -1,0 +1,4 @@
+; va の音色集の土台：弦楽器（開発用。ビルドのときに音色へ差し込み、埋め込む音色集には入らない）
+; 弓で弾く独奏の弦（violin・viola・cello・violin_section）が共有する値。楽器ごとに違う値（明るさ・立ち上がり・
+; 胴の共鳴の高さ・ビブラートの速さ・音量など）は各音色の差分に書く
+$base_bowed = @0 %res=18 %fenv=10 %fattack=8 %fsustain=80 %decay=40 %sustain=90 %vel_cutoff=40 %eq_gain=32 %eq_q=6 %eq2_gain=30 %eq2_q=6 %eq3_gain=18 %eq3_q=5 %lfo_dest=0 %lfo_depth=12 %lfo_key=1 %lfo_fade=200 %lfo2_dest=2 %lfo2_depth=8 %lfo2_key=1 %lfo2_fade=200 %glide=20 %glide_dip=5 %bow_pos=12 %bow_drift=50 %vbody=100 %symp=50 %rev=40

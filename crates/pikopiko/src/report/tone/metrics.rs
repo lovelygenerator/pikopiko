@@ -51,8 +51,10 @@ pub struct ToneMetrics {
     /// 最大値（dB。0 で振幅 1）。
     #[cfg_attr(feature = "serde", serde(serialize_with = "short::one"))]
     pub peak_db: f32,
-    /// 鳴り始めから、包絡（10ms ごとの大きさ）が最初の山の 90% に届くまで（ミリ秒）。最初の山は、
-    /// 鳴り始めから山の 6dB 下まで下がるまでの最大（旋律の後の音やリバーブの重なりを数えないため）。
+    /// 鳴り始めから、包絡（10ms ごとの大きさ）が最初の山（またはふだんの大きさ）の 90% に届くまで
+    /// （ミリ秒）。最初の山は、鳴り始めから山の 6dB 下まで下がるまでの最大（旋律の後の音やリバーブの
+    /// 重なりを数えないため）。ふだんの大きさは鳴り始めから離すまでの中央値で、うなりで大きさが揺れる
+    /// 音で揺れの山を待たないため、こちらが小さければこちらを使う。
     pub attack_ms: u32,
     /// 音を離す直前の大きさ ÷ 最大（0〜1）。伸ばした音がどれだけ残るか。
     #[cfg_attr(feature = "serde", serde(serialize_with = "short::one"))]
@@ -204,10 +206,22 @@ pub fn measure_at(
         }
         first_peak = first_peak.max(a);
     }
+    // 届く先は、最初の山と、鳴り始めから離すまでの大きさの中央値の小さい方。ずらした発振器の
+    // うなり（スーパーソウなど）で大きさが揺れる音は、揺れの山を待つと立ち上がりが長く出るため、
+    // ふだんの大きさ（中央値）に届いたところを立ち上がりの終わりとみなす
+    let mut held: Vec<f64> = smooth
+        .iter()
+        .take(rel_frame.max(onset) + 1)
+        .skip(onset)
+        .copied()
+        .collect();
+    held.sort_by(f64::total_cmp);
+    let typical = held.get(held.len() / 2).copied().unwrap_or(first_peak);
+    let target = first_peak.min(typical);
     let reach = smooth
         .iter()
         .skip(onset)
-        .position(|&a| a >= first_peak * 0.9)
+        .position(|&a| a >= target * 0.9)
         .map_or(onset, |i| onset + i);
     let attack_ms = ((reach.saturating_sub(onset)) as f64 * FRAME_SECS * 1000.0).round() as u32;
     // 伸び：音を離す直前の区間の大きさ ÷ 最大

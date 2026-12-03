@@ -35,17 +35,26 @@ scc = ["pikopiko-runtime/scc"]
 # 音源 `dmg`（ゲームボーイの APU）。実体は pikopiko-runtime の synth::dmg
 dmg = ["pikopiko-runtime/dmg"]
 # 効果音音源 `sfx`（レトロ系、synth::sfx）。合成エンジンは pikopiko-runtime の synth::sfx
-sfx = ["pikopiko-runtime/sfx", "pikopiko-runtime/alloc"]
+sfx = ["pikopiko-runtime/sfx", "pikopiko-runtime/alloc", "pikopiko-runtime/libm"]
 # 効果音音源 `sfx-hd`（現代系、synth::sfx_hd）
 sfx-hd = ["pikopiko-runtime/libm"]
-# 複数の曲を同時に鳴らすミキサー（mixer::Mixer。フェード・効果音の割り込み・再生位置・出力の EQ）
-mixer = ["dep:rtrb", "output-eq"]
-# ミキサーを cpal でオーディオデバイスへ出す（mixer::Output）。Rust 1.85 以上が要る。
+# 複数の曲・録音を同時に鳴らすミキサー（mixer::Mixer。フェード・効果音の割り込み・再生位置・バス・出力の EQ）。
+# 出力デバイスは使わない（音は mixer::Mixer::process_* で取り出す）
+mixer = ["dep:rtrb", "output-eq", "pikopiko-runtime/libm"]
+# ミキサーを cpal でオーディオデバイスへ出す（output::Output）。Rust 1.85 以上が要る。
 # kira 機能と一緒に入れると、kira の cpal の出力も入る（examples/kira_play.rs）
-cpal = ["mixer", "dep:cpal", "kira?/cpal"]
+output = ["mixer", "dep:cpal", "kira?/cpal"]
+# `output` の前の名前（同じもの）
+cpal = ["output"]
 # kira のサウンドとして鳴らすアダプタ（kira::PikoSoundData など）。Rust 1.86 以上が要る
 # （kira 0.12 は edition 2024 で、依存の triple_buffer 9 が 1.86 以上を要る）
 kira = ["dep:kira", "dep:rtrb", "output-eq"]
+# ボコーダー（`vocoder`。モジュレーターの音の周波数ごとの強さをキャリアに写す）。依存は増えない。
+# 他のモジュールに依存しない（`&[f32]` の入出力だけ）ので、別クレートへ切り出せる
+vocoder = []
+# 合成の声（`voice`。音素の列を、録音を使わず音声学の一般的な値で作った声で歌わせる）。依存は増えない。
+# ボコーダーのモジュレーターやサンプラーの素材に使う。他のモジュールに依存しない（`Vec<f32>` を返すだけ）
+voice = []
 # 出力の EQ（runtime::output。鳴らし終えた音の帯域の補正）。mixer・kira 機能は自分で入れる。
 # WAV に書き出す前にかけるときなど、出力を自分で扱う使う側が入れる
 output-eq = ["pikopiko-runtime/libm"]
@@ -80,12 +89,32 @@ name = "perf_worst"
 required-features = ["va"]
 
 [[example]]
+name = "perf_edit"
+required-features = ["va"]
+
+[[example]]
+name = "perf_mixer"
+required-features = ["va", "sfx", "sfx-hd", "mixer", "sn76489", "apu2a03", "scc", "dmg"]
+
+[[example]]
+name = "perf_wavetable"
+required-features = ["va"]
+
+[[example]]
 name = "va_macros"
 required-features = ["va"]
 
 [[example]]
 name = "va_tone_report"
 required-features = ["va"]
+
+[[example]]
+name = "sound_hash"
+required-features = ["va"]
+
+[[example]]
+name = "vocoder_demo"
+required-features = ["va", "vocoder", "voice"]
 
 [[example]]
 name = "sfx_export"
@@ -97,11 +126,15 @@ required-features = ["sfx-hd"]
 
 [[example]]
 name = "kira_play"
-required-features = ["kira", "cpal"]
+required-features = ["kira", "output"]
 
 [[example]]
 name = "mixer_game"
-required-features = ["cpal", "va"]
+required-features = ["output", "va"]
+
+[[example]]
+name = "listen_check"
+required-features = ["output", "va"]
 
 [lints]
 workspace = true

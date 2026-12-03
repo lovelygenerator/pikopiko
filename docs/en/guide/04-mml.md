@@ -209,6 +209,20 @@ B t90 @swing off l8 o3 c4 g4 c4 g4
 - `@swing off` in a track returns only that track to straight, and `@swing 8 58` changes it to another ratio. Use it, for example, to make only the hi-hat bounce or keep only the bass straight.
 - Beats, bars, `@bar` and the length of the song do not change. Do not apply it on top of notes you hand-wrote as triplets (they would bounce twice).
 
+## Rolls (`length:division,target`)
+
+Timpani and snare rolls, string tremolo and the repeated notes of chiptune can be written as one note instead of a row of short notes. The grammar's source of truth is [spec.md 3.19](../spec.md#319-rolls).
+
+```mml
+A t120 o2 v5 e1:32,14 e4 r2.
+B t120 o4 v10 c2:16 r2
+```
+
+- `e1:32`: repeats a whole note in 32nd-note strokes (the same as 32 `e32` in a row). Chords roll the same way: `'d a'1:32`.
+- With `,14`, the volume rises from the current `v` to 14 one stroke at a time (a crescendo); a smaller target gives a diminuendo. After the roll, `v` is the target.
+- If the length is not divisible by the division, it is E0233 (for example `c4:6`). Rolls are expanded into notes when the song is compiled, so they play on every synth and go into the binary as they are.
+- With `va`, combining it with a change of expression, as in `%expr=30 %expr=100,1 e1:32`, gives smoother dynamics than the 16 steps of `v`.
+
 ## Dialects (parsing modes)
 
 The default dialect `pikopiko` is strict, with one way of writing each thing (uppercase commands, a `#` sharp and spaces like `c 4` are errors). When reading loose MML written for other tools, switch the dialect.

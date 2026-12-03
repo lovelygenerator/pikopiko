@@ -152,6 +152,9 @@ pub struct PresetDescription {
     /// 曲の先頭に書くマクロの定義（`$名前 = 中身`）。
     #[serde(rename = "macro")]
     pub macro_line: String,
+    /// マクロの中身が使う定義の行（マクロの行より前に書く）。空なら JSON に出さない。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub defs: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -274,6 +277,7 @@ pub fn synth_catalog_with(
                         c.preset_description(p.name, lang),
                     ),
                     macro_line: p.macro_line(),
+                    defs: p.defs.to_vec(),
                 })
                 .collect(),
             knobs: c

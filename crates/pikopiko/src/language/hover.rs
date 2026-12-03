@@ -84,6 +84,9 @@ pub(super) fn hover(a: &Analysis, byte: usize, ctx: &HoverContext<'_>) -> Option
                 "#frame" => "hover-directive-frame",
                 "#include" => "hover-directive-include",
                 "#sample" => "hover-directive-sample",
+                "#wavetable" => "hover-directive-wavetable",
+                "#bus" => "hover-directive-bus",
+                "#out" => "hover-directive-out",
                 "#title" | "#composer" | "#copyright" | "#artist" | "#comment" => {
                     "hover-directive-meta"
                 }
@@ -186,6 +189,7 @@ fn command(
         b'q' => "hover-gate",
         b'{' | b'}' => "hover-portamento",
         b'\'' => "hover-chord",
+        b':' => "hover-roll",
         b'@' => match &text[1..] {
             "bar" => "hover-bar",
             "swing" => "hover-swing",
@@ -219,13 +223,25 @@ fn param(
     let line = a.line_text(token.span.line);
     let spec = spec?;
     if let Some(rest) = text.strip_prefix('%') {
-        let name = rest.split('=').next().unwrap_or("");
+        let written = rest.split('=').next().unwrap_or("");
         md.push_str(&ctx.core("hover-param"));
+        // `%mix.名前` と `#bus`・`#out` の行の値はトラックのミキサーの値（音源と名前が重なれば `mix.名前` のほう）
+        let bus_line = {
+            let l = line.trim_start();
+            l.starts_with("#bus") || l.starts_with("#out")
+        };
+        let p = match written.strip_prefix("mix.") {
+            Some(n) => spec.mixer_param_index(n),
+            None if bus_line => spec.mixer_param_index(written),
+            None => spec.param_index(written),
+        }
+        .map(|i| &spec.params[i]);
+        let name = p.map_or(written, |p| p.name);
         let desc = ctx.synth(spec, &text_key::param(spec.name, name));
         if !desc.is_empty() {
-            let _ = write!(md, "\n\n`{}` `%{name}`: {desc}", spec.name);
+            let _ = write!(md, "\n\n`{}` `%{written}`: {desc}", spec.name);
         }
-        if let Some(p) = spec.params.iter().find(|p| p.name == name) {
+        if let Some(p) = p {
             let _ = write!(
                 md,
                 "\n\n{}: {}–{} / {}: {}",

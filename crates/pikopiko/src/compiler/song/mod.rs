@@ -11,16 +11,22 @@ use crate::{MAX_LENGTH_NUMBER, NOTATION_SCALE, NOTATION_WHOLE, PPQ, WHOLE_TICKS}
 // 名前はこのファイルの `use` を通して共有する（どれも `song` の中だけで使う）。
 // このファイル自身には、展開の結果の型（`Song`・`Event` など、公開している形）を置く。
 mod bars;
+mod buses;
 mod expand;
 mod expander;
+mod layers;
 mod node;
 mod ramps;
+mod roll;
 mod swing;
 mod warnings;
+mod wavetable;
 
 use bars::BarMemo;
+use buses::*;
 use expand::*;
 use expander::*;
+use layers::*;
 use ramps::*;
 use warnings::*;
 
@@ -95,7 +101,7 @@ pub enum EventKind {
         vel: u8,
     },
     NoteOff,
-    /// 和音を鳴らす（`'c e g'4`）。`legato` は、前の音を離さずに隙間なく続くとき `true`
+    /// 和音を鳴らす（`'c e g'4`）。`legato` は、和音の前の `&` で前の音（単音か和音）につないだとき `true`
     /// （そのときは前の音の `NoteOff` を置かない）。音源には [`crate::Synth::chord_on`] で渡す。
     Chord {
         keys: ChordKeys,
@@ -201,6 +207,31 @@ pub struct Song {
     /// 曲で使うショット（最初に使われた順）。[`EventKind::Shot`] はこの添字。
     #[cfg_attr(feature = "serde", serde(default))]
     pub shots: Vec<Shot>,
+    /// 曲の出口（`#out`、書いた順。どのトラックからも送られない出口は入らない）。使う側がつなぐときの番号は
+    /// この添字（[`Song::out_index`]）。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub outs: Vec<SongOut>,
+}
+
+/// 1 曲の出口（`#out`）の数の上限。使う側（ゲーム全体のミキサー・`Player`）は出口を決まった数の枠で扱う
+/// （鳴らしている間にメモリを確保しないため）。
+pub const MAX_OUTS: usize = 8;
+
+/// 曲の出口（`#out 名前 %値…`）。
+///
+/// 何のためにあるか：ゲームでは、曲の一部（ドラムだけ・声だけなど）をゲーム側のバスへ分けて出したいことがある
+/// （ポーズ中はドラムだけ止める、効果音と一緒に下げるなど）。曲は「出口の名前」を書くだけにして、どのバスへ
+/// つなぐかは使う側が決める（[`crate::Player::route_out`]、ゲーム全体のミキサーの `MixerHandle::route_out`）。
+/// 出口は曲の中のバスと同じ隠れたトラック（名前は `#出口の名前`）で、つないだときだけ、そのトラックの音が
+/// 曲の全体の仕上げ（マスターのエフェクト・リミッター）を通らずに外へ出る（全体の音量 `master` は掛ける）。
+/// つながなければバスと同じ音。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct SongOut {
+    /// 出口の名前（`#out` に書いた名前）。
+    pub name: String,
+    /// 出口の隠れたトラックの番号（[`Song::tracks`] の添字。音源のチャンネルの番号と同じ）。
+    pub track: u8,
 }
 
 /// ショット（`@shot 名前 = 音源 MML`）。中身は 1 トラックの曲で、`Player` を作るときに音にする。
@@ -255,11 +286,32 @@ impl Meter {
 }
 
 impl Song {
+    /// 名前で出口の番号（[`Song::outs`] の添字）を引く。どのトラックからも送られない出口は `None`。
+    pub fn out_index(&self, name: &str) -> Option<usize> {
+        self.outs.iter().position(|o| o.name == name)
+    }
+
     /// 名前でマーカーの番号（[`Song::markers`] の添字）を引く。
     pub fn marker_index(&self, name: &str) -> Option<u8> {
         self.markers
             .iter()
             .position(|m| m.name == name)
+            .and_then(|i| u8::try_from(i).ok())
+    }
+
+    /// トラック `track` が層（`@layer2 名前` などで作った隠れたトラック）なら、親のトラックの番号。
+    ///
+    /// 層のトラックは書いたトラックの後ろに置かれ、名前は `親:層の番号`（`A:2` など）。トラックの一覧や
+    /// トラックごとの表示では、層を親にまとめて見せる（層は親の演奏を写したもので、利用者が書いた
+    /// トラックではない）。
+    pub fn layer_parent(&self, track: usize) -> Option<u8> {
+        let (parent, slot) = self.tracks.get(track)?.split_once(':')?;
+        if !matches!(slot, "2" | "3") {
+            return None;
+        }
+        self.tracks
+            .iter()
+            .position(|n| n == parent)
             .and_then(|i| u8::try_from(i).ok())
     }
 }

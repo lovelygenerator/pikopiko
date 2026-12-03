@@ -22,9 +22,8 @@ diag-E0206-twice = 1つのループに `|` は1つまで
 diag-E0207-unclosed = `[` が閉じていない
 diag-E0208-unopened = 対応する `[` のない `]`
 diag-E0209-macro-name-missing = `$` の後にマクロ名がない（英数字と `_` が使える）
-diag-E0210-after-chord = 和音の後に `&` は使えない（`^` で伸ばす）
+diag-E0210-chord-to-note = 和音の後の `&` の次は和音にする（和音を伸ばすときは `^`）
 diag-E0210-after-portamento = ポルタメント `{"{"} {"}"}` の後に `&` は使えない（`^` で伸ばす）
-diag-E0210-before-chord = 和音の前に `&` は使えない（和音は前の音と隙間なく続ければ、音源がなめらかにつなぐ）
 diag-E0210-no-note-after = `&` の後に音符がない
 diag-E0210-no-note-after-tie = `&` の後に音符がない（`&` は音符と音符をつなぐ）
 diag-E0210-no-note-before = `&` の前に音符がない（`&` は音符と音符をつなぐ）
@@ -37,6 +36,7 @@ diag-E0215-renamed = 指令 `#{ $name }` は `#{ $new }` に変わった
 diag-E0216-missing = `#dialect` の後に方言の名前が必要（{ $names }）
 diag-E0216-unknown = 方言 `{ $name }` はない（使える方言: { $names }）
 diag-E0217-sample-position = `#sample` はトラック行・マクロ行・定義の行より前に書く
+diag-E0217-wavetable-position = `#wavetable` はトラック行・マクロ行・定義の行より前に書く
 diag-E0217-include-position = `#include` はトラック行・マクロ行・定義の行より前に書く
 diag-E0217-position = `#{ $name }` はトラック行とマクロ行より前に書く
 diag-E0218-synth = `#synth` は1回だけ書ける
@@ -46,6 +46,7 @@ diag-E0218-meter = `#meter` は1回だけ書ける（{ $line }行目で指定済
 diag-E0218-swing = `#swing` は 1 回だけ書ける（{ $line } 行目に書いてある）
 diag-E0218-twice = `#{ $key }` は1回だけ書ける（{ $line }行目で指定済み）
 diag-E0219-param-syntax = パラメータは `%名前=数値` と書く（空白なし、名前は小文字）
+diag-E0219-word = 値に名前を書けるのは `%bus` だけ（`#bus` で定義したバス、`%bus=drums`）。`%{ $name }` は数で、`,音長` なしで書く
 diag-E0220-env-name-missing = `@env` の後にエンベロープ名がない（英数字と `_` が使える）
 diag-E0220-tilde-name-missing = `~` の後にエンベロープ名がない（英数字と `_` が使える）
 diag-E0221-env-at-line-start = 行頭の `@env` はエンベロープの定義で、`@env 名前 = 値 …` と書く（トラックで使うときは `A @env 名前 c`）
@@ -72,6 +73,8 @@ diag-E0223-unreadable = `{ $word }` は読めない（段は `{ $value_name }` �
 diag-E0223-vib-count = ビブラートは `@vib 名前 = 遅れ 速さ 深さ` と、数値を3つ書く（遅れ＝フレーム、速さ＝0.1Hz、深さ＝セント）
 diag-E0223-vib-not-number = `{ $word }` は読めない（{ $label }は数字で書く）
 diag-E0223-wave-count = 波形は `@wave 名前 = v0 v1 … v31` と、数値をちょうど { $need } 個書く（{ $count } 個ある）
+diag-E0223-wavetable-count = ウェーブテーブルは `@wavetable 名前 = 波形1 波形2 …` と、`@wave` の名前を { $min }〜{ $max } 個並べる（{ $count } 個ある）
+diag-E0223-wavetable-not-name = `{ $word }` は `@wave` の名前として読めない（`@wavetable` には `@wave` の名前を並べる）
 diag-E0223-wave-not-number = `{ $word }` は読めない（波形の値は -128〜127 の整数で書く）
 diag-E0224-reserved = `off` は解除のための予約名で、定義には使えない
 diag-E0225-count = ポルタメントは音符 2 つで書く（{ $count } 個ある）。例: `{"{"}c e{"}"}4`
@@ -91,6 +94,9 @@ diag-E0227-backtick = 和音は単引用符で囲む（`'c e g'4`）。バック
 diag-E0228-sample = `#sample` には、スロットと、`"` で囲んだパスが必要（元の高さは MIDI のノート番号 0〜127 で、省略できる）。例: `#sample 0 "kick.wav" 60`
 diag-E0228-swing = `#swing`・`@swing` の値は `粒度 割合`（粒度は 8 か 16、割合は前の音が組の長さの何 % を占めるか 50〜75。50 はずらさない）。例: `#swing 8 62`
 diag-E0228-sample-slot = `#sample` のスロットは 0〜{ $max }
+diag-E0228-wavetable = `#wavetable` には、スロットと、`"` で囲んだパスが必要（後ろに `frame=1 周期の点の数`・`norm=0` を書ける）。例: `#wavetable 0 "growl.wav"`
+diag-E0228-wavetable-slot = `#wavetable` のスロットは 0〜{ $max }
+diag-E0228-wavetable-key = `#wavetable` の `{ $key }` は書けない（書けるのは `frame=1 周期の点の数`、`morph=1`・`2`・`4`・`8`、`extract=2〜256`、`norm=0`・`norm=1`）
 diag-E0228-frame = `#frame` の値は 50 か 60（1 秒あたりのフレーム数）
 diag-E0228-include-path = `#include` の後に、`"` で囲んだパスが必要
 diag-E0228-meter = `#meter` の値は `拍の数/拍の音符`（拍の数 1〜32、拍の音符 1・2・4・8・16・32）
@@ -103,6 +109,23 @@ diag-E0230-trigger-name = `!` の後にショットの名前が必要（`!kick`�
 diag-E0230-in-shot = ショットの中身の中ではショット `!{ $name }` を鳴らせない
 diag-E0230-volume = ショットの音量 `!{ $name },{ $value }` は 0〜15
 diag-E0231-number = `@bar` の後の小節の番号 `{ $value }` が正しくない（1 から数える。番号を書かなければ「どこかの小節の頭」）
+diag-E0232-slot = `@layer` の後には層の番号（2 か 3）を空白をはさまずに書く（`@layer2 名前`・`@layer3 名前`）
+diag-E0232-name-missing = `@layer{ $slot }` の後に層の名前（英小文字で始まる）か `off` が必要（`@layer{ $slot } body`）
+diag-E0232-def-name = `@layer` の後に層の名前が必要（英小文字で始まり、英小文字・数字・`_` が使える。`@layer body = @13 %wt=2`）
+diag-E0232-eq-missing = 層 `{ $name }` の定義に `=` がない（`@layer { $name } = 音色`）
+diag-E0232-in-shot = ショットの中身では層を選べない
+diag-E0233-no-note = ロールの `:` は音符か和音の音長の直後に書く（`e1:32`・`'d a'1:32`）
+diag-E0233-division = ロールの `:` の後に打つ長さ（音長）が必要（`e1:32` は全音符を 32 分音符で打つ）
+diag-E0233-target = ロールの強弱の目標 { $value } は範囲外（0〜15）
+diag-E0233-target-missing = ロールの `,` の後に強弱の目標（0〜15）が必要（`e1:32,15`）
+diag-E0233-not-divisible = ロールの音長（{ $length } tick）を打つ長さ（{ $div } tick）で割り切れない（tick は全音符 = 1920）
+diag-E0233-longer = ロールの打つ長さ（{ $div } tick）が音長（{ $length } tick）より長い
+diag-E0234-missing = `#bus` にはバスの名前が要る（`#bus drums %comp=60`）
+diag-E0234-name = バスの名前 `{ $name }` は小文字で始め、小文字・数字・`_` だけで書く
+diag-E0234-duplicate = バス `{ $name }` はもう定義した（{ $line } 行目）
+diag-E0234-value = `#bus` の値は `%名前=値` と書く（`{ $word }` は読めない）
+diag-E0234-out-missing = `#out` には出口の名前が要る（`#out drums %comp=60`）
+diag-E0234-out-value = `#out` の値は `%名前=値` と書く（`{ $word }` は読めない）
 diag-E0301-envelope-value = エンベロープの値 { $value } は範囲外（0〜15）
 diag-E0301-frames = フレーム数 { $frames } は範囲外（1〜255）
 diag-E0301-gate-cut = `q%` の値 { $value } は範囲外（0〜{ $whole }、全音符 = { $whole }）
@@ -135,6 +158,7 @@ diag-E0406-mismatch = ループ点の位置がトラックごとに違う（{ $l
 diag-E0407-undefined = エンベロープ `@env { $name }` は定義されていない（行頭に `@env { $name } = 15 12 9 …` と書いて定義する）
 diag-E0408-duplicate = エンベロープ `~{ $name }` はすでに定義されている（{ $line }行目）
 diag-E0409-undefined = `{ $cmd } { $name }` は定義されていない（行頭に `{ $example }` と書いて定義する。解除は `{ $cmd } off`）
+diag-E0409-undefined-wavetable = `@wavetable { $name }` は定義されていない（行頭に `@wavetable { $name } = 波形1 波形2 …` と書いて定義する。別の表は `%wt` で選ぶ）
 diag-E0410-duplicate = `{ $cmd } { $name }` はすでに定義されている（{ $line }行目）
 diag-E0411-across = 加速・減速（`t目標,長さ`）がループ点 `*` をまたいでいる。ループ点の前で終わるか、ループ点から始める
 diag-E0412-across = パラメータの変化（`%名前=値,長さ`）がループ点 `*` をまたいでいる。ループ点の前で終わるか、ループ点から始める
@@ -144,6 +168,14 @@ diag-E0415-undefined = ショット `{ $name }` は定義していない（`@sho
 diag-E0416-duplicate = ショット `{ $name }` は{ $line }行目で定義してある
 diag-E0417-too-long = ショット `{ $name }` が長すぎる：{ $secs } 秒（{ $max } 秒まで）
 diag-E0418-misaligned = マーカー `{ $name }` の位置がトラックでずれている：トラック { $track } は { $at_bar } 小節目 { $at_beat } 拍目{ $at_extra }、{ $line }行目のトラック { $other } は { $other_bar } 小節目 { $other_beat } 拍目{ $other_extra }（差は `{ $rest }` の長さ。同じ名前のマーカーは、どのトラックでも同じ位置に置く）
+diag-E0419-undefined = 層 `{ $name }` は定義していない（`@layer { $name } = 音色` で定義する）
+diag-E0420-duplicate = 層 `{ $name }` は{ $line }行目で定義してある
+diag-E0421-not-timbre = 層 `{ $name }` の中身には音色（`@n` と `%名前=値`、マクロ）だけを書ける。音符・休符・時間で動かす値・`@env` などの演奏は、層を選んだトラックに書く
+diag-E0422-undefined = バス `{ $name }` は定義していない（`#bus { $name } …` で定義する）
+diag-E0423-cycle = バス `{ $name }` は `%bus` をたどると自分に戻る（バスは先へ送るだけ）
+diag-E0424-send = 出口 `{ $name }` はほかのバスへ送れない（出口の音は曲の外へ出る。まとめたいときは、送るバスを `#bus` で作る）
+diag-E0424-not-out = `%out=` の送り先は `#out` で定義した出口の名前（`{ $name }` は出口ではない。バスへ送るときは `%bus=`）
+diag-E0424-many = 出口は 1 曲に { $max } 個まで（`{ $name }` で超えた）
 diag-E0501-missing = `#synth` の後に音源の名前が必要
 diag-E0501-unknown = 音源 `{ $name }` はない（使える音源: { $names }）
 diag-E0502-bad-choice = オプション `{ $key }` の値 `{ $value }` は使えない（{ $choices }）
@@ -152,8 +184,11 @@ diag-E0502-twice = オプション `{ $key }` が2回ある
 diag-E0502-unknown = 音源 `{ $synth }` にオプション `{ $key }` はない（使えるオプション: { $names }）
 diag-E0502-unknown-none = 音源 `{ $synth }` にオプション `{ $key }` はない（オプションはない）
 diag-E0503-name = 音源 `{ $synth }` のトラックは { $max } 本（A〜{ $last }）まで。トラック { $name } は使えない（トラックの名前がチャンネルを決める）
+diag-E0503-bus = 音源 `{ $synth }` が送れるトラックは { $max } 本まで。トラック（層を含む）が { $tracks } 本とバスが { $buses } 本ある
 diag-E0504-unknown = 音源 `{ $synth }` にパラメータ `{ $name }` はない（使えるパラメータ: { $names }）
 diag-E0504-unknown-none = 音源 `{ $synth }` にパラメータ `{ $name }` はない（パラメータはない）
+diag-E0504-bus = `#bus` に書けるのはトラックのミキサーの値だけ（`trim`・`fader`・`comp`・`eq…`・`rev`・`bus` など）。`{ $name }` は違う
+diag-E0504-mix = トラックのミキサーに値 `{ $name }` はない
 diag-E0505-unknown = 音源 `{ $synth }` に音色 @{ $value } はない（使える音色: { $tones }）
 diag-E0506-too-many = 音源 `{ $synth }` は 1 トラックで { $max } 音まで同時に鳴らせる（和音は { $count } 音）。トラックを分けて 1 音ずつ書く
 diag-E0506-mono = 音源 `{ $synth }` は 1 トラックで 1 音ずつしか鳴らせない（和音は { $count } 音）。トラックを分けて 1 音ずつ書くか、アルペジオ（分散和音）にする
@@ -163,10 +198,22 @@ diag-E0604-no-channels = `{ $path }` はチャンネル数が 0
 diag-E0604-empty = `{ $path }` には音が入っていない
 diag-E0604-too-long = `{ $path }` は長すぎる（{ $max } 秒まで）
 diag-E0604-bad-rate = `{ $path }` はサンプルレートが 0
+diag-E0605-too-short = `{ $path }` は 1 周期（{ $frame } 点）より短い。1 周期の点の数が違うなら `frame=` で書く
+diag-E0605-too-many-frames = `{ $path }` の列（1 周期の波形）が多すぎる（{ $frames } 列。{ $max } 列まで）。1 周期の点の数が違うなら `frame=` で書く
+diag-E0605-bad-frame = `{ $path }` の 1 周期の点の数 { $frame } は使えない（{ $min }〜{ $max }）
+diag-E0605-extract-no-pitch = `{ $path }` のどこからも音の高さを推定できない（`extract=` は、声や楽器のように音の高さのある録音から 1 周期を取り出す）
+diag-E0605-memory = `{ $path }` を足すと、取り込んだ表のメモリが 1 曲の上限（{ $max }MB）を超える
+diag-E0605-slots = `@wavetable { $name }` を置くスロットがない（`#wavetable` と `@wavetable` を合わせて { $max } 個まで）
+diag-E0605-wav-not-wav = `{ $path }` は WAV ファイル（RIFF / WAVE）として読めない
+diag-E0605-wav-unsupported = `{ $path }` は対応していない WAV の形式（形式 { $format }、{ $bits } ビット。対応は整数 PCM の 8・16・24・32 ビットと浮動小数点の 32 ビット）
+diag-E0605-wav-no-channels = `{ $path }` はチャンネル数が 0
+diag-E0605-wav-empty = `{ $path }` には音が入っていない
+diag-E0605-wav-bad-rate = `{ $path }` はサンプルレートが 0
 diag-E0601-not-given = `{ $path }` が渡されていない（渡されているもの: { $names }）
 diag-E0601-not-given-none = `{ $path }` が渡されていない（読み込めるものがない）
 diag-E0601-read-failed = `{ $path }` を読めない: { $error }
 diag-E0601-sample-unavailable = `{ $path }` を読み込めない（この環境では `#sample` を使えない）
+diag-E0601-wavetable-unavailable = `{ $path }` を読み込めない（この環境では `#wavetable` を使えない）
 diag-E0601-unavailable = `{ $path }` を読み込めない（この環境では `#include` を使えない）
 diag-E0601-library-none = `{ $path }` を読めない（組み込みの音色集を持つ音源がない。拡張音源の機能を入れてビルドする）
 diag-E0601-library-synth = `{ $path }` の音源の音色集がない（使える音色集: { $names }）
@@ -184,8 +231,18 @@ diag-W0105-unused-duty = 音色のエンベロープ `@duty { $name }` は使わ
 diag-W0105-unused-detune = デチューン `@detune { $name }` は使われていない
 diag-W0105-unused-vib = ビブラート `@vib { $name }` は使われていない
 diag-W0105-unused-wave = 波形 `@wave { $name }` は使われていない
+diag-W0105-unused-wavetable = ウェーブテーブル `@wavetable { $name }` は使われていない
 diag-W0115-slot = `%gr_src={ $value }` はサンプルのスロット { $slot } から粒を読むが、そこに `#sample` がないのでグラニュラーは何も鳴らさない（`#sample { $slot } "ファイル.wav"` で登録する）
 diag-W0116-wave = 音源 `{ $synth }` は波形メモリを持たないので、`@wave` は何も変えない。波形メモリのある音源（`scc`・`dmg`・`basic` の `@5`・`va` の `@13`）を使う
+diag-W0116-wavetable = 音源 `{ $synth }` はウェーブテーブルを持たないので、`@wavetable` は何も変えない。`va` の `@13` で使う
+diag-W0117-unsupported = 音源 `{ $synth }` は層を持てないので、`@layer2`・`@layer3` は効かない
+diag-W0118-unused = 層 `{ $name }` は定義したが使っていない
+diag-W0119-many = ロールが { $count } 打になる（256 打を超えている。打つ長さを確かめる）
+diag-W0120-bus = 音源 `{ $synth }` はトラックのミキサーを使わないので、`#bus` は効かない
+diag-W0120-mix = 音源 `{ $synth }` はまだトラックのミキサーを使わないので、`%mix.名前` は効かない
+diag-W0120-out = 音源 `{ $synth }` はトラックのミキサーを使わないので、`#out` は効かない
+diag-W0121-unused = バス `{ $name }` を使っていない（`%bus={ $name }` で送るトラックがない）
+diag-W0122-binary = マイコン向けのバイナリでは、トラックのミキサーの値・`#bus`・`#out` は使われない（音源 `{ $synth }` が中で混ぜた音になる）
 diag-W0114-duty = 音源 `{ $synth }` は音色の番号でパルス幅・波形を選ばないので、`@duty` は音色を動かさず別の音色に切り替えてしまう
 diag-W0106-buzz = `%env=1` でエンベロープが約 { $hz } Hz で繰り返している（`%env_shape={ $shape }` `%env_period={ $period }`）ので、音の高さはエンベロープで決まり（バズ音）、{ $what }はほとんど効かない
 diag-W0106-unpitched = 音源 `{ $synth }` の音色 `@{ $tone }`（{ $tone_desc }）には音の高さがないので、{ $what }は効かない

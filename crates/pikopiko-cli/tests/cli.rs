@@ -232,6 +232,18 @@ fn synths_lists_va_presets_as_macros() {
     assert!(presets.len() >= 10);
     assert!(v[1]["presets"].as_array().unwrap().is_empty());
     let mut src = String::from("#synth va\n");
+    // 定義を使うプリセットは、その定義の行（`defs`）をマクロの行より前に書く（重ねない）
+    let mut defs: Vec<&str> = Vec::new();
+    for p in presets {
+        for d in p["defs"].as_array().into_iter().flatten() {
+            let d = d.as_str().unwrap();
+            if !defs.contains(&d) {
+                defs.push(d);
+                src += d;
+                src += "\n";
+            }
+        }
+    }
     for p in presets {
         src += p["macro"].as_str().unwrap();
         src += "\n";
@@ -713,6 +725,15 @@ fn synth_translation_keys_match_the_synths() {
             want.push(format!("synth-{n}-knob-{name}-help"));
         }
     }
+    // トラックのミキサーのパラメータの説明は、音源ごとではなくミキサーの表（`mixer-param-<名前>`）に
+    // 1 組だけある。音源の表になければそちらを引く（`SynthSpec::text`）
+    let mixer: Vec<String> = include_str!("../../pikopiko/locales/synths-mixer-en.ftl")
+        .lines()
+        .filter_map(|l| l.split_once(" = "))
+        .filter_map(|(k, _)| k.strip_prefix("mixer-param-"))
+        .map(str::to_string)
+        .collect();
+    assert!(!mixer.is_empty());
     want.sort();
     let mut got: Vec<String> = [
         include_str!("../../pikopiko/locales/synths-en.ftl"),
@@ -733,6 +754,14 @@ fn synth_translation_keys_match_the_synths() {
     .filter(|k| !k.contains("-tonefile-"))
     .collect();
     got.sort();
+    // チップの音源の `mix.pan`（音源の `pan` と重なるミキサーの値）は、ミキサーの表を引く
+    want.retain(|k| !k.ends_with("-param-mix.pan"));
+    want.retain(|k| {
+        got.contains(k)
+            || !k
+                .split_once("-param-")
+                .is_some_and(|(_, name)| mixer.iter().any(|m| m == name))
+    });
     if cfg!(all(
         feature = "sn76489",
         feature = "apu2a03",
@@ -803,7 +832,8 @@ fn cli_errors_come_from_the_tables_in_each_language() {
     }
     #[cfg(feature = "audio")]
     {
-        use pikopiko::player::mixer::{MixerError, OutputError};
+        use pikopiko::mixer::MixerError;
+        use pikopiko::output::OutputError;
         check(&OutputError::NoDevice);
         for e in [
             MixerError::QueueFull,
@@ -830,7 +860,7 @@ fn cli_errors_come_from_the_tables_in_each_language() {
         }
         assert_eq!(
             pikopiko::text::InLang(&SampleError::NotDrum(3), "en").to_string(),
-            "Tone @3 is not a drum (samples can be set on the drum tones @5–@11)"
+            "Tone @3 is not a drum (samples can be set on the drum tones @5–@11 and @21–@25)"
         );
     }
     #[cfg(feature = "sfx")]

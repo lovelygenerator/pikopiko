@@ -98,7 +98,7 @@ fn same_samples_on_every_machine() {
 }
 
 // `%sweep_period` を実機の間隔のレジスタと同じ意味（n 回ごと、0 はしない）にして更新した（2026-11-18）
-const EXPECTED: u64 = 5467814329425295813;
+const EXPECTED: u64 = 5760761150072547226;
 
 #[test]
 fn sequencer_reproduces_the_player() {

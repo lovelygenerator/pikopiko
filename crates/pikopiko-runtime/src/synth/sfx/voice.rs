@@ -1,12 +1,17 @@
 //! 効果音を 1 サンプルずつ作る部品（整数だけ、ヒープを使わない）。
 //!
 //! 処理の順は sfxr と同じ：発振器 → ローパス → ハイパス → フランジャー → 音量のエンベロープ → 音量。
+//! 発振器は既定で 1 サンプルを 4 つに分けて計算し、平均する（[`SUPERSAMPLE`]。高い音の折り返しの
+//! ざらつきを減らす。sfxr の 8 倍より軽く、整数だけ）。`%alias=1` で前の音（サンプルの時点で
+//! 拾うだけ）に戻す。
 //! 音の高さ・デューティ・アルペジオ・ビブラートはサンプルごとに動かし、フィルターの係数は
 //! 16 サンプルごとに計算し直す（掃引が速くても聞き分けられない細かさ）。
 
 use super::fixed::{exp2_q16, pitch_to_inc, sine, SEMI};
 use super::params::{id, wave, SfxParams, CENTER};
 
+/// 発振器を 1 サンプルあたり何回計算して平均するか（`%alias` 0 のとき）。
+pub const SUPERSAMPLE: u32 = 4;
 /// フランジャーの遅延バッファの長さ（サンプル）。遅れはこれより短く丸める。
 const FLANGE_LEN: usize = 1024;
 /// フィルターの係数を計算し直す間隔（サンプル）。
@@ -69,6 +74,8 @@ pub struct Voice {
     noise: u32,
     noise_idx: u32,
     noise_val: i32,
+    /// 発振器を [`SUPERSAMPLE`] 倍の細かさで計算するか（`%alias` 0）。
+    supersample: bool,
     // エンベロープ
     stage: Stage,
     stage_len: [u32; 3],
@@ -154,6 +161,7 @@ impl Voice {
             noise: NOISE_SEED,
             noise_idx: 0,
             noise_val: 0,
+            supersample: true,
             stage: Stage::Done,
             stage_len: [0; 3],
             stage_pos: 0,
@@ -215,6 +223,7 @@ impl Voice {
         self.noise = NOISE_SEED;
         self.noise_idx = u32::MAX;
         self.noise_val = 0;
+        self.supersample = p.get(id::ALIAS) == 0;
         self.restart();
         self.vib_phase = 0;
 
@@ -333,6 +342,43 @@ impl Voice {
         }
     }
 
+    /// 位相 `ph` の発振器の値（±16384）。ノイズは位相が 1/32 周進むたびに新しい乱数にする。
+    fn osc(&mut self, ph: u32) -> i32 {
+        match self.wave {
+            wave::SAW => ((ph >> 16) as i32 - 32768) / 2,
+            wave::SINE => sine(ph) / 2,
+            wave::NOISE => {
+                let idx = ph >> 27;
+                if idx != self.noise_idx {
+                    self.noise_idx = idx;
+                    // xorshift32
+                    let mut x = self.noise;
+                    x ^= x << 13;
+                    x ^= x >> 17;
+                    x ^= x << 5;
+                    self.noise = x;
+                    self.noise_val = (x >> 16) as i32 - 32768;
+                }
+                self.noise_val / 2
+            }
+            wave::TRIANGLE => {
+                let t = (ph >> 15) as i32; // 0〜131071
+                if t < 65536 {
+                    (t - 32768) / 2
+                } else {
+                    (98303 - t) / 2
+                }
+            }
+            _ => {
+                if (ph as i64) < self.duty {
+                    16384
+                } else {
+                    -16384
+                }
+            }
+        }
+    }
+
     /// 次の 1 サンプル（±32767）。鳴り終わっていれば 0。
     pub fn next_sample(&mut self) -> i16 {
         if !self.active {
@@ -366,41 +412,20 @@ impl Voice {
         let inc = pitch_to_inc(self.pitch + self.offset + vib, self.sample_rate);
         self.duty = (self.duty + self.duty_sweep).clamp((1i64 << 32) / 100, (99i64 << 32) / 100);
 
-        // 発振器（どの波形も振幅は ±16384。punch とフランジャーで大きくなる分の余裕）
-        self.phase = self.phase.wrapping_add(inc);
-        let ph = self.phase;
-        let mut s: i32 = match self.wave {
-            wave::SAW => ((ph >> 16) as i32 - 32768) / 2,
-            wave::SINE => sine(ph) / 2,
-            wave::NOISE => {
-                let idx = ph >> 27;
-                if idx != self.noise_idx {
-                    self.noise_idx = idx;
-                    // xorshift32
-                    let mut x = self.noise;
-                    x ^= x << 13;
-                    x ^= x >> 17;
-                    x ^= x << 5;
-                    self.noise = x;
-                    self.noise_val = (x >> 16) as i32 - 32768;
-                }
-                self.noise_val / 2
+        // 発振器（どの波形も振幅は ±16384。punch とフランジャーで大きくなる分の余裕）。帯域を抑えるときは
+        // 1 サンプルの間を [`SUPERSAMPLE`] 回に分けて位相を進め、平均する（進む量の合計は同じ）
+        let mut s: i32 = if self.supersample {
+            let start = self.phase;
+            let mut sum = 0i32;
+            for k in 1..=SUPERSAMPLE as u64 {
+                let d = (inc as u64 * k / SUPERSAMPLE as u64) as u32;
+                sum += self.osc(start.wrapping_add(d));
             }
-            wave::TRIANGLE => {
-                let t = (ph >> 15) as i32; // 0〜131071
-                if t < 65536 {
-                    (t - 32768) / 2
-                } else {
-                    (98303 - t) / 2
-                }
-            }
-            _ => {
-                if (ph as i64) < self.duty {
-                    16384
-                } else {
-                    -16384
-                }
-            }
+            self.phase = start.wrapping_add(inc);
+            sum / SUPERSAMPLE as i32
+        } else {
+            self.phase = self.phase.wrapping_add(inc);
+            self.osc(self.phase)
         };
 
         // フィルター
@@ -499,4 +524,34 @@ pub fn render_vec(p: &SfxParams, sample_rate: u32) -> alloc::vec::Vec<i16> {
     let n = render_mono(p, sample_rate, &mut v);
     v.truncate(n);
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 発振器を 4 倍で計算して平均する（`%alias` 0、既定）と、高い音の折り返しが減る
+    /// （13 倍音がサンプルレートの近くで折り返した成分で比べる）。
+    #[test]
+    fn supersampling_reduces_aliasing() {
+        let alias_energy = |alias: u32| {
+            let mut p = super::super::Category::Tone.preset();
+            p.set(id::FREQ, 105);
+            p.set(id::SUSTAIN, 100);
+            p.set(id::ALIAS, alias);
+            let mut v = Voice::new();
+            v.start(&p, 48_000, 0);
+            let mut x = [0.0f32; 24_000];
+            for s in x.iter_mut() {
+                *s = v.next_sample() as f32;
+            }
+            let inc = super::super::fixed::pitch_to_inc(105 * super::super::fixed::SEMI, 48_000);
+            let f0 = inc as f32 * 48_000.0 / 4_294_967_296.0;
+            let a = (13.0 * f0) % 48_000.0;
+            let alias_hz = if a > 24_000.0 { 48_000.0 - a } else { a };
+            crate::kit::blep::tone_at(&x[2_400..], alias_hz, 48_000.0)
+        };
+        let (raw, clean) = (alias_energy(1), alias_energy(0));
+        assert!(clean * 3.0 < raw, "{raw} → {clean}");
+    }
 }

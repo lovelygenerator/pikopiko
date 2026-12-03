@@ -56,6 +56,7 @@ C @2 o3 r2 c2                 ; explosion (one octave lower)
 - **Writing `@n` returns all parameters to that category's preset.** Write fine adjustments with `%` after `@n` (`@1 %freq=80`). `%` takes effect from the next note played.
 - When you play again on the same track, the previous sound is squeezed out in 2 ms (no pop noise). To layer sounds, use separate tracks. There are up to 8 tracks.
 - Volume can be changed with `v` (0–15) and `@env`. Chords cannot be written (`polyphony` 1).
+- When played on a PC, pan and the overall limiter are applied by the same track mixer as `va` (a part shared by all synths). The track and effect parameters of `va` (`trim`, `fader`, `comp`, `eq…`, `rev`, `dly`, `cho`, `bus` and so on; see the tables in [the va chapter](06-va.md)) can also be written as they are. `vol` is applied by the synthesis engine so that it also works on microcontrollers. `@shot` sounds are also added before the overall limiter, and tracks that set `duck` dip when a shot plays. `rrev` (reverse reverb; needs `rrev_lead` of `#synth va`) and `reso` (string resonance; sound of the `va` string tones) do nothing in the sound-effect synths. Buses and outputs in the song (`#bus`, `#out name %value…`, `%bus=name`) and mixer values (`%mix.name`) can also be written (3.20 of the grammar).
 
 | Tone | Category |
 | --- | --- |
@@ -95,8 +96,12 @@ Parameters (all per track. The defaults depend on the `@n` preset). Signed quant
 | `hpf_sweep` | 0–200 | High-pass sweep. 100 = none |
 | `flange` | 0–100 | Flanger delay (in 0.1 ms units). 0 = not applied |
 | `flange_sweep` | 0–200 | Sweep of the flanger delay. 100 = none, difference × 0.05 ms/second |
-| `vol` | 0–100 | Volume (%) |
-| `pan` | 0–16 | Pan position. 0 = left, 8 = center, 16 = right |
+| `vol` | 0–100 | Volume (%). Applied by the synthesis engine (also works on microcontrollers) |
+| `pan` | 0–16 | Pan position. 0 = left, 8 = center, 16 = right (the track mixer's pan) |
+| `alias` | 0–1 | 1 = stop computing the oscillator 4 times per sample and averaging, and use the previous sound (high notes get aliasing grit). 0 = less aliasing |
+| `master` | 0–200 | Overall level (a track mixer value. The default 200 keeps the same level as before the track mixer) |
+
+The ranges and defaults of the other track mixer parameters (`trim`, `fader`, `comp`, `eq…`, `rev`, `dly`, `cho`, `bus` and so on) are the same as the tables in [the va chapter](06-va.md).
 
 ### Presets and random generation
 
@@ -133,7 +138,7 @@ A $laser_heavy %vol=40 o4 c4 d4 e4
 
 ### Notes
 
-- It computes with integers only (the same policy as the built-in synths). With the same parameters and sample rate, the sample sequence is the same even on different machines (`crates/pikopiko/tests/sfx_determinism.rs`).
+- The synthesis engine computes with integers only (the same policy as the built-in synths). With the same parameters and sample rate, the sample sequence is the same even on different machines (`crates/pikopiko/tests/integration/sfx_determinism.rs`). The synth on a PC passes that sound through the track mixer (floating point, the same on every machine thanks to `libm`). The PC render `pikopiko::synth::sfx::render` (stereo) is the same as the synth played at `v15`, and below the limiter it is almost the same as the engine-only sound (`render_mono`, `render_vec`).
 - Pitch, duty, arpeggio and vibrato move per sample. The filter coefficients are recomputed every 16 samples. The low-pass frequency caps at about 1/8 of the sample rate (above that it is close to not applying it with `lpf=100`).
 - The flanger delay is up to 1024 samples (it caps at about 10 ms at 96 kHz).
 - It allocates no memory inside `render()` (`crates/pikopiko/tests/sfx_realtime.rs`). The synthesis engine's `render_mono` uses no heap either.
@@ -167,7 +172,7 @@ let pcm = pikopiko::synth::render(&song.unwrap(), 48_000, 0); // write out until
 // With the Rust API
 use pikopiko::synth::sfx_hd::{generate, mutate, render, Category, HdParams};
 let p = mutate(&generate(Category::Blaster, 42), 7, 30);
-let stereo = render(&p, 48_000);                 // up to pan, reverb and limiter (the same sound as the synth at v15)
+let stereo = render(&p, 48_000);                 // up to distortion, pan, reverb and limiter (the same sound as the synth at v15)
 let text = p.to_text();                          // "@1 %l1_decay=… …" (can be pasted into MML as it is)
 assert_eq!(HdParams::parse(&text).unwrap(), p);
 ```
@@ -183,7 +188,7 @@ C @0 %l1_pend=52 %drive=50 r4 c4  ; a thicker laser
 
 - One note plays the sound effect once from the start (a one-shot). `o4 c` is the reference, and the note's pitch shifts **the pitch and the filter frequency** together (a higher note makes a brighter sound). A sound effect and the reverb tail still sounding at the end of the song are written out until they finish (up to 10 seconds).
 - Writing `@n` returns all parameters to that category's preset. Write `%` after `@n`.
-- There are up to 8 tracks. Each track has its own reverb, and a limiter (±0.95) is applied to the overall output. `v`, `@env`, `@vib`, `@detune` and `{ }` also work.
+- There are up to 8 tracks. Distortion, volume, pan, reverb and the limiter are applied by the same track mixer as `va` (a part shared by all synths). The track and effect parameters of `va` (`trim`, `fader`, `comp`, `eq…`, `dly`, `cho`, `bus` and so on; see the tables in [the va chapter](06-va.md)) can also be written as they are. The overall output goes through the look-ahead limiter. `@shot` sounds are also added before the limiter, and tracks that set `duck` dip when a shot plays (`rrev` and `reso` do nothing). `v`, `@env`, `@vib`, `@detune` and `{ }` also work.
 
 | Tone | Category |
 | --- | --- |
@@ -219,12 +224,15 @@ C @0 %l1_pend=52 %drive=50 r4 c4  ; a thicker laser
 
 | Parameter | Range | Default | Contents |
 | --- | --- | --- | --- |
-| `drive` | 0–100 | 0 | Strength of the distortion (rounded with tanh) |
-| `rev` | 0–100 | 0 | Amount sent to the reverb (%) |
-| `rev_size` | 0–100 | 50 | Size of the reverb (length of the reverberation) |
+| `drive` | 0–100 | 0 | Strength of the distortion. An alias that writes the track mixer's distortion `tdrive`. So that distortion does not make the sound quieter, `fader` becomes `vol` × (1 + `drive` / 60) (at most 200) |
+| `rev` | 0–100 | 0 | Amount sent to the track mixer's reverb (%) |
+| `rev_size` | 0–100 | 50 | Size of the reverb (length of the reverberation). There is one reverb for the whole synth, so the last value written wins |
 | `length` | 10–400 | 100 | A factor (%) applied to all times (ptime, attack, decay, delay) |
-| `vol` | 0–100 | 70 | Volume (%) |
+| `vol` | 0–100 | 70 | Volume (%). An alias that writes the track mixer's `fader` (with the make-up for `drive`. Writing `vol` or `drive` rewrites `fader`) |
 | `pan` | 0–16 | 8 | Pan position. 0 = left, 8 = center, 16 = right |
+| `master` | 0–200 | 200 | Overall level (a track mixer value. In `sfx-hd` the default is 200 so the level is the same as before the track mixer) |
+
+The ranges and defaults of the other track mixer parameters (`trim`, `fader`, `comp`, `eq…`, `dly`, `cho`, `bus` and so on) are the same as the tables in [the va chapter](06-va.md).
 
 ### Presets and random generation
 
@@ -251,8 +259,8 @@ A $hd_explosion_big o3 c1
 
 ### Notes
 
-- It computes in floating point (`libm`). With the same parameters and sample rate, the sample sequence is the same even on different machines (`crates/pikopiko/tests/sfx_hd_determinism.rs`).
-- In real time it is heavier than `sfx` (4 layers × filters, per-track reverb). On smartphones and in games, the basic approach is to render it to sound beforehand at load time with `render` and play that ([Pre-rendering (sound effects, WAV)](03-playback.md#pre-rendering-sound-effects-wav)).
+- It computes in floating point (`libm`). With the same parameters and sample rate, the sample sequence is the same even on different machines (`crates/pikopiko/tests/integration/sfx_hd_determinism.rs`).
+- In real time it is heavier than `sfx` (4 layers × filters, the track mixer). On smartphones and in games, the basic approach is to render it to sound beforehand at load time with `render` and play that ([Pre-rendering (sound effects, WAV)](03-playback.md#pre-rendering-sound-effects-wav)).
 - A layer's attack is at least 1 ms (to prevent the pop of a waveform starting abruptly in the middle). The metallic source (`src=6`) stacks pulse waves that are not band-limited, so use it together with a high-pass or band-pass.
-- It allocates no memory inside `render()` (`crates/pikopiko/tests/sfx_hd_realtime.rs`). The reverb's delay buffer is allocated when the synth is made.
+- It allocates no memory inside `render()` (`crates/pikopiko/tests/sfx_hd_realtime.rs`). The track mixer's delay buffers are allocated when the synth is made.
 - It is not in the runtime layer for the event-sequence binary ([Playing on microcontrollers and Wasm (event-sequence binary)](08-embedded.md)) (it cannot be played on microcontrollers).

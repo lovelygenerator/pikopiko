@@ -9,7 +9,7 @@
 //!   測って目安と比べる。
 //! - JSON の報告（`serde` 機能）：CLI の `--json` と MCP サーバーが同じ形の JSON を返すための
 //!   共通部品（`CheckReport` など。`tools` はツールの説明の文）。キーの名前と順序は
-//!   `tests/report.rs` が見張るので、変えるときは使う側への影響を確かめる。
+//!   `tests/integration/report.rs` が見張るので、変えるときは使う側への影響を確かめる。
 //!
 //! JSON の部品は `json` に置き、`serde` 機能があるときだけこのモジュールの直下に出す
 //! （`pikopiko::report::CheckReport` のように短く書けるようにするため）。

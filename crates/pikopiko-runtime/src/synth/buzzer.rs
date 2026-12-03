@@ -47,10 +47,14 @@
 //! [`Synth::next`] は、切り替えた結果と同じ周波数・デューティ比の矩形波を返す。PC の
 //! `Player`・CLI（`#synth buzzer`）で鳴らすと、実機のブザーと同じ鳴り方（混ぜ方・効果音の優先）で試聴できる。
 //! 音量はブザーに合わせて一定。サンプルレートが違っても、切り替えの間隔はミリ秒で同じになる
-//! （イベントの時刻は、実機では 1 フレーム＝1 ミリ秒単位に丸まる）。
+//! （イベントの時刻は、実機では 1 フレーム＝1 ミリ秒単位に丸まる）。矩形波の段差は既定で
+//! [`Blep`] で帯域制限する（実機のブザーの音に折り返しのざらつきはないため。出す音は 1 サンプル
+//! 遅れる）。`%alias=1` で前の音（サンプルの時点で拾うだけ）に戻す。マイコンの PWM の出力
+//! （[`BuzzerSynth::output`]）はどちらでも同じ。
 //!
 //! メモリ確保・ロック・I/O をせず、`no_std`・ヒープなしで動く。
 
+use crate::kit::Blep;
 use crate::pitch::pitch_ratio;
 use crate::{key_to_hz, round_u32, DcBlocker, Synth};
 
@@ -60,6 +64,13 @@ pub const MAX_CHANNELS: usize = 4;
 pub const DEFAULT_SLOT_MS: u32 = 16;
 /// 切り替えの間隔（ミリ秒）の範囲。
 pub const SLOT_MS_RANGE: (u32, u32) = (1, 100);
+
+/// パラメータ番号（`%名前=値` の添字）。pikopiko の `buzzer` 音源の説明と同じ順。
+pub mod param {
+    /// `%alias`：0〜1。1 で帯域制限をやめ、PC で鳴らす矩形波をサンプルの時点で拾うだけの前の音に
+    /// する。既定 0 は段差を帯域制限する。マイコンの PWM の出力には関係しない。
+    pub const ALIAS: u8 = 0;
+}
 
 /// PC で鳴らすときの矩形波の振幅。
 const AMP: f32 = 0.3;
@@ -183,6 +194,9 @@ pub struct BuzzerSynth {
     phase: u32,
     step: u32,
     dc: DcBlocker,
+    /// PC で鳴らす矩形波の段差の帯域制限と、それをやめるか（`%alias`）。
+    blep: Blep,
+    alias: bool,
 }
 
 impl BuzzerSynth {
@@ -204,6 +218,8 @@ impl BuzzerSynth {
             phase: 0,
             step: 0,
             dc: DcBlocker::new(sample_rate),
+            blep: Blep::NEW,
+            alias: false,
         };
         c.reset();
         c
@@ -320,6 +336,8 @@ impl Synth for BuzzerSynth {
         self.set_output(None);
         self.phase = 0;
         self.dc.reset();
+        self.blep = Blep::NEW;
+        self.alias = false;
     }
 
     fn set_tone(&mut self, ch: usize, tone: u8) {
@@ -328,7 +346,15 @@ impl Synth for BuzzerSynth {
         }
     }
 
-    fn set_param(&mut self, _ch: usize, _param: u8, _value: u32) {}
+    fn set_param(&mut self, _ch: usize, param: u8, value: u32) {
+        if param == param::ALIAS {
+            self.alias = value != 0;
+        }
+    }
+
+    fn param(&self, _ch: usize, param: u8) -> Option<u32> {
+        (param == param::ALIAS).then_some(self.alias as u32)
+    }
 
     fn note_on(&mut self, ch: usize, key: u8, vel: u8) {
         if let Some(c) = self.ch[..self.channels].get_mut(ch) {
@@ -366,8 +392,26 @@ impl Synth for BuzzerSynth {
         self.tick(audible);
         let x = match self.output {
             Some(t) => {
+                let old = self.phase as u64;
                 self.phase = self.phase.wrapping_add(self.step);
-                if self.phase < t.duty.eighths() << 29 {
+                let high = t.duty.eighths() << 29;
+                // 段差の帯域制限：この 1 サンプルの間に、下がる（位相が high を越える）・上がる
+                // （位相が 1 周する）ことがあれば、その時刻（何サンプル前か）で補う。1 サンプルに
+                // 半周より多く進む（ナイキスト周波数より高い）音は補わない。
+                if !self.alias && self.step > 0 && self.step <= 1 << 31 {
+                    let step = self.step as u64;
+                    let end = old + step;
+                    for (edge, h) in [
+                        (high as u64, -2.0 * AMP),
+                        (1u64 << 32, 2.0 * AMP),
+                        (high as u64 + (1u64 << 32), -2.0 * AMP),
+                    ] {
+                        if old < edge && edge <= end {
+                            self.blep.step(h, (end - edge) as f32 / step as f32);
+                        }
+                    }
+                }
+                if self.phase < high {
                     AMP
                 } else {
                     -AMP
@@ -375,6 +419,7 @@ impl Synth for BuzzerSynth {
             }
             None => 0.0,
         };
+        let x = if self.alias { x } else { self.blep.process(x) };
         let y = self.dc.process(x);
         [y, y]
     }
@@ -509,6 +554,8 @@ mod tests {
     fn waveform_matches_frequency_and_duty() {
         let sr = 48_000;
         let mut c = BuzzerSynth::new(BuzzerConfig::default(), sr, 1);
+        // 段差の瞬間を数えるので、帯域制限しない音で確かめる
+        c.set_param(0, param::ALIAS, 1);
         assert_eq!(c.slot_frames(), 768);
         c.set_tone(0, 1);
         c.note_on(0, 69, 15);
@@ -530,6 +577,26 @@ mod tests {
         assert!((439..=441).contains(&rises), "{rises}");
         let ratio = high as f32 / sr as f32;
         assert!((ratio - 0.25).abs() < 0.01, "{ratio}");
+    }
+
+    /// 帯域制限（`%alias` 0、既定）は、高い音の折り返しを減らす（9 倍音の折り返しの成分で比べる）。
+    #[test]
+    fn band_limiting_reduces_aliasing() {
+        let alias_energy = |alias: u32| {
+            let mut c = BuzzerSynth::new(BuzzerConfig::default(), 48_000, 1);
+            c.set_param(0, param::ALIAS, alias);
+            c.note_on(0, 105, 15);
+            let mut x = [0.0f32; 48_000];
+            for s in x.iter_mut() {
+                *s = c.next(u32::MAX)[0];
+            }
+            let f0 = c.output().unwrap().freq_hz() as f32;
+            let a = (9.0 * f0) % 48_000.0;
+            let alias_hz = if a > 24_000.0 { 48_000.0 - a } else { a };
+            crate::kit::blep::tone_at(&x[4_800..], alias_hz, 48_000.0)
+        };
+        let (raw, clean) = (alias_energy(1), alias_energy(0));
+        assert!(clean * 3.0 < raw, "{raw} → {clean}");
     }
 
     #[test]

@@ -1384,7 +1384,7 @@ checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 
 [[package]]
 name = "pikopiko"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cpal",
  "criterion",
@@ -1400,7 +1400,7 @@ dependencies = [
 
 [[package]]
 name = "pikopiko-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "audio2mp3-core",
  "clap",
@@ -1425,7 +1425,7 @@ dependencies = [
 
 [[package]]
 name = "pikopiko-ffi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pikopiko",
  "pikopiko-wasm",
@@ -1433,7 +1433,7 @@ dependencies = [
 
 [[package]]
 name = "pikopiko-runtime"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libm",
  "pikopiko-runtime",
@@ -1442,18 +1442,18 @@ dependencies = [
 
 [[package]]
 name = "pikopiko-textgen"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "pikopiko-visualizer"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pikopiko",
 ]
 
 [[package]]
 name = "pikopiko-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pikopiko",
  "serde",

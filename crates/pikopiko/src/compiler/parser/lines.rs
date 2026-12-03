@@ -23,8 +23,11 @@ pub(super) struct LineReader {
     frame: Option<(u8, Span)>,
     meter: Option<((u8, u8), Span)>,
     swing: Option<(crate::compiler::ast::Swing, Span)>,
+    buses: Vec<crate::compiler::ast::BusDef>,
     /// `#sample` で読み込んだ録音（書いた順）。
     samples: Vec<crate::synth::SampleAsset>,
+    /// `#wavetable` で読み込んだ表（書いた順）。
+    wavetables: Vec<crate::synth::WavetableAsset>,
     /// トラック行かマクロ行が現れたら、それ以降の指令は誤り
     body_started: bool,
     /// それまでに読んだ定義（読み込んだもの（`#include`）の定義を含む）。
@@ -33,6 +36,8 @@ pub(super) struct LineReader {
     track_toks: Vec<(char, Span, Vec<Tok>)>,
     macro_toks: Vec<(String, Span, Vec<Tok>)>,
     shot_toks: Vec<ShotToks>,
+    /// 層の定義 `@layer 名前 = 音色`：(名前, 定義の位置, 中身の字句)。
+    layer_toks: Vec<(String, Span, Vec<Tok>)>,
     diags: Vec<Diagnostic>,
 }
 
@@ -49,12 +54,15 @@ impl LineReader {
             frame: None,
             meter: None,
             swing: None,
+            buses: Vec::new(),
             samples: Vec::new(),
+            wavetables: Vec::new(),
             body_started: false,
             defs: seed,
             track_toks: Vec::new(),
             macro_toks: Vec::new(),
             shot_toks: Vec::new(),
+            layer_toks: Vec::new(),
             diags: Vec::new(),
         }
     }
@@ -169,6 +177,25 @@ impl LineReader {
             );
             return;
         }
+        if head == "wavetable" {
+            if self.body_started {
+                self.diags.push(Diagnostic::error(
+                    codes::DIRECTIVE_NOT_AT_TOP,
+                    head_span,
+                    msg!("E0217-wavetable-position"),
+                ));
+                return;
+            }
+            wavetable_directive(
+                chars,
+                head_end,
+                head_span,
+                inc,
+                &mut self.wavetables,
+                &mut self.diags,
+            );
+            return;
+        }
         let mut st = DirectiveState {
             body_started: self.body_started,
             dialect: &mut self.dialect,
@@ -179,6 +206,7 @@ impl LineReader {
             frame: &mut self.frame,
             meter: &mut self.meter,
             swing: &mut self.swing,
+            buses: &mut self.buses,
             diags: &mut self.diags,
         };
         directive(chars, start, line, &mut st);
@@ -247,6 +275,11 @@ impl LineReader {
             }
             return None;
         }
+        if word == "layer" {
+            self.body_started = true;
+            self.layer_line(chars, start, j, line);
+            return None;
+        }
         if !is_at_word(&word) {
             self.body_started = true;
             self.diags.push(Diagnostic::error(
@@ -272,6 +305,22 @@ impl LineReader {
                     diags.push(dup_effect("@duty", &def.name, def.span, prev.span.line));
                 } else {
                     self.defs.duties.push(def);
+                }
+            }
+            return None;
+        }
+        if word == "wavetable" {
+            // ウェーブテーブル `@wavetable 名前 [lofi] = 波形の名前 …`
+            if let Some(def) = wavetable_def(chars, start, name_at, line, diags) {
+                if let Some(prev) = self.defs.wavetable_defs.iter().find(|e| e.name == def.name) {
+                    diags.push(dup_effect(
+                        "@wavetable",
+                        &def.name,
+                        def.span,
+                        prev.span.line,
+                    ));
+                } else {
+                    self.defs.wavetable_defs.push(def);
                 }
             }
             return None;
@@ -315,6 +364,59 @@ impl LineReader {
             }
         }
         None
+    }
+
+    /// 層の定義 `@layer 名前 = 音色`。`word_end` は `@layer` の直後。中身は字句にして集め、
+    /// 全部の行を読んだあとで構文解析する（マクロと同じ。中身からマクロを呼べるように）。
+    fn layer_line(&mut self, chars: &[char], start: usize, word_end: usize, line: u32) {
+        let skip = |mut k: usize| {
+            while k < chars.len() && chars[k].is_whitespace() {
+                k += 1;
+            }
+            k
+        };
+        let k = skip(word_end);
+        let mut m = k;
+        while m < chars.len() && is_name_char(chars[m]) {
+            m += 1;
+        }
+        if m == k || !chars[k].is_ascii_lowercase() {
+            self.diags.push(Diagnostic::error(
+                codes::BAD_LAYER,
+                Span::new(line, start as u32 + 1, (m.max(word_end) - start) as u32),
+                msg!("E0232-def-name"),
+            ));
+            return;
+        }
+        let name: String = chars[k..m].iter().collect();
+        let span = Span::new(line, start as u32 + 1, (m - start) as u32);
+        if name == "off" {
+            self.diags.push(Diagnostic::error(
+                codes::RESERVED_EFFECT_NAME,
+                span,
+                msg!("E0224-reserved"),
+            ));
+            return;
+        }
+        let p = skip(m);
+        if chars.get(p) != Some(&'=') {
+            self.diags.push(Diagnostic::error(
+                codes::BAD_LAYER,
+                span,
+                msg!("E0232-eq-missing", name = name),
+            ));
+            return;
+        }
+        let mut toks = Vec::new();
+        lex(
+            chars,
+            p + 1,
+            line,
+            &self.dialect,
+            &mut toks,
+            &mut self.diags,
+        );
+        self.layer_toks.push((name, span, toks));
     }
 
     /// 音量エンベロープの定義 `@env 名前 = 値 …`。旧記法 `~名前 = 値 …` は誤りにして書き換え先を
@@ -411,11 +513,14 @@ impl LineReader {
             frame,
             meter,
             swing,
+            buses,
             samples,
+            wavetables,
             defs,
             track_toks,
             macro_toks,
             shot_toks,
+            layer_toks,
             mut diags,
             ..
         } = self;
@@ -428,13 +533,17 @@ impl LineReader {
             arps: defs.arps,
             duties: defs.duties,
             waves: defs.waves,
+            wavetable_defs: defs.wavetable_defs,
             meta,
             frame: frame.map(|(f, _)| f),
             meter: meter.map(|(m, _)| m),
             swing: swing.map(|(s, _)| s),
+            buses,
             macros: defs.macros,
             shots: defs.shots,
+            layers: defs.layers,
             samples,
+            wavetables,
             ..Ast::default()
         };
         for (name, duck, synth, synth_span, span, toks) in shot_toks {
@@ -455,6 +564,18 @@ impl LineReader {
                 nodes,
                 span,
             });
+        }
+        for (name, span, toks) in layer_toks {
+            let nodes = Parser::new(&toks, &dialect, &mut diags).parse_all();
+            if let Some(prev) = ast.layers.iter().find(|l| l.name == name) {
+                diags.push(Diagnostic::error(
+                    codes::DUPLICATE_LAYER,
+                    span,
+                    msg!("E0420-duplicate", name = name, line = prev.span.line),
+                ));
+                continue;
+            }
+            ast.layers.push(LayerDef { name, nodes, span });
         }
         for (name, span, toks) in macro_toks {
             let nodes = Parser::new(&toks, &dialect, &mut diags).parse_all();

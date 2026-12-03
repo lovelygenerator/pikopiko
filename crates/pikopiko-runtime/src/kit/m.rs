@@ -50,3 +50,9 @@ pub fn tanh(x: f32) -> f32 {
 pub fn powf(x: f32, y: f32) -> f32 {
     libm::powf(x, y)
 }
+
+/// `y / x` の偏角（−π〜π）。倍音の位相を求めるのに使う（ウェーブテーブルのスペクトルのモーフ）。
+#[inline]
+pub fn atan2(y: f32, x: f32) -> f32 {
+    libm::atan2f(y, x)
+}

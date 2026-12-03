@@ -200,7 +200,7 @@ pub fn mutate(p: &SfxParams, seed: u64, amount: u32) -> SfxParams {
         // どのパラメータでも同じ回数だけ乱数を引き、並びがずれないようにする
         let hit = r.chance(50);
         let x = r.range(-1000, 1000) as i64;
-        if i == id::WAVE || i == id::PAN || !hit {
+        if i == id::WAVE || i == id::PAN || i == id::ALIAS || !hit {
             continue;
         }
         let span = (def.max - def.min) as i64;

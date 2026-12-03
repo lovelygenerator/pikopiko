@@ -1,8 +1,9 @@
 //! 現代系の効果音の合成（浮動小数点、`libm`）。
 //!
 //! 1 つの音（[`Voice`]）は 4 つの層の和で、層ごとに音源・音量のエンベロープ・音の高さの掃引・
-//! フィルター（周波数の掃引つき）・遅れを持つ。和をディストーションで丸め、トラック（[`Track`]）で
-//! パンとリバーブをかけ、最後に全体をリミッター（[`Limiter`]）に通す。
+//! フィルター（周波数の掃引つき）・遅れを持つ。トラック（[`Track`]）は鳴らし直しで前の音を絞って消し、
+//! トラックの音（モノラル）を出す。歪み（`drive`）・音量（`vol`）・パン・リバーブ（`rev`・`rev_size`）・
+//! リミッターは、音源によらないトラックのミキサー（`crate::mixer::TrackMixer`）がかける。
 //! 処理の順は音源でも、合成エンジンだけで鳴らすとき（[`crate::synth::sfx_hd::render`]）でも同じ。
 
 use crate::synth::sfx_hd::m;
@@ -185,15 +186,13 @@ impl Layer {
     }
 }
 
-/// 1 つの効果音を鳴らす状態（4 つの層とディストーション）。出力はモノラル。
+/// 1 つの効果音を鳴らす状態（4 つの層）。出力はモノラル。歪み（`drive`）と音量（`vol`）は
+/// トラックのミキサーがかける（`tdrive`・`fader`）。
 #[derive(Clone, Default)]
 pub struct Voice {
     layers: [Layer; LAYERS],
     sr: f32,
     offset: f32,
-    drive: f32,
-    drive_norm: f32,
-    vol: f32,
     active: bool,
 }
 
@@ -212,17 +211,6 @@ impl Voice {
         for (l, layer) in self.layers.iter_mut().enumerate() {
             layer.start(p, l, sr, scale);
         }
-        let d = p.get(master::DRIVE) as f32 / 100.0;
-        self.drive = 1.0 + 9.0 * d;
-        self.drive_norm = if d > 0.0 {
-            1.0 / m::tanh(self.drive)
-        } else {
-            1.0
-        };
-        if d == 0.0 {
-            self.drive = 0.0;
-        }
-        self.vol = p.get(master::VOL) as f32 / 100.0;
         self.active = self.layers.iter().any(|l| l.on);
     }
 
@@ -263,142 +251,17 @@ impl Voice {
         }
         self.active = any;
         // 層の和を半分にして余裕を残す
-        let mut x = sum * 0.5;
-        if self.drive > 0.0 {
-            x = m::tanh(x * self.drive) * self.drive_norm;
-        }
-        x * self.vol
+        sum * 0.5
     }
 }
 
-/// 1 つの櫛形フィルター（リバーブ用）。
-struct Comb {
-    buf: Vec<f32>,
-    pos: usize,
-    store: f32,
-}
-
-impl Comb {
-    fn new(len: usize) -> Self {
-        Comb {
-            buf: vec![0.0; len.max(1)],
-            pos: 0,
-            store: 0.0,
-        }
-    }
-
-    fn process(&mut self, x: f32, fb: f32, damp: f32) -> f32 {
-        let y = self.buf[self.pos];
-        self.store = y * (1.0 - damp) + self.store * damp;
-        self.buf[self.pos] = x + self.store * fb;
-        self.pos = (self.pos + 1) % self.buf.len();
-        y
-    }
-}
-
-/// 全域通過フィルター（リバーブ用）。
-struct Allpass {
-    buf: Vec<f32>,
-    pos: usize,
-}
-
-impl Allpass {
-    fn new(len: usize) -> Self {
-        Allpass {
-            buf: vec![0.0; len.max(1)],
-            pos: 0,
-        }
-    }
-
-    fn process(&mut self, x: f32) -> f32 {
-        let b = self.buf[self.pos];
-        let y = b - x;
-        self.buf[self.pos] = x + b * 0.5;
-        self.pos = (self.pos + 1) % self.buf.len();
-        y
-    }
-}
-
-/// 小さなリバーブ（Freeverb の系統。櫛形 4 つ ＋ 全域通過 2 つを左右に）。
-struct Reverb {
-    combs: [Vec<Comb>; 2],
-    allpass: [Vec<Allpass>; 2],
-}
-
-/// 44.1kHz での遅れの長さ（左。右は少し長くして広げる）。
-const COMB_LEN: [usize; 4] = [1116, 1277, 1422, 1557];
-const ALLPASS_LEN: [usize; 2] = [556, 341];
-const STEREO_SPREAD: usize = 23;
-
-impl Reverb {
-    fn new(sr: u32) -> Self {
-        let scale = |n: usize| (n as u64 * sr.max(1) as u64 / 44_100) as usize;
-        let side = |extra: usize| {
-            (
-                COMB_LEN
-                    .iter()
-                    .map(|&n| Comb::new(scale(n + extra)))
-                    .collect(),
-                ALLPASS_LEN
-                    .iter()
-                    .map(|&n| Allpass::new(scale(n + extra)))
-                    .collect(),
-            )
-        };
-        let (cl, al) = side(0);
-        let (cr, ar) = side(STEREO_SPREAD);
-        Reverb {
-            combs: [cl, cr],
-            allpass: [al, ar],
-        }
-    }
-
-    fn clear(&mut self) {
-        for c in self.combs.iter_mut().flatten() {
-            c.buf.fill(0.0);
-            c.store = 0.0;
-        }
-        for a in self.allpass.iter_mut().flatten() {
-            a.buf.fill(0.0);
-        }
-    }
-
-    fn process(&mut self, x: f32, size: f32) -> [f32; 2] {
-        let fb = 0.7 + 0.28 * size;
-        let damp = 0.3;
-        let input = x * 0.25;
-        let mut out = [0.0; 2];
-        for (side, o) in out.iter_mut().enumerate() {
-            let mut s = 0.0;
-            for c in &mut self.combs[side] {
-                s += c.process(input, fb, damp);
-            }
-            for a in &mut self.allpass[side] {
-                s = a.process(s);
-            }
-            *o = s;
-        }
-        out
-    }
-}
-
-/// リバーブの余韻の長さの目安（秒）。`size` は 0〜1。
-pub(crate) fn reverb_tail_secs(size: f32) -> f32 {
-    0.3 + 2.2 * size
-}
-
-/// 1 トラック分：効果音（鳴らし直しで前の音を絞る分を含む）、パン、リバーブ。
+/// 1 トラック分：効果音と、鳴らし直しで前の音を 2ms で絞って消す分。出力はモノラル（パン・リバーブ・歪み・音量は
+/// トラックのミキサーがかける）。
 pub(crate) struct Track {
     pub(crate) voice: Voice,
     old: Voice,
     old_fade: u32,
     fade_len: u32,
-    reverb: Reverb,
-    pan: f32,
-    send: f32,
-    size: f32,
-    /// リバーブに音を送ったことがあるか（余韻の長さの見積もりに使う）。
-    reverb_used: bool,
     sr: u32,
 }
 
@@ -410,11 +273,6 @@ impl Track {
             old: Voice::new(),
             old_fade: 0,
             fade_len: (sr / 500).max(1),
-            reverb: Reverb::new(sr),
-            pan: 8.0,
-            send: 0.0,
-            size: 0.5,
-            reverb_used: false,
             sr,
         }
     }
@@ -423,27 +281,19 @@ impl Track {
         self.voice.stop();
         self.old.stop();
         self.old_fade = 0;
-        self.reverb.clear();
-        self.reverb_used = false;
     }
 
-    /// 鳴らす。鳴っている音は 2ms で絞って消す。パン・送り量・リバーブの広さは、この音の値にする。
+    /// 鳴らす。鳴っている音は 2ms で絞って消す。
     pub(crate) fn start(&mut self, p: &HdParams, offset: f32) {
         if self.voice.is_active() {
             core::mem::swap(&mut self.voice, &mut self.old);
             self.old_fade = self.fade_len;
         }
         self.voice.start(p, self.sr, offset);
-        self.pan = p.get(master::PAN) as f32;
-        self.send = p.get(master::REV) as f32 / 100.0;
-        self.size = p.get(master::REV_SIZE) as f32 / 100.0;
-        if self.send > 0.0 {
-            self.reverb_used = true;
-        }
     }
 
-    /// 次の 1 サンプル（ステレオ）。`gain` は音量（`v`）、`audible` が偽なら状態だけ進めて 0 を返す。
-    pub(crate) fn next(&mut self, gain: f32, audible: bool) -> [f32; 2] {
+    /// 次の 1 サンプル（モノラル）。`gain` は音量（`v`）。
+    pub(crate) fn next(&mut self, gain: f32) -> f32 {
         let mut s = self.voice.next_sample();
         if self.old_fade > 0 {
             s += self.old.next_sample() * self.old_fade as f32 / self.fade_len as f32;
@@ -452,62 +302,11 @@ impl Track {
                 self.old.stop();
             }
         }
-        let s = s * gain;
-        let wet = if self.reverb_used {
-            self.reverb.process(s * self.send, self.size)
-        } else {
-            [0.0; 2]
-        };
-        if !audible {
-            return [0.0; 2];
-        }
-        let l = s * (16.0 - self.pan).min(8.0) / 8.0;
-        let r = s * self.pan.min(8.0) / 8.0;
-        [l + wet[0], r + wet[1]]
+        s * gain
     }
 
-    /// 鳴り終わるまでの残り（リバーブの余韻を含む、サンプル）。
+    /// 鳴り終わるまでの残り（サンプル。ミキサーの余韻は含まない）。
     pub(crate) fn remaining(&self) -> u32 {
-        let dry = self.voice.remaining().max(self.old_fade);
-        if self.reverb_used {
-            dry + (reverb_tail_secs(self.size) * self.sr as f32) as u32
-        } else {
-            dry
-        }
-    }
-}
-
-/// 全体のリミッター（先読みなし。超えた分は即座に下げ、80ms で戻す）。
-pub(crate) struct Limiter {
-    gain: f32,
-    release: f32,
-}
-
-/// リミッターが抑える上限。
-const LIMIT: f32 = 0.95;
-
-impl Limiter {
-    pub(crate) fn new(sr: u32) -> Self {
-        Limiter {
-            gain: 1.0,
-            release: 1.0 - m::exp(-1.0 / (0.08 * sr.max(1) as f32)),
-        }
-    }
-
-    pub(crate) fn reset(&mut self) {
-        self.gain = 1.0;
-    }
-
-    pub(crate) fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
-        let peak = x[0].abs().max(x[1].abs());
-        if peak * self.gain > LIMIT {
-            self.gain = LIMIT / peak;
-        } else {
-            self.gain += (1.0 - self.gain) * self.release;
-        }
-        [
-            (x[0] * self.gain).clamp(-1.0, 1.0),
-            (x[1] * self.gain).clamp(-1.0, 1.0),
-        ]
+        self.voice.remaining().max(self.old_fade)
     }
 }

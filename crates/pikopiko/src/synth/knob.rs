@@ -18,7 +18,7 @@ pub const KNOB_STEPS: i32 = 5;
 /// 触った瞬間に音が跳ぶ）。
 ///
 /// **約束**：つまみは MML のテキスト（`%名前=値`）を書き換えるための計算で、音源の音の計算には
-/// 関わらない。`targets` の名前は音源の [`SynthSpec::params`] にあるもの（`tests/synth.rs` が見張る）。
+/// 関わらない。`targets` の名前は音源の [`SynthSpec::params`] にあるもの（`tests/integration/synth.rs` が見張る）。
 /// 説明の文は [`crate::synth::text_key::knob`] のキーで、音源の `locales/synths-*.ftl` に置く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Knob {

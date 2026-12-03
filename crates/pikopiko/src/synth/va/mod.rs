@@ -21,8 +21,6 @@ pub(crate) mod text_table {
 }
 
 mod dsp;
-mod fx;
-mod rrev;
 /// 決定的な数学関数（`libm`）。音源共通の部品から使う。
 use pikopiko_runtime::kit::m;
 pub mod dx7;
@@ -33,7 +31,9 @@ pub mod sample;
 use std::sync::Arc;
 
 use crate::{Command, Song};
-pub use engine::{wavetables_built, VaSynth, VA};
+pub use engine::{
+    envelope_shape, envelope_window, wavetables_built, EnvKind, EnvShape, VaSynth, VA,
+};
 pub use sample::{DrumSample, SampleError};
 
 /// [`crate::synth::render`] と同じだが、`solo` を指定するとそのトラック（番号）だけを鳴らす。パートごとの書き出し用。

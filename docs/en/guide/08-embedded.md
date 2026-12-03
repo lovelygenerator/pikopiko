@@ -11,7 +11,7 @@ For the use "parse on the PC, and the runtime only plays", a song can be convert
 
 ```toml
 [dependencies]
-pikopiko-runtime = { version = "0.1", default-features = false, features = ["ay"] }
+pikopiko-runtime = { version = "0.2", default-features = false, features = ["ay"] }
 ```
 
 When a PC program uses runtime components (`envelope`, `pitch`, `binary` and so on), it can use them as `pikopiko::runtime` without listing `pikopiko-runtime` separately (it is the same version as `pikopiko`).
@@ -46,6 +46,8 @@ fn main() {
     println!("cargo:rerun-if-changed=music/bgm.mml");
 }
 ```
+
+Track mixer values, `#bus` and `#out` (which the chip synths also accept when played on a PC) are not used in the binary; the synth mixes the channels itself. `build` reports W0122 (from the library, `export::binary::ignored_mixer`).
 
 ## Playing on the runtime
 

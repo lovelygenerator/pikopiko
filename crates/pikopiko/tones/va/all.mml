@@ -8,6 +8,8 @@
 #include "@va/keys"
 #include "@va/vocal"
 #include "@va/strings"
+#include "@va/brass"
 #include "@va/bass"
 #include "@va/drums"
+#include "@va/perc"
 #include "@va/fx"

@@ -1,7 +1,7 @@
 //! ミキサーでゲームの BGM と効果音を鳴らす例（実機で確かめるための対話型）。
 //!
 //! ```sh
-//! cargo run -p pikopiko --release --example mixer_game --features cpal,va
+//! cargo run -p pikopiko --release --example mixer_game --features output,va
 //! ```
 //!
 //! BGM（`va` の曲）を先読みして鳴らし、効果音をクリップで重ねる。1 行ずつコマンドを打って Enter：
@@ -27,9 +27,8 @@ use std::io::BufRead;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-use pikopiko::player::mixer::{
-    BusId, Clip, ClipOptions, Output, PlayOptions, SoundId, SwitchAt, SwitchOptions,
-};
+use pikopiko::mixer::{BusId, Clip, ClipOptions, PlayOptions, SoundId, SwitchAt, SwitchOptions};
+use pikopiko::output::Output;
 use pikopiko::Command;
 
 const MUSIC: BusId = BusId(1);

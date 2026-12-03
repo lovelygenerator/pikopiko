@@ -96,7 +96,7 @@ fn same_samples_on_every_machine() {
 }
 
 // 三角波を止めたとき止まった段の高さを保つようにして更新した（2026-11-18）
-const EXPECTED: u64 = 15109299058657459075;
+const EXPECTED: u64 = 9923854393765926159;
 
 #[test]
 fn sequencer_reproduces_the_player() {

@@ -1,4 +1,4 @@
 ; va の音色集：クラッシュ（#include "@va/crash"）
-$crash = @10 %decay=180 %rev=30 %gain=149
-$wide_crash = @10 %decay=255 %rev=50 %gain=135
-$short_crash = @10 %decay=110 %rev=20 %gain=181
+$crash = @10 %decay=180 %rev=30 %gain=145
+$wide_crash = @10 %decay=255 %rev=50 %gain=133
+$short_crash = @10 %decay=110 %rev=20 %gain=170

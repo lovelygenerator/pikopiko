@@ -189,6 +189,18 @@ pub(crate) fn tone(args: ToneArgs<'_>) -> Result<ExitCode, String> {
         ),
         _ => println!("{}", t("cli-tone-gain-none")),
     }
+    for l in &report.layer_gains {
+        println!(
+            "{}",
+            ta(
+                "cli-tone-layer-gain",
+                &[
+                    ("layer", l.layer.to_string().into()),
+                    ("gain", l.gain.to_string().into()),
+                ]
+            )
+        );
+    }
     for s in &report.similar {
         let key = if s.too_close {
             "cli-tone-too-close"

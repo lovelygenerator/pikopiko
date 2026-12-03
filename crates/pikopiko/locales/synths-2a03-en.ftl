@@ -13,4 +13,5 @@ synth-2a03-param-sweep_shift = Sweep amount of the pulse tracks. 0 = off, 1-7 = 
 synth-2a03-param-sweep_period = Sweep interval, 0-7. The sweep runs at 120 Hz divided by (value + 1)
 synth-2a03-param-sweep_neg = Sweep direction. 0 = pitch goes down (the period grows), 1 = pitch goes up, as on the hardware (the opposite of `dmg`)
 synth-2a03-param-pan = Pan position of this track. 0 = left, 8 = center, 16 = right. Not on the real chip (the NES output is mono). Changing it can cause a click
+synth-2a03-param-alias = 1 = turn off band-limiting and use the previous sound that samples the waveform at each sample point (high notes get aliasing grit). 0 (default) band-limits the waveform steps for a cleaner sound closer to the real hardware output
 synth-2a03-option-clock = Clock frequency (Hz). NTSC = 1789773, PAL = 1662607

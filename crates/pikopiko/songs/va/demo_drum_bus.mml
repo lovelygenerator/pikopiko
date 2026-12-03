@@ -1,0 +1,20 @@
+; デモ曲：ドラムをバスでまとめる見本（120 BPM、4 小節 ≒ 8 秒）
+; ドラムの 5 トラック（A〜E）を `bus=6` で F に集め、F で並列コンプ、G でまとめのコンプをかける。
+;   F：入口の音量 `trim`（音色集のドラムはどれも単体で最大近くの大きさなので、5 本集めると山が約 +12dB になる。
+;      25% ≒ -12dB で 0dB 前後にそろえてから、しきい値が 0dB を基準のコンプに通す）→ トランジェントシェイパー
+;      （頭を少し立て、余韻を少し短く）→ 並列コンプ（即時のアタック `comp_attack=0` で強くつぶした音を `comp_mix` 35% だけ原音に混ぜ、
+;      アタックを残したまま余韻と密度を持ち上げる）→ `bus=7` で G へ
+;   G：まとめのコンプ（ゆっくり立ち上がり（30ms）、軽い比 2:1 で、頭を通して全体を少しだけ抑える）→ 出口の
+;      音量 `fader` で全体の大きさを決める
+; ハイハットはチョーク（`choke=1`）で、オープンを次のクローズで止める。
+; F・G の行を「F %bus=7 r1 r1 r1 r1」「G r1 r1 r1 r1」にすると、何もしないときの音と聴き比べられる。
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_drum_bus.mml -o demo_drum_bus.wav --rate 48000
+#synth va
+#include "@va/drums"
+A t120 $kick %bus=6 o1 l4 [v15 a v13 a v15 a v13 a]4
+B $snare %bus=6 o1 l16 [r4 v15 a4 r8. v5 a r16 v6 a r8 v15 a4]4
+C $hat_closed %bus=6 %choke=1 o1 l16 [v15 a v8 a v12 a v8 a]15 r4
+D $hat_open %bus=6 %choke=1 o1 l8 [r2 r4 r v13 a]3 r2 r4 a8 r8
+E $tom %bus=6 r1 r1 r1 r2 o3 l16 v15 g g e e c c < a a >
+F %trim=25 %ts_atk=130 %ts_sus=90 %comp=60 %comp_ratio=60 %comp_attack=0 %comp_release=8 %comp_makeup=100 %comp_mix=35 %bus=7 r1 r1 r1 r1
+G %comp=25 %comp_ratio=20 %comp_knee=6 %comp_attack=30 %comp_release=15 %comp_makeup=100 %fader=90 r1 r1 r1 r1

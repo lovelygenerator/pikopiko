@@ -1,4 +1,4 @@
 ; va の音色集：タム（#include "@va/tom"）
-$tom = @9 %decay=40 %gain=127
-$low_tom = @9 %decay=50 %gain=117
+$tom = @9 %decay=40 %gain=125
+$low_tom = @9 %decay=50 %gain=116
 $punch_tom = @9 %decay=25 %drive=40 %gain=179

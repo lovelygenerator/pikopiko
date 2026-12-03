@@ -19,6 +19,11 @@
 //! 最大の振れ幅の半分以上）、5 チャンネルを重ねると音割れの余裕がなくなり、音の出だしと止めたときに
 //! プチノイズも出るため。
 //!
+//! 帯域制限：実機の出力には折り返しのざらつきがないので、波形の段差は既定で [`Blep`] で補う
+//! （段差の時刻はカウンタの残りから求める。出す音は 1 サンプル遅れる）。1 段ずつ進めるので、
+//! 高い音ほど重くなる（1 サンプルに 64 段を超えるときは補わない）。マイコンで重いときや、前の音
+//! （サンプルの時点で拾うだけ）にしたいときは `%alias=1`。
+//!
 //! 時間はすべて整数で進める（1 サンプルごとにカウンタへクロック数を足し、「周期 × サンプルレート」を
 //! 超えた分だけ波形の位置を進める）。
 
@@ -27,6 +32,7 @@
 use super::common::{
     builtin_wave, load_wave, pan_gains, BUILTIN_WAVES, PAN_CENTER, PAN_MAX, WAVE_LEN,
 };
+use crate::kit::Blep;
 use crate::pitch::pitch_ratio;
 use crate::{key_to_hz, round_u32, DcBlocker, Synth};
 
@@ -43,6 +49,9 @@ pub mod param {
     pub const SHARE: u8 = 0;
     /// `%pan`：0〜16（0 = 左、8 = 中央、16 = 右）。実機にはない拡張。
     pub const PAN: u8 = 1;
+    /// `%alias`：0〜1。1 で帯域制限をやめ、波形をサンプルの時点で拾うだけの前の音にする。
+    /// 既定 0 は波形の段差を帯域制限する（[`Blep`](crate::kit::Blep)）。
+    pub const ALIAS: u8 = 2;
 }
 
 /// 最大のデフォルトの音色（内蔵波形）。
@@ -66,6 +75,8 @@ struct Channel {
     wave: [i8; WAVE_LEN],
     /// 直流成分を除くフィルター。
     dc: DcBlocker,
+    /// 段差の帯域制限（`%alias` 0 のとき。値は波形の値 ÷ 128）。
+    blep: Blep,
 }
 
 /// SCC の実体。
@@ -75,6 +86,8 @@ pub struct SccSynth {
     sr: u64,
     used: usize,
     share: bool,
+    /// 帯域制限をやめるか（`%alias`）。
+    alias: bool,
     pans: [u8; CHANNELS],
     ch: [Channel; CHANNELS],
 }
@@ -92,12 +105,14 @@ impl SccSynth {
             vol: 0,
             wave: *builtin_wave(DEFAULT_TONE),
             dc: DcBlocker::new(sample_rate),
+            blep: Blep::NEW,
         };
         let mut synth = SccSynth {
             clock: config.clock_hz.max(1) as u64,
             sr: sample_rate.max(1) as u64,
             used: channels.min(CHANNELS),
             share: false,
+            alias: false,
             pans: [PAN_CENTER; CHANNELS],
             ch: [ch; CHANNELS],
         };
@@ -182,6 +197,50 @@ impl Default for SccConfig {
     }
 }
 
+impl SccSynth {
+    /// 1 フレーム進め、チャンネルごとの音（パンの前。鳴らさないチャンネルは `None`）を返す。
+    /// [`Synth::next`]（混ぜた音）と [`Synth::next_tracks`]（チャンネルごとの音）が共有する。
+    // 同じ番号でチャンネルの状態・波形の持ち主・出力を読み書きするので、番号で回す
+    #[allow(clippy::needless_range_loop)]
+    fn channel_out(&mut self, audible: u32) -> [Option<f32>; CHANNELS] {
+        let clock = self.clock;
+        let sr = self.sr;
+        let mut out = [None; CHANNELS];
+        for i in 0..self.used {
+            // 波形の位置を進める（周期 (P + 1) クロックごとに 1 つ）
+            let period = (self.ch[i].period as u64 + 1) * sr;
+            // 帯域制限するときは段ごとに段差を補う（波形はほかのチャンネルと共有することがあるので
+            // 写して使う）。しないときは割り算で一度に進める（結果は 1 段ずつ進めたときと同じ）
+            let owner = self.wave_owner(i);
+            let band_limit = !self.alias && owner.is_some() && self.ch[i].vol > 0;
+            let wave = owner.map_or([0; WAVE_LEN], |o| self.ch[o].wave);
+            let c = &mut self.ch[i];
+            c.blep.advance(
+                &mut c.counter,
+                period,
+                clock,
+                &mut c.pos,
+                WAVE_LEN as u8,
+                band_limit,
+                |p| wave[p as usize] as f32 / 128.0,
+            );
+            let sample = wave[c.pos as usize] as f32 / 128.0;
+            let sample = if self.alias {
+                sample
+            } else {
+                c.blep.process(sample)
+            };
+            let raw = sample * self.ch[i].vol as f32 / 15.0 * CHANNEL_GAIN;
+            // 鳴らさないチャンネルもフィルターは進める（あとで鳴らしたとき段差が出ないように）
+            let s = self.ch[i].dc.process(raw);
+            if audible & (1 << i) != 0 {
+                out[i] = Some(s);
+            }
+        }
+        out
+    }
+}
+
 impl Synth for SccSynth {
     fn channels(&self) -> usize {
         self.used
@@ -189,6 +248,7 @@ impl Synth for SccSynth {
 
     fn reset(&mut self) {
         self.share = false;
+        self.alias = false;
         for c in &mut self.ch {
             c.counter = 0;
             c.pos = 0;
@@ -198,6 +258,7 @@ impl Synth for SccSynth {
             c.vol = 0;
             c.wave = *builtin_wave(DEFAULT_TONE);
             c.dc.reset();
+            c.blep = Blep::NEW;
         }
         self.pans = [PAN_CENTER; CHANNELS];
     }
@@ -239,6 +300,7 @@ impl Synth for SccSynth {
         match param {
             param::SHARE => self.share = value != 0,
             param::PAN => self.set_pan(ch, value.min(PAN_MAX as u32) as u8),
+            param::ALIAS => self.alias = value != 0,
             _ => {}
         }
     }
@@ -247,6 +309,7 @@ impl Synth for SccSynth {
         match param {
             param::SHARE => Some(self.share as u32),
             param::PAN => (ch < CHANNELS).then(|| self.pan(ch) as u32),
+            param::ALIAS => Some(self.alias as u32),
             _ => None,
         }
     }
@@ -289,38 +352,28 @@ impl Synth for SccSynth {
     }
 
     fn next(&mut self, audible: u32) -> [f32; 2] {
-        let clock = self.clock;
-        let sr = self.sr;
+        let out = self.channel_out(audible);
         let mut l = 0.0f32;
         let mut r = 0.0f32;
-        for i in 0..self.used {
-            // 波形の位置を進める（周期 (P + 1) クロックごとに 1 つ）
-            let period = (self.ch[i].period as u64 + 1) * sr;
-            let c = &mut self.ch[i];
-            c.counter += clock;
-            if c.counter >= period {
-                // 何段進むかを割り算で一度に求める（高い音ほど 1 サンプルで多く進むので、1 段ずつの
-                // 繰り返しはマイコンで重い。結果は 1 段ずつ進めたときと同じ）
-                let steps = c.counter / period;
-                c.counter -= steps * period;
-                c.pos = ((c.pos as u64 + steps) % WAVE_LEN as u64) as u8;
+        for (i, s) in out.iter().enumerate() {
+            if let Some(s) = s {
+                let (gl, gr) = pan_gains(self.pans[i]);
+                l += s * gl;
+                r += s * gr;
             }
-            let pos = self.ch[i].pos as usize;
-            let sample = match self.wave_owner(i) {
-                Some(o) => self.ch[o].wave[pos],
-                None => 0,
-            };
-            let raw = sample as f32 / 128.0 * self.ch[i].vol as f32 / 15.0 * CHANNEL_GAIN;
-            // 鳴らさないチャンネルもフィルターは進める（あとで鳴らしたとき段差が出ないように）
-            let s = self.ch[i].dc.process(raw);
-            if audible & (1 << i) == 0 {
-                continue;
-            }
-            let (gl, gr) = pan_gains(self.pans[i]);
-            l += s * gl;
-            r += s * gr;
         }
         [l, r]
+    }
+
+    fn next_tracks(&mut self, audible: u32, dst: &mut [[f32; 2]]) -> bool {
+        // `next` と同じ音を、パンを掛けたまま混ぜずにチャンネルごとに出す
+        let out = self.channel_out(audible);
+        for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(self.pans.iter()) {
+            let s = s.unwrap_or(0.0);
+            let (gl, gr) = pan_gains(*pan);
+            *d = [s * gl, s * gr];
+        }
+        true
     }
 }
 
@@ -330,6 +383,27 @@ mod tests {
 
     fn synth() -> SccSynth {
         SccSynth::new(SccConfig::default(), 48_000, 5)
+    }
+
+    /// 帯域制限（`%alias` 0、既定）は、高い音の折り返しを減らす（矩形の波形の 9 倍音の折り返しで比べる）。
+    #[test]
+    fn band_limiting_reduces_aliasing() {
+        let alias_energy = |alias: u32| {
+            let mut c = SccSynth::new(SccConfig::default(), 48_000, 1);
+            c.set_param(0, param::ALIAS, alias);
+            c.ch[0].wave = core::array::from_fn(|k| if k < WAVE_LEN / 2 { 100 } else { -100 });
+            c.note_on(0, 105, 15);
+            let mut x = [0.0f32; 48_000];
+            for s in x.iter_mut() {
+                *s = c.next(u32::MAX)[0];
+            }
+            let f0 = c.clock as f32 / (32.0 * (c.ch[0].period as f32 + 1.0));
+            let a = (9.0 * f0) % 48_000.0;
+            let alias_hz = if a > 24_000.0 { 48_000.0 - a } else { a };
+            crate::kit::blep::tone_at(&x[4_800..], alias_hz, 48_000.0)
+        };
+        let (raw, clean) = (alias_energy(1), alias_energy(0));
+        assert!(clean * 3.0 < raw, "{raw} → {clean}");
     }
 
     #[test]

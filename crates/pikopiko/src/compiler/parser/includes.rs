@@ -42,7 +42,9 @@ pub(super) fn include_text(
         mut arps,
         mut duties,
         mut waves,
+        mut wavetable_defs,
         mut shots,
+        mut layers,
         ..
     } = sub;
     for m in &mut macros {
@@ -55,10 +57,18 @@ pub(super) fn include_text(
     arps.iter_mut().for_each(|e| set(&mut e.span));
     duties.iter_mut().for_each(|e| set(&mut e.span));
     waves.iter_mut().for_each(|e| set(&mut e.span));
+    for t in &mut wavetable_defs {
+        set(&mut t.span);
+        t.waves.iter_mut().for_each(|(_, sp)| set(sp));
+    }
     for s in &mut shots {
         set(&mut s.span);
         set(&mut s.synth_span);
         s.nodes.iter_mut().for_each(|n| n.set_source(id));
+    }
+    for l in &mut layers {
+        set(&mut l.span);
+        l.nodes.iter_mut().for_each(|n| n.set_source(id));
     }
     *defs = Defs {
         macros,
@@ -68,7 +78,9 @@ pub(super) fn include_text(
         arps,
         duties,
         waves,
+        wavetable_defs,
         shots,
+        layers,
     };
 }
 
@@ -147,6 +159,121 @@ pub(super) fn include_directive(
 }
 
 /// `#sample スロット "パス" [元の高さ]` の行を処理する。録音は読み込みの口（[`Include::load_bytes`]）で読む。
+/// `#wavetable スロット "パス" [キー=値 …]`：1 周期の波形を並べた WAV を、音源のウェーブテーブルとして
+/// 読み込む（`#sample` と同じく、使う側の `Include::load_bytes` で読む）。キーは `frame=N`（1 周期の
+/// 点の数）・`morph=1|2|4|8`（列の間に作る中間の列の割合）・`extract=N`（録音から N 列を取り出す、2〜256）・
+/// `norm=0|1`（列ごとに最大値をそろえるか）。表にできるかは音源が調べる（E0605）。
+pub(super) fn wavetable_directive(
+    chars: &[char],
+    head_end: usize,
+    head_span: Span,
+    inc: &Includes<'_>,
+    tables: &mut Vec<crate::synth::WavetableAsset>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let rest: String = chars[head_end.min(chars.len())..].iter().collect();
+    let rest = rest.trim();
+    let bad = |diags: &mut Vec<Diagnostic>| {
+        diags.push(
+            Diagnostic::error(
+                codes::BAD_DIRECTIVE_VALUE,
+                head_span,
+                msg!("E0228-wavetable"),
+            )
+            .with_suggestion("#wavetable 0 \"growl.wav\""),
+        );
+    };
+    let Some((slot, after)) = rest.split_once(char::is_whitespace) else {
+        return bad(diags);
+    };
+    let Some(body) = after.trim().strip_prefix('"') else {
+        return bad(diags);
+    };
+    let Some((path, tail)) = body.split_once('"') else {
+        return bad(diags);
+    };
+    let Ok(slot) = slot.parse::<u8>() else {
+        return bad(diags);
+    };
+    if path.is_empty() {
+        return bad(diags);
+    }
+    let mut frame = None;
+    let mut morph = 1u8;
+    let mut extract = None;
+    let mut norm = true;
+    for kv in tail.split_whitespace() {
+        let ok = match kv.split_once('=') {
+            Some(("frame", v)) => v.parse::<u32>().map(|n| frame = Some(n)).is_ok(),
+            Some(("extract", v)) => v
+                .parse::<u16>()
+                .ok()
+                .filter(|n| (2..=crate::synth::WAVETABLE_EXTRACT_MAX).contains(n))
+                .map(|n| extract = Some(n))
+                .is_some(),
+            Some(("morph", v @ ("1" | "2" | "4" | "8"))) => {
+                morph = v.parse().unwrap_or(1);
+                true
+            }
+            Some(("norm", "0")) => {
+                norm = false;
+                true
+            }
+            Some(("norm", "1")) => {
+                norm = true;
+                true
+            }
+            _ => false,
+        };
+        if !ok {
+            diags.push(Diagnostic::error(
+                codes::BAD_DIRECTIVE_VALUE,
+                head_span,
+                msg!("E0228-wavetable-key", key = kv),
+            ));
+            return;
+        }
+    }
+    if slot >= crate::synth::WAVETABLE_SLOTS {
+        diags.push(Diagnostic::error(
+            codes::BAD_DIRECTIVE_VALUE,
+            head_span,
+            msg!(
+                "E0228-wavetable-slot",
+                max = crate::synth::WAVETABLE_SLOTS - 1
+            ),
+        ));
+        return;
+    }
+    let Some(loader) = inc.loader else {
+        diags.push(Diagnostic::error(
+            codes::INCLUDE_FAILED,
+            head_span,
+            msg!("E0601-wavetable-unavailable", path = path),
+        ));
+        return;
+    };
+    match loader.load_bytes(path) {
+        Ok(data) => {
+            // 同じスロットに書き直したら、あとの指定が優先
+            tables.retain(|t| t.slot != slot);
+            tables.push(crate::synth::WavetableAsset {
+                slot,
+                source: crate::synth::WavetableSource::Wav {
+                    path: path.to_string(),
+                    frame,
+                    morph,
+                    extract,
+                    data,
+                },
+                norm,
+                span: head_span,
+            });
+        }
+        Err(e) => diags.push(Diagnostic::error(codes::INCLUDE_FAILED, head_span, e)),
+    }
+}
+
 pub(super) fn sample_directive(
     chars: &[char],
     head_end: usize,

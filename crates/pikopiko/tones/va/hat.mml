@@ -1,5 +1,7 @@
 ; va の音色集：ハイハットとライド（#include "@va/hat"）
-$hat_closed = @7 %decay=4 %pan=10 %gain=269
-$hat_open = @7 %decay=25 %pan=6 %gain=136
-$ride = @10 %decay=60 %gain=142
-$tick_hat = @7 %decay=3 %gain=275
+$hat_closed = @7 %decay=4 %pan=10 %gain=165
+$hat_open = @7 %decay=25 %pan=6 %gain=112
+$ride = @25 %decay=60 %gain=162
+$tick_hat = @7 %decay=3 %gain=214
+$shaker = @23 %decay=6 %gain=144
+$tambourine = @24 %decay=20 %gain=164

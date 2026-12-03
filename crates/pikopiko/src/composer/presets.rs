@@ -2,7 +2,7 @@
 //!
 //! エディタの挿入のメニューや、生成AIへの案内に使える。どれも `docs/spec.md` の文法どおりの
 //! 定義の行で、そのまま曲の先頭に書ける。すべてのプリセットが誤りも警告も出さないことを
-//! テストで確かめている（`tests/edit.rs`）。
+//! テストで確かめている（`tests/integration/edit.rs`）。
 
 /// プリセットの種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

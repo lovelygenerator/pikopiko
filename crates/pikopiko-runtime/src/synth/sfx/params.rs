@@ -41,8 +41,11 @@ pub mod id {
     pub const FLANGE_SWEEP: usize = 22;
     pub const VOL: usize = 23;
     pub const PAN: usize = 24;
+    /// `%alias`：1 で、発振器を 4 倍の細かさで計算して平均するのをやめ、前の音（サンプルの時点で
+    /// 拾うだけ。高い音で折り返しのざらつきが出る）にする。
+    pub const ALIAS: usize = 25;
     /// パラメータの数。
-    pub const COUNT: usize = 25;
+    pub const COUNT: usize = 26;
 }
 
 /// 波形（`%wave` の値）。
@@ -88,6 +91,7 @@ pub const PARAMS: [ParamDef; id::COUNT] = [
     d("flange_sweep", 0, 200),
     d("vol", 0, 100),
     d("pan", 0, 16),
+    d("alias", 0, 1),
 ];
 
 /// 名前でパラメータの番号を探す。
@@ -172,47 +176,47 @@ const fn preset(v: [u16; id::COUNT]) -> SfxParams {
 
 // 並び：wave freq slide dslide min_freq vib_depth vib_speed arp arp_time
 //       attack sustain punch decay duty duty_sweep repeat
-//       lpf lpf_sweep lpf_res hpf hpf_sweep flange flange_sweep vol pan
+//       lpf lpf_sweep lpf_res hpf hpf_sweep flange flange_sweep vol pan alias
 const PRESETS: [SfxParams; 8] = [
     // コイン：短い矩形波が 4 度上に跳ぶ
     preset([
         0, 84, 100, 100, 0, 0, 0, 53, 6, 0, 4, 45, 26, 50, 100, 0, 100, 100, 0, 0, 100, 0, 100, 50,
-        8,
+        8, 0,
     ]),
     // レーザー：高い音から急に下がる、細い矩形波
     preset([
         0, 100, 52, 100, 40, 0, 0, 48, 0, 0, 12, 20, 18, 30, 120, 0, 100, 100, 0, 20, 100, 0, 100,
-        45, 8,
+        45, 8, 0,
     ]),
     // 爆発：低いノイズがゆっくり下がり、長く残る
     preset([
         3, 50, 80, 100, 0, 0, 0, 48, 0, 0, 20, 70, 60, 50, 100, 0, 90, 70, 10, 0, 100, 0, 100, 60,
-        8,
+        8, 0,
     ]),
     // パワーアップ：上がる音を短い間隔でくり返す
     preset([
         0, 64, 128, 100, 0, 10, 30, 48, 0, 0, 25, 0, 30, 40, 100, 9, 100, 100, 0, 0, 100, 0, 100,
-        45, 8,
+        45, 8, 0,
     ]),
     // ダメージ：ざらついた鋸歯状波が急に下がる
     preset([
         1, 76, 40, 100, 0, 0, 0, 48, 0, 0, 3, 30, 14, 50, 100, 0, 100, 100, 0, 30, 100, 0, 100, 50,
-        8,
+        8, 0,
     ]),
     // ジャンプ：音が上がる矩形波
     preset([
         0, 62, 140, 100, 0, 0, 0, 48, 0, 0, 10, 0, 20, 35, 100, 0, 85, 100, 0, 20, 100, 0, 100, 45,
-        8,
+        8, 0,
     ]),
     // 選択音：ごく短い高い音
     preset([
         0, 88, 100, 100, 0, 0, 0, 48, 0, 0, 3, 0, 5, 50, 100, 0, 100, 100, 0, 10, 100, 0, 100, 45,
-        8,
+        8, 0,
     ]),
     // 素の音：方形波を 0.2 秒
     preset([
         0, 60, 100, 100, 0, 0, 0, 48, 0, 0, 15, 0, 10, 50, 100, 0, 100, 100, 0, 0, 100, 0, 100, 50,
-        8,
+        8, 0,
     ]),
 ];
 

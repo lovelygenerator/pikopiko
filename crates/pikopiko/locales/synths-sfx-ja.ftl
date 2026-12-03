@@ -36,6 +36,7 @@ synth-sfx-param-flange = フランジャー（少し遅らせた音を重ねる�
 synth-sfx-param-flange_sweep = フランジャーの遅れの掃引。100 = なし、100 からの差 × 0.05 ms/秒
 synth-sfx-param-vol = 音量（%）
 synth-sfx-param-pan = パン位置（音源で鳴らすとき）。0 = 左、8 = 中央、16 = 右
+synth-sfx-param-alias = 1 = 発振器を 4 倍の細かさで計算して平均するのをやめ、サンプルの時点で拾うだけの前の音にする（高い音で折り返しのざらつきが出る）。0（既定）は折り返しを減らしたすっきりした音
 synth-sfx-library-coin = コイン（音色 @0 のまま）
 synth-sfx-library-coin_double = 2 段に跳ね上がるコイン（1 オクターブ上へ）
 synth-sfx-library-item_get = アイテムを取った音。三角波で柔らかく、5 度上へ

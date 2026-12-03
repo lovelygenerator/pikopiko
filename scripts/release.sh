@@ -18,7 +18,7 @@
 #    （crates.io のパッケージにはクレートのフォルダーの中しか入らないので、ライセンス文は写しを置く）
 # 2. CHANGELOG.md に「## [<版>]」の節がある
 # 3. 出すクレートがすべて ORDER に載っている（クレートを足したら ORDER にも足す）
-# 4. フォーマット・clippy・テスト（機能を外したビルドも。.githooks/pre-commit）
+# 4. フォーマット・clippy・テスト（機能を外したビルドも。PIKOPIKO_HOOK_FULL=1 で .githooks/pre-commit に全部を走らせる）
 # 5. 前の版との互換性（cargo-semver-checks があり、<基準の版> を渡したとき。なければ飛ばす）
 #    入れ方：cargo install cargo-semver-checks --locked
 # 6. パッケージを作って組み立てられるか（cargo publish --workspace --dry-run。--dry-run なので crates.io にも
@@ -173,7 +173,7 @@ check() {
   done
 
   say "4. フォーマット・clippy・テスト"
-  sh .githooks/pre-commit
+  PIKOPIKO_HOOK_FULL=1 sh .githooks/pre-commit
 
   say "5. 前の版との互換性"
   if [ -z "$baseline" ]; then

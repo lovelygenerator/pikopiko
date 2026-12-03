@@ -8,15 +8,21 @@ use super::*;
 
 impl<'a> Expander<'a> {
     pub(super) fn node(&mut self, n: &Node, st: &mut State) {
-        // `&` の直後に来てよいのは音符だけ
+        // `&` の直後に来てよいのは音符と和音だけ。和音の後の `&` の次は和音だけ（和音を伸ばすのは `^`）
         if let Some(tie) = st.tie_open {
-            if !matches!(n, Node::Note { .. } | Node::MacroRef { .. }) {
-                st.tie_open = None;
-                let msg = if matches!(n, Node::Chord { .. }) {
-                    msg!("E0210-before-chord")
+            let ok = match n {
+                Node::Chord { .. } | Node::MacroRef { .. } => true,
+                Node::Note { .. } => !st.tie_from_chord,
+                _ => false,
+            };
+            if !ok {
+                let msg = if st.tie_from_chord && matches!(n, Node::Note { .. }) {
+                    msg!("E0210-chord-to-note")
                 } else {
                     msg!("E0210-no-note-after-tie")
                 };
+                st.tie_open = None;
+                st.tie_from_chord = false;
                 self.diags.push(Diagnostic::error(codes::BAD_TIE, tie, msg));
             }
         }
@@ -145,6 +151,12 @@ impl<'a> Expander<'a> {
                 st.last_extendable = Extendable::Porta;
             }
             Node::Chord { notes, len, span } => self.chord(notes, len, *span, st),
+            Node::Roll {
+                note,
+                div,
+                target,
+                span,
+            } => self.roll(note, div, *target, *span, st),
             Node::Rest { len, span } => {
                 self.flush(st);
                 st.tick += self.ticks(len, st.len_ticks, *span);
@@ -172,11 +184,17 @@ impl<'a> Expander<'a> {
             }
             Node::Tie { span } => {
                 if st.last_extendable == Extendable::Chord {
-                    self.diags.push(Diagnostic::error(
-                        codes::BAD_TIE,
-                        *span,
-                        msg!("E0210-after-chord"),
-                    ));
+                    // 和音と和音をつなぐ（次が和音でなければ、次の要素で E0210）
+                    if st.pending.is_some() {
+                        st.tie_open = Some(*span);
+                        st.tie_from_chord = true;
+                    } else {
+                        self.diags.push(Diagnostic::error(
+                            codes::BAD_TIE,
+                            *span,
+                            msg!("E0210-no-note-before"),
+                        ));
+                    }
                 } else if st.last_extendable == Extendable::Porta {
                     self.diags.push(Diagnostic::error(
                         codes::BAD_TIE,
@@ -191,6 +209,7 @@ impl<'a> Expander<'a> {
                     ));
                 } else {
                     st.tie_open = Some(*span);
+                    st.tie_from_chord = false;
                 }
             }
             Node::Octave { value, .. } => {
@@ -290,11 +309,91 @@ impl<'a> Expander<'a> {
             Node::Param {
                 name,
                 value,
+                word,
                 ramp,
                 span,
             } => {
                 st.last_extendable = Extendable::None;
-                let Some(idx) = self.spec.param_index(name) else {
+                // `%out=名前`：曲の出口（`#out`）へ送る。`%bus=名前` と同じ送り方で、送り先が出口であることを確かめる
+                if name == "out" {
+                    if !uses_mixer(self.spec) {
+                        // `#out` の行で知らせた（W0120）ときは重ねない
+                        if !self.mix_warned && self.ast.buses.is_empty() {
+                            self.mix_warned = true;
+                            self.diags.push(Diagnostic::warning(
+                                codes::NO_MIXER,
+                                *span,
+                                msg!("W0120-out", synth = self.spec.name),
+                            ));
+                        }
+                        return;
+                    }
+                    if ramp.is_some() {
+                        self.diags.push(Diagnostic::error(
+                            codes::BAD_PARAM_SYNTAX,
+                            *span,
+                            msg!("E0219-word", name = name),
+                        ));
+                        return;
+                    }
+                    let k = match out_target(self.ast, word.as_deref(), *value, *span) {
+                        Ok(k) => k,
+                        Err(d) => {
+                            self.diags.push(*d);
+                            return;
+                        }
+                    };
+                    let (Some(_), Some(idx)) =
+                        (&self.bus_plan, mixer_param_index(self.spec, "bus"))
+                    else {
+                        return;
+                    };
+                    let t = st.tick;
+                    self.push(
+                        st,
+                        t,
+                        EventKind::Param {
+                            id: idx as u16,
+                            value: BUS_REF + k as u32,
+                        },
+                        *span,
+                    );
+                    return;
+                }
+                // `%mix.名前`：トラックのミキサーの値（音源に同じ名前があっても、ミキサーの値を書く）
+                let mixer = name.starts_with("mix.");
+                let name = match name.strip_prefix("mix.") {
+                    Some(n) => {
+                        if !uses_mixer(self.spec) {
+                            if !self.mix_warned {
+                                self.mix_warned = true;
+                                self.diags.push(Diagnostic::warning(
+                                    codes::NO_MIXER,
+                                    *span,
+                                    msg!("W0120-mix", synth = self.spec.name),
+                                ));
+                            }
+                            return;
+                        }
+                        if !is_mixer_name(n) {
+                            self.diags.push(Diagnostic::error(
+                                codes::UNKNOWN_PARAM,
+                                *span,
+                                msg!("E0504-mix", name = n),
+                            ));
+                            return;
+                        }
+                        n
+                    }
+                    None => name.as_str(),
+                };
+                // `%mix.名前` は、音源が同じ名前を持っていても、一覧の後ろのミキサーの値
+                let idx = if mixer {
+                    mixer_param_index(self.spec, name)
+                } else {
+                    self.spec.param_index(name)
+                };
+                let Some(idx) = idx else {
                     let names: Vec<&str> = self.spec.params.iter().map(|p| p.name).collect();
                     let message = if names.is_empty() {
                         msg!("E0504-unknown-none", synth = self.spec.name, name = name)
@@ -322,14 +421,48 @@ impl<'a> Expander<'a> {
                     return;
                 };
                 let p = &self.spec.params[idx];
+                // `%bus=名前`：`#bus` で定義したバスへ送る（番号は曲を組み立てるときに決める。`buses.rs`）
+                let value = match word {
+                    Some(w) => {
+                        if name != "bus" || ramp.is_some() {
+                            self.diags.push(Diagnostic::error(
+                                codes::BAD_PARAM_SYNTAX,
+                                *span,
+                                msg!("E0219-word", name = name),
+                            ));
+                            return;
+                        }
+                        let Some(k) = self.ast.buses.iter().position(|b| &b.name == w) else {
+                            self.diags.push(undefined_bus(self.ast, w, *span));
+                            return;
+                        };
+                        if self.bus_plan.is_none() {
+                            // バスの定義に誤りがある（そちらで知らせた）か、ミキサーを使わない音源
+                            return;
+                        }
+                        let t = st.tick;
+                        self.push(
+                            st,
+                            t,
+                            EventKind::Param {
+                                id: idx as u16,
+                                value: BUS_REF + k as u32,
+                            },
+                            *span,
+                        );
+                        return;
+                    }
+                    None => value,
+                };
                 if *value < p.min || *value > p.max {
+                    // 一覧の名前で出す（チップの音源のミキサーのパンは `mix.pan`。案内もそのまま書ける）
                     self.diags.push(
                         Diagnostic::error(
                             codes::OUT_OF_RANGE,
                             *span,
                             msg!(
                                 "E0301-param",
-                                name = name,
+                                name = p.name,
                                 value = value,
                                 min = p.min,
                                 max = p.max
@@ -337,7 +470,7 @@ impl<'a> Expander<'a> {
                         )
                         .with_suggestion(format!(
                             "%{}={}",
-                            name,
+                            p.name,
                             (*value).clamp(p.min, p.max)
                         )),
                     );
@@ -663,6 +796,13 @@ impl<'a> Expander<'a> {
                 };
                 let t = st.tick;
                 self.push(st, t, EventKind::Duty(idx), *span);
+            }
+            Node::Layer { slot, name, span } => {
+                self.layer_select(st, *slot, name, *span);
+            }
+            Node::Wavetable { name, span } => {
+                st.last_extendable = Extendable::None;
+                self.wavetable_select(st, name, *span);
             }
             Node::Wave { name, span } => {
                 st.last_extendable = Extendable::None;

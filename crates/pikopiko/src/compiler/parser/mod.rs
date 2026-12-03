@@ -1,8 +1,8 @@
 //! 字句解析と構文解析。エラーがあっても最後まで読み、すべての診断を返す。
 
 use crate::compiler::ast::{
-    Ast, ChordNote, DetuneDef, DetuneStep, EnvelopeDef, EnvelopeStep, Length, MacroDef, Node,
-    Pitch, ShotDef, SynthDirective, Track, VibratoDef, WaveDef,
+    Ast, ChordNote, DetuneDef, DetuneStep, EnvelopeDef, EnvelopeStep, LayerDef, Length, MacroDef,
+    Node, Pitch, ShotDef, SynthDirective, Track, VibratoDef, WaveDef, WavetableDef,
 };
 use crate::compiler::diagnostic::{codes, term, DiagArg, Diagnostic, Message, Span};
 use crate::compiler::dialect::Dialect;
@@ -25,6 +25,7 @@ mod lines;
 mod notes;
 mod shot;
 mod wave;
+mod wavetable;
 
 use directive::*;
 use effects::*;
@@ -34,6 +35,7 @@ use lexer::*;
 use lines::*;
 use shot::*;
 use wave::*;
+use wavetable::*;
 
 /// 付点が音長を割り切れるか（展開でも使う）。
 pub(crate) use shot::dots_ok;
@@ -112,7 +114,9 @@ struct Defs {
     arps: Vec<DetuneDef>,
     duties: Vec<EnvelopeDef>,
     waves: Vec<WaveDef>,
+    wavetable_defs: Vec<WavetableDef>,
     shots: Vec<ShotDef>,
+    layers: Vec<LayerDef>,
 }
 
 /// 曲の本文か、読み込んだもの（定義だけを書ける）か。

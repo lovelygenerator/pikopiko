@@ -250,7 +250,7 @@ impl Server {
                 )),
                 completion_provider: Some(CompletionOptions {
                     trigger_characters: Some(
-                        ["@", "$", "!", "\"", " ", "#"]
+                        ["@", "$", "!", "\"", " ", "#", "%", ".", "="]
                             .iter()
                             .map(|s| s.to_string())
                             .collect(),

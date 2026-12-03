@@ -13,7 +13,7 @@
 - The command-line tool `pikopiko` ([CLI](09-cli.md)) and the MCP server `pikopiko-mcp`, with which generative AI can check, fix and render MML ([Using generative AI](10-ai.md)).
 - The language server `pikopiko-lsp` for editors, and the language-service layer `pikopiko::language` that an editor of your own can call directly ([Writing in an editor](12-editors.md)).
 
-The core never opens an audio device. The part that sends sound out is handled by the `cpal` feature of the same crate (mixer and output, [Playing with the mixer (cpal feature)](03-playback.md#playing-with-the-mixer-cpal-feature)) or the `kira` feature for kira ([Playing with kira (kira feature)](03-playback.md#playing-with-kira-kira-feature)).
+The core never opens an audio device. The part that sends sound out is handled by the `output` feature of the same crate (mixer and output, [Playing with the mixer (output feature)](03-playback.md#playing-with-the-mixer-output-feature)) or the `kira` feature for kira ([Playing with kira (kira feature)](03-playback.md#playing-with-kira-kira-feature)).
 
 ## Installation
 
@@ -21,9 +21,9 @@ Use it from crates.io.
 
 ```toml
 [dependencies]
-pikopiko = "0.1"
+pikopiko = "0.2"
 # To add features (example: the mixer with cpal output, and the sfx synth)
-# pikopiko = { version = "0.1", features = ["cpal", "sfx"] }
+# pikopiko = { version = "0.2", features = ["output", "sfx"] }
 ```
 
 There are six crates.
@@ -44,8 +44,8 @@ Features of `pikopiko` (none are on by default):
 | (none) | Parsing, expansion, `Player`, built-in synths, conversion to binary | 1.82 |
 | `serde` | Adds `Serialize` (and mostly `Deserialize` too) to `Diagnostic`, `Ast`, `Song`, `SongInfo` and others. The JSON reports `pikopiko::report` and WAV export `pikopiko::export::wav` | 1.82 |
 | `fluent` | `lang::I18n`, which looks up the UI text of the calling side (an editor, say) with Fluent ([language of diagnostic text](02-diagnostics.md#whats-in-a-diagnostic)) | 1.82 |
-| `mixer` | The mixer `pikopiko::player::mixer` that mixes several songs (when you connect your own output) | 1.82 |
-| `cpal` | The mixer, plus output to an audio device with cpal ([Playing with the mixer (cpal feature)](03-playback.md#playing-with-the-mixer-cpal-feature)) | 1.85 |
+| `mixer` | The mixer `pikopiko::mixer` that mixes several songs (when you connect your own output) | 1.82 |
+| `output` | The mixer, plus output to an audio device with cpal `pikopiko::output` (the old name `cpal` is the same; [Playing with the mixer (output feature)](03-playback.md#playing-with-the-mixer-output-feature)) | 1.85 |
 | `kira` | An adapter that plays as a kira sound ([Playing with kira (kira feature)](03-playback.md#playing-with-kira-kira-feature)) | 1.86 |
 | `va` | The extension synth `va` ([The `va` extension synth](06-va.md)) | 1.82 |
 | `sfx`, `sfx-hd` | The sound-effect synths ([Sound-effect synths](07-sfx.md)) | 1.82 |

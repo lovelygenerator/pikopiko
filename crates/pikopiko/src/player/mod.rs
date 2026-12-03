@@ -20,14 +20,12 @@
 
 #[cfg(feature = "kira")]
 pub mod kira;
-#[cfg(feature = "mixer")]
-pub mod mixer;
 pub mod voice;
 pub mod watch;
 
 use std::sync::Arc;
 
-use crate::compiler::song::{EventKind, Song, DEFAULT_TEMPO_MILLI};
+use crate::compiler::song::{EventKind, Song, DEFAULT_TEMPO_MILLI, MAX_OUTS};
 use crate::player::voice::Voice;
 use crate::synth::{self, Synth, SynthSpec, VoiceBank};
 use crate::{msg, Diagnostic, Span};
@@ -223,6 +221,10 @@ pub struct Player {
     /// 音源の遅れ（`Synth::latency_frames`）を打ち消すために、まだ先に進めて捨てていないフレーム数。
     /// 曲を始める・巻き戻すときに音源の遅れの分だけ入れ、`render_frames` が先に消費する。
     preroll: u32,
+    /// つないだ出口のビット（[`Player::route_out`]。0 なら出口の音を読まない）。
+    outs_routed: u8,
+    /// 直前のフレームで出口へ分けた音（`render_outs` が写す）。
+    last_outs: [[f32; 2]; MAX_OUTS],
     state: State,
     volume: f32,
     looping: bool,
@@ -290,6 +292,29 @@ pub(crate) fn announce_tones(synth: &mut dyn Synth, song: &Song) {
     }
 }
 
+/// 曲が 0 でない値にするパラメータを、トラックごとに重複なしで音源へ知らせる（大きなバッファの要る
+/// エフェクトを使うトラックにだけ前もって作るため）。`all_channels` なら、どのチャンネルで鳴るか
+/// 決まっていない曲（効果音）として、全部のチャンネルへ知らせる。
+pub(crate) fn announce_params(synth: &mut dyn Synth, song: &Song, all_channels: bool) {
+    let mut seen: Vec<(usize, u16)> = Vec::new();
+    for e in &song.events {
+        if let EventKind::Param { id, value } = e.kind {
+            let key = (usize::from(e.track), id);
+            if value == 0 || seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            if all_channels {
+                for ch in 0..synth.channels() {
+                    synth.prepare_param(ch, id, value);
+                }
+            } else {
+                synth.prepare_param(key.0, id, value);
+            }
+        }
+    }
+}
+
 impl Player {
     /// 曲が指定した内蔵音源（`song.synth`）で再生する。内蔵にない音源なら `basic` で鳴らす。
     pub fn new(song: Arc<Song>, sample_rate: u32) -> Self {
@@ -353,6 +378,7 @@ impl Player {
         synth.reset();
         // 使う音色を、再生の前に音源へ知らせる（音色ごとの大きな表を、音声スレッドの外で作れるように）
         announce_tones(synth.as_mut(), &song);
+        announce_params(synth.as_mut(), &song, false);
         let state = if song.length_ticks == 0 {
             State::Finished
         } else {
@@ -381,6 +407,8 @@ impl Player {
             tempo_sent: None,
             tail_left: 0,
             preroll: 0,
+            outs_routed: 0,
+            last_outs: [[0.0; 2]; MAX_OUTS],
             state,
             volume: 1.0,
             looping: false,
@@ -437,6 +465,52 @@ impl Player {
 
     pub fn song(&self) -> &Arc<Song> {
         &self.song
+    }
+
+    /// 曲の出口 `out`（[`Song::outs`] の添字、名前からは [`Song::out_index`]）を外へ出すか。
+    /// 出すと、出口のトラックの音は曲の全体の仕上げ（マスターのエフェクト・リミッター）を通らず、
+    /// [`Player::render_outs`] の出口の音に入る。出さなければ（既定）`#bus` と同じに全体へ混ざる。
+    /// 出口のない番号・トラックのミキサーを持たない音源では何もせず `false`。メモリを確保しない。
+    ///
+    /// 出口の音は曲の最後のリミッターの先読み（[`Player::set_master_limiter`]）を通らないので、リミッターを
+    /// 掛けたままつなぐと、出口の音が全体の音より先読みの分（数ミリ秒）だけ早く出る。ゲーム全体のミキサーは
+    /// 曲のリミッターを外すので、ずれない。
+    pub fn route_out(&mut self, out: usize, on: bool) -> bool {
+        let Some(o) = self.song.outs.get(out).filter(|_| out < MAX_OUTS) else {
+            return false;
+        };
+        let slot = on.then_some(out as u8);
+        if !self.synth.route_out(o.track as usize, slot) {
+            return false;
+        }
+        if on {
+            self.outs_routed |= 1 << out;
+        } else {
+            self.outs_routed &= !(1 << out);
+        }
+        true
+    }
+
+    /// 曲の出口 `out` を外へ出しているか（[`Player::route_out`]）。
+    pub fn is_out_routed(&self, out: usize) -> bool {
+        out < MAX_OUTS && self.outs_routed & (1 << out) != 0
+    }
+
+    /// 曲の最後のリミッター（先読みつき）を掛けるか（既定は掛ける）。
+    ///
+    /// 複数の曲・録音を混ぜてから最後に 1 回だけリミッターを掛ける再生側（[`crate::mixer`] のミキサーは
+    /// 鳴らす曲に自分でこれを呼ぶ）が外す。曲ごとに掛けると先読みの遅れが重なり、下げた音を足すと結局また
+    /// 上限を超えるため。外すと先読みの分の遅れもなくなる（まだ捨てていない分の先送りを減らす）。
+    /// リミッターを持たない音源（内蔵のチップなど）では何もしない。
+    pub fn set_master_limiter(&mut self, on: bool) {
+        let before = self.synth.latency_frames();
+        self.synth.set_master_limiter(on);
+        let after = self.synth.latency_frames();
+        if after < before {
+            self.preroll = self.preroll.saturating_sub(before - after);
+        } else {
+            self.preroll += after - before;
+        }
     }
 
     pub fn sample_rate(&self) -> u32 {

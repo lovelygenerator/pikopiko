@@ -26,9 +26,9 @@ What it handles:
 | --- | --- |
 | Diagnostics (`textDocument/publishDiagnostics`) | The result of checking when a document is opened or changed. A diagnostic inside a file read by `#include` is shown at the start of the document with the file's position attached |
 | Semantic tokens (`textDocument/semanticTokens/full`) | Highlighting (table below) |
-| Completion (`textDocument/completion`) | `@` commands, defined names, the tone libraries and files for `#include`, shots for `!` and so on |
-| Hover (`textDocument/hover`) | Explanations and value ranges of commands, parameters, macros, tones and directives, the place of a definition, and for a note, where it sounds |
-| Go to definition (`textDocument/definition`) | The definition of a name such as `$macro` or `@env`, a shorthand, a `!shot` or an `@mark`. On an `#include "…"` line, the file it reads |
+| Completion (`textDocument/completion`) | `@` commands, defined names, the tone libraries and files for `#include`, shots for `!`, parameters for `%` (mixer values after `%mix.` and on `#bus`/`#out` lines), bus and output names after `%bus=` and so on |
+| Hover (`textDocument/hover`) | Explanations and value ranges of commands, parameters (mixer values for `%mix.name` and on `#bus`/`#out` lines), macros, tones and directives (including `#bus` and `#out`), the place of a definition, and for a note, where it sounds |
+| Go to definition (`textDocument/definition`) | The definition of a name such as `$macro` or `@env`, a shorthand, a `!shot`, an `@mark` or `%bus=name` (the `#bus`/`#out` line). On an `#include "…"` line, the file it reads |
 | `pikopiko/notesAt` (custom) | Arguments `{ textDocument, position }`. The sounds `[{ track, trackName, tick, end, range }]` that the note at that position makes (a note inside a macro or loop gives one per time it sounds) |
 | `pikopiko/soundingAt` (custom) | Arguments `{ textDocument, tick }`. The notes sounding at that tick and the range `range` of the body text that produced them |
 
@@ -48,7 +48,7 @@ What it handles:
 | Command | `o` `l` `t` `v` `q` `k` `@` (up to the value), `<` `>`, portamento `{` `}` and chord `'`, `@bar`, `@swing` and so on | `function` | — |
 | Parameter | `%name=value`, and the `key=value` of directives | `property` | — |
 | Macro | `$name` | `macro` | — |
-| Envelope | `@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@mark` and their names, the shorthands `mp` `ep` `en` | `type` | `envelope` |
+| Envelope | `@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@wavetable` `@mark` and their names, the shorthands `mp` `ep` `en` | `type` | `envelope` |
 | Loop | `[` `]n` `\|` `*` | `operator` | `loop` |
 | Tie | `^` `&` | `operator` | `tie` |
 | Number | Other numbers, such as envelope values and tick lengths | `number` | — |

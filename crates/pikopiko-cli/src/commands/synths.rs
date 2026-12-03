@@ -86,6 +86,9 @@ pub(crate) fn synths(json: bool) {
             println!("  {}", t("cli-synths-presets"));
             for p in &c.presets {
                 println!("    [{}] {}: {}", p.kind, p.name, p.description);
+                for d in &p.defs {
+                    println!("      {d}");
+                }
                 println!("      {}", p.macro_line);
             }
         }

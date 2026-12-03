@@ -27,6 +27,9 @@
 //! | トラック行の `@env ` `@vib ` `@detune ` `@arp ` の後（省略記法 `mp ` `ep ` `en ` の後も） | 定義済みの名前。`@vib` `@detune` `@arp` では解除の `off` も |
 //! | トラック行の `mp ` `ep `（省略記法）の後 | 定義済みのビブラート・デチューンの名前 |
 //! | `$`（行頭の定義の名前を除く） | 定義済みのマクロ名（`#include` で読んだものも。音色集の音色には説明） |
+//! | トラック行・`#bus`・`#out` の行の `%`、`%mix.` | 音源のパラメータ `%名前=`（`#bus`・`#out` の行と `%mix.` の後はトラックのミキサーの値だけ）。説明つき |
+//! | `%bus=` の後 | `#bus`・`#out` で定義したバス・出口の名前（`#bus` の行では自分の名前を除く） |
+//! | `%out=` の後 | `#out` で定義した出口の名前 |
 //! | `#include "` の後 | 音源の組み込みの音色集（`@va/bass` など。`opts.synths` の音源のもの）と、読み込む口が [`crate::compiler::include::Include::list`] で返すファイル名 |
 //! | 何も打っていないところ（[`CompleteOptions::explicit`] が真のときだけ） | トラック行は基本のコマンド `l` `o` `t` `v` `q` `k` と `@` のコマンド、行頭は指令（`#synth` など）と定義のコマンド |
 //!
@@ -39,9 +42,12 @@ use crate::synth::{self, SynthSpec};
 use crate::{parse_with, parse_with_options, CompileOptions};
 
 /// 候補の種類。画面で印や説明を出し分けるのに使う。
+///
+/// 項目は今後も増える（`#[non_exhaustive]`）。`match` では残りを受ける腕（`_ =>`）を書く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ItemKind {
     /// `@env` `@vib` `@detune` `@arp` `@duty`。
     Command,
@@ -59,6 +65,8 @@ pub enum ItemKind {
     Duty,
     /// 波形メモリの波形（`@wave`）の名前。
     Wave,
+    /// ウェーブテーブル（`@wavetable`）の名前。
+    Wavetable,
     /// 解除の `off`（`@vib off`、`@detune off`、`@arp off`）。
     Off,
     /// マクロ名（`$名前`）。
@@ -73,6 +81,10 @@ pub enum ItemKind {
     Directive,
     /// `#include` で読み込めるファイル（[`crate::compiler::include::Include::list`] が返したもの）。
     File,
+    /// 音源のパラメータ（`%cutoff=` など。トラックのミキサーの値 `%mix.名前=` も）。
+    Param,
+    /// 曲の中のバス・出口の名前（`%bus=名前`。`#bus`・`#out` で定義したもの）。
+    Bus,
 }
 
 /// 補完の候補 1 つ。
@@ -121,14 +133,35 @@ impl Completions {
 }
 
 /// `@` で始まるコマンド（正規形）。
-pub const COMMANDS: &[&str] = &["env", "vib", "detune", "arp", "duty", "wave"];
+pub const COMMANDS: &[&str] = &["env", "vib", "detune", "arp", "duty", "wave", "wavetable"];
 
 /// 行頭の `@` の後に出すコマンド（定義を始めるもの）。
-const DEF_COMMANDS: &[&str] = &["env", "vib", "detune", "arp", "duty", "wave", "shot"];
+const DEF_COMMANDS: &[&str] = &[
+    "env",
+    "vib",
+    "detune",
+    "arp",
+    "duty",
+    "wave",
+    "wavetable",
+    "shot",
+    "layer",
+];
 
 /// トラック行の `@` の後に出すコマンド（文法 0.6 以降に足したものを含む）。
 const TRACK_COMMANDS: &[&str] = &[
-    "env", "vib", "detune", "arp", "duty", "wave", "mark", "bar", "swing",
+    "env",
+    "vib",
+    "detune",
+    "arp",
+    "duty",
+    "wave",
+    "wavetable",
+    "mark",
+    "bar",
+    "swing",
+    "layer2",
+    "layer3",
 ];
 
 /// 何も打っていないところで出す、トラック行の基本のコマンドと説明。
@@ -146,11 +179,14 @@ const DIRECTIVES: &[(&str, &str)] = &[
     ("#synth", "音源の選択"),
     ("#include", "ファイルの読み込み"),
     ("#sample", "録音の読み込み"),
+    ("#wavetable", "ウェーブテーブルの取り込み"),
     ("#title", "曲名"),
     ("#composer", "作曲者"),
     ("#frame", "フレームの長さ"),
     ("#meter", "拍子"),
     ("#swing", "スウィング"),
+    ("#bus", "曲の中のバス"),
+    ("#out", "曲の出口"),
     ("#dialect", "方言"),
 ];
 
@@ -189,6 +225,9 @@ pub fn completions_with(
     }
     if line.contains(&';') {
         return Completions::default();
+    }
+    if let Some(c) = param_completions(src, line, line_start, cursor, opts) {
+        return c;
     }
     if line.first() == Some(&'#') {
         // 指令の名前を打っている最中（空白がまだない）だけ、明示的に開いたときに候補を出す
@@ -335,6 +374,7 @@ pub fn completions_with(
                 (true, "arp") => Some(ItemKind::Arp),
                 (true, "duty") => Some(ItemKind::Duty),
                 (true, "wave") => Some(ItemKind::Wave),
+                (true, "wavetable") => Some(ItemKind::Wavetable),
                 (false, p) if is_short_form(p, "mp") => Some(ItemKind::Vibrato),
                 (false, p) if is_short_form(p, "ep") => Some(ItemKind::Detune),
                 (false, p) if is_short_form(p, "en") => Some(ItemKind::Arp),
@@ -367,6 +407,7 @@ pub fn completions_with(
                 ItemKind::Arp => ast.arps.iter().map(|d| d.name.as_str()).collect(),
                 ItemKind::Duty => ast.duties.iter().map(|d| d.name.as_str()).collect(),
                 ItemKind::Wave => ast.waves.iter().map(|d| d.name.as_str()).collect(),
+                ItemKind::Wavetable => ast.wavetable_defs.iter().map(|d| d.name.as_str()).collect(),
                 _ => ast.detunes.iter().map(|d| d.name.as_str()).collect(),
             };
             let mut items: Vec<Item> = names
@@ -380,8 +421,11 @@ pub fn completions_with(
                     detail_key: String::new(),
                 })
                 .collect();
-            // 解除は `@` の形だけ（省略記法は `mpof` `epof` `enof`）
-            if has_at && kind != ItemKind::Envelope && "off".starts_with(&word) {
+            // 解除は `@` の形だけ（省略記法は `mpof` `epof` `enof`）。ウェーブテーブルには解除がない（`%wt` で別の表を選ぶ）
+            if has_at
+                && !matches!(kind, ItemKind::Envelope | ItemKind::Wavetable)
+                && "off".starts_with(&word)
+            {
                 items.push(Item {
                     insert: "off".into(),
                     label: "off".into(),
@@ -586,6 +630,112 @@ fn include_completions(
 fn library_spec<'a>(path: &str, opts: &CompileOptions<'a>) -> Option<&'a SynthSpec> {
     let (name, _) = path.strip_prefix('@')?.split_once('/')?;
     synth::find(opts.synths, name)
+}
+
+/// `%` から始まるパラメータの名前と、`%bus=` の値の候補。トラック行と `#bus`・`#out` の行だけで出す。
+/// ほかの場所なら `None`（ほかの補完に任せる）。
+fn param_completions(
+    src: &str,
+    line: &[char],
+    line_start: usize,
+    cursor: usize,
+    opts: &CompileOptions<'_>,
+) -> Option<Completions> {
+    let first = line.first().copied()?;
+    let text: String = line.iter().collect();
+    let bus_line = text.starts_with("#bus ") || text.starts_with("#out ");
+    if !(first.is_ascii_uppercase() || bus_line) {
+        return None;
+    }
+    // カーソルの手前の `%名前` か `%bus=名前`（名前は英小文字・数字・`_`・`.`）
+    let start = line
+        .iter()
+        .rposition(|c| !(is_name_char(*c) || *c == '.' || *c == '='))
+        .map_or(0, |i| i + 1);
+    if start == 0 || line[start - 1] != '%' {
+        return None;
+    }
+    let typed: String = line[start..].iter().collect();
+    // `c%120`（音長の tick）・`q%2`（ゲートの切り詰め）は数字が続く。音符やコマンドの直後の `%` だけでは
+    // まだ決まらないので、名前を打ち始めるまで出さない
+    let after_letter = start >= 2 && line[start - 2].is_ascii_alphanumeric();
+    if typed.starts_with(|c: char| c.is_ascii_digit()) || (typed.is_empty() && after_letter) {
+        return None;
+    }
+    let pct = line_start + start - 1;
+    let target = typed
+        .strip_prefix("bus=")
+        .map(|w| (w, false))
+        .or_else(|| typed.strip_prefix("out=").map(|w| (w, true)));
+    if let Some((word, only_outs)) = target {
+        // 送り先のバス・出口の名前（`#bus` の行では自分を除く）
+        let own = bus_line.then(|| text[5..].split_whitespace().next().unwrap_or(""));
+        let (ast, _) = parse_with(src, &opts.dialect);
+        let items = ast
+            .buses
+            .iter()
+            .filter(|b| Some(b.name.as_str()) != own && b.name.starts_with(word))
+            .filter(|b| b.out || !only_outs)
+            .map(|b| Item {
+                insert: b.name.clone(),
+                label: b.name.clone(),
+                kind: ItemKind::Bus,
+                detail: if b.out { "出口" } else { "バス" }.to_string(),
+                detail_key: String::new(),
+            })
+            .collect();
+        return Some(Completions {
+            replace: line_start + start + 4..cursor,
+            items,
+        });
+    }
+    if typed.contains('=') {
+        return Some(Completions::default());
+    }
+    let (mix, word) = match typed.strip_prefix("mix.") {
+        Some(w) => (true, w),
+        None => (false, typed.as_str()),
+    };
+    let spec = synth_of(src, opts);
+    let mut items: Vec<Item> = Vec::new();
+    for p in spec.params {
+        // `mix.pan`（チップの音源の、音源と名前が重なるミキサーの値）
+        let bare = p.name.strip_prefix("mix.");
+        let mixer = bare.is_some() || synth::is_mixer_param(p.name);
+        if (mix || bus_line) && !mixer {
+            continue;
+        }
+        // ミキサーの値を書く所では、音源と名前が重なる音源のほう（チップの音源の `pan`）は出さない
+        if (mix || bus_line)
+            && bare.is_none()
+            && spec.param_index(&format!("mix.{}", p.name)).is_some()
+        {
+            continue;
+        }
+        // `#bus` の行と `%mix.` の後は `mix.` を付けない名前で書く
+        let name = if mix || bus_line {
+            bare.unwrap_or(p.name)
+        } else {
+            p.name
+        };
+        if !name.starts_with(word) || items.iter().any(|i| i.label.ends_with(&format!("%{name}"))) {
+            continue;
+        }
+        let prefix = if mix { "%mix." } else { "%" };
+        items.push(Item {
+            insert: format!("{prefix}{name}="),
+            label: format!("{prefix}{name}"),
+            kind: ItemKind::Param,
+            detail: spec
+                .param_description(p.name, crate::text::DEFAULT_LANG)
+                .to_string(),
+            detail_key: synth::text_key::param(spec.name, p.name),
+        });
+    }
+    Some(Completions {
+        replace: pct..cursor,
+        items,
+    })
 }
 
 fn is_name_char(c: char) -> bool {

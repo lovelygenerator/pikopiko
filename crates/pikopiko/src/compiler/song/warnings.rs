@@ -313,6 +313,15 @@ pub(super) fn rest_text(ticks: u64) -> String {
 /// 使っていなくても知らせない（ほかの曲のための定義が入っているのは普通のため）。
 pub(super) fn unused_definition_warnings(ex: &mut Expander<'_>) {
     let ast = ex.ast;
+    for (i, l) in ast.layers.iter().enumerate() {
+        if !ex.layer_used[i] && l.span.is_main() {
+            ex.diags.push(Diagnostic::warning(
+                codes::UNUSED_LAYER,
+                l.span,
+                msg!("W0118-unused", name = l.name),
+            ));
+        }
+    }
     let mut in_shots = ShotRefs::default();
     for s in &ast.shots {
         in_shots.collect(ast, &s.nodes);
@@ -373,11 +382,24 @@ pub(super) fn unused_definition_warnings(ex: &mut Expander<'_>) {
         }
     }
     for (i, e) in ast.waves.iter().enumerate() {
-        if ex.wave_map[i].is_none() && e.span.is_main() && !in_shots.waves.contains(&e.name) {
+        if ex.wave_map[i].is_none()
+            && !ex.waves_in_tables[i]
+            && e.span.is_main()
+            && !in_shots.waves.contains(&e.name)
+        {
             ex.diags.push(Diagnostic::warning(
                 codes::UNUSED_EFFECT,
                 e.span,
                 msg!("W0105-unused-wave", name = e.name),
+            ));
+        }
+    }
+    for (i, e) in ast.wavetable_defs.iter().enumerate() {
+        if !ex.wavetable_used[i] && e.span.is_main() && !in_shots.wavetables.contains(&e.name) {
+            ex.diags.push(Diagnostic::warning(
+                codes::UNUSED_EFFECT,
+                e.span,
+                msg!("W0105-unused-wavetable", name = e.name),
             ));
         }
     }

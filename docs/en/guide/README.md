@@ -12,7 +12,7 @@ This is the English edition. The Japanese edition ([../../guide/](../../guide/RE
 | [Getting started](01-getting-started.md) | What you can do, installation (crates, features, required Rust), making the first sound |
 | [Checking MML and diagnostics](02-diagnostics.md) | How to receive errors and warnings, what a `Diagnostic` holds and its language, the AST, a song summary |
 | [Playback and game integration](03-playback.md) | Controlling `Player`, pre-rendering, mixer / cpal / kira / custom output, output EQ, smartphones and Bevy, sound-effect interrupts, markers and notices |
-| [Expressing music in MML](04-mml.md) | Volume envelopes, pitch effects, song info, frame length, gate, `#include`, shots (one-shot layers), bar checks (`@bar`), dialects |
+| [Expressing music in MML](04-mml.md) | Volume envelopes, pitch effects, song info, frame length, gate, `#include`, shots (one-shot layers), bar checks (`@bar`), swing, rolls, dialects |
 | [Synths](05-synths.md) | Built-in synths (`basic`, AY-3-8912 / YM2149, `buzzer`, `sn76489`, `2a03`, `scc`, `dmg`) and how to add your own (`Synth`, `Voice`) |
 | [The `va` extension synth](06-va.md) | The virtual-analog synth (the `va` feature) |
 | [Sound-effect synths](07-sfx.md) | Retro `sfx` and modern `sfx-hd` (the `sfx` and `sfx-hd` features) |

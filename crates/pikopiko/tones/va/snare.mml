@@ -1,5 +1,7 @@
 ; va の音色集：スネアとクラップ（#include "@va/snare"）
-$snare = @8 %decay=30 %rev=20 %gain=324
-$clap = @6 %decay=25 %rev=25 %tdrive=30 %gain=182
-$crunch_snare = @8 %decay=30 %drive=60 %tdrive=60 %gain=222
-$room_clap = @6 %decay=40 %rev=50 %gain=132
+$snare = @8 %decay=30 %rev=20 %gain=302
+$clap = @6 %decay=25 %rev=25 %tdrive=30 %gain=331
+$crunch_snare = @8 %decay=30 %drive=60 %tdrive=60 %gain=255
+$room_clap = @6 %decay=40 %rev=50 %gain=208
+$rim = @21 %decay=12 %gain=290
+$cowbell = @22 %decay=30 %gain=115

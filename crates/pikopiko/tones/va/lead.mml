@@ -1,11 +1,24 @@
 ; va の音色集：リード（#include "@va/lead"）。o5 前後で使う
-$trance_lead = @1 %voices=11 %detune=45 %width=85 %hpf=35 %cutoff=100 %fenv=25 %fdecay=25 %res=15 %osc2=1 %osc2_oct=3 %osc2_fine=54 %osc2_mix=35 %lfo_dest=1 %lfo_depth=25 %lfo_sync=32 %release=25 %rev=40 %dly=35 %cho=30 %gain=151
-$pitch_drop_lead = @1 %voices=7 %detune=30 %width=80 %penv=60 %pdecay=25 %cutoff=110 %osc2=2 %osc2_oct=3 %osc2_mix=30 %release=20 %rev=35 %dly=30 %gain=167
-$saw_lead = @0 %osc2=1 %osc2_fine=56 %osc2_mix=60 %cutoff=95 %res=15 %release=20 %rev=25 %dly=25 %gain=86
-$square_lead = @2 %pw=40 %cutoff=100 %release=15 %rev=20 %dly=20 %gain=77
-$wt_saw_lead = @13 %wt=0 %wt_pos=0 %wt_pos=100,8 %voices=5 %detune=25 %width=70 %cutoff=110 %release=20 %rev=25 %dly=20 %gain=141
-$wt_vowel_lead = @13 %wt=2 %wt_pos=20 %wt_pos=70,4 %voices=3 %detune=15 %cutoff=127 %release=40 %rev=30 %gain=316
-$wt_pwm_lead = @13 %wt=1 %wt_pos=30 %lfo_dest=9 %lfo_depth=50 %lfo_rate=35 %voices=3 %detune=18 %width=60 %cutoff=110 %release=20 %rev=25 %dly=20 %gain=172
-$wt_organ_lead = @13 %wt=5 %wt_pos=40 %voices=1 %cutoff=127 %release=40 %rev=25 %gain=150
-$wt_fm_lead = @13 %wt=7 %wt_pos=35 %wt_pos=80,6 %voices=3 %detune=14 %cutoff=127 %release=25 %rev=30 %dly=20 %gain=251
-$fmx_brass = @15 %fmx_ops=2 %fmx_algo=0 %fmx1_ratio=100 %fmx1_level=100 %fmx2_ratio=100 %fmx2_level=20 %fmx2_env=40 %fmx2_decay=20 %fmx_fb=15 %attack=10 %decay=60 %sustain=90 %release=80 %rev=15 %gain=81
+$trance_lead = @1 %poly=0 %voices=11 %detune=45 %width=85 %hpf=35 %cutoff=100 %fenv=25 %fdecay=25 %res=15 %osc2=1 %osc2_oct=3 %osc2_fine=54 %osc2_mix=35 %lfo_dest=1 %lfo_depth=25 %lfo_sync=32 %release=25 %rev=40 %dly=35 %cho=30 %gain=151
+$pitch_drop_lead = @1 %poly=0 %voices=7 %detune=30 %width=80 %penv=60 %pdecay=25 %cutoff=110 %osc2=2 %osc2_oct=3 %osc2_mix=30 %release=20 %rev=35 %dly=30 %gain=167
+$saw_lead = @0 %poly=0 %osc2=1 %osc2_fine=56 %osc2_mix=60 %cutoff=95 %res=15 %release=20 %rev=25 %dly=25 %gain=88
+$superpulse_lead = @20 %poly=0 %pw=35 %voices=7 %detune=28 %width=80 %hpf=30 %cutoff=105 %fenv=20 %fdecay=25 %res=10 %lfo_dest=4 %lfo_depth=15 %lfo_rate=30 %release=20 %rev=30 %dly=25 %cho=20 %gain=129
+$superpulse_chip = @20 %poly=0 %pw=25 %voices=3 %detune=10 %width=50 %cutoff=127 %release=18 %rev=20 %gain=148
+$square_lead = @2 %poly=0 %pw=40 %cutoff=100 %release=15 %rev=20 %dly=20 %gain=77
+$wt_saw_lead = @13 %poly=0 %wt=0 %wt_pos=0 %wt_pos=100,8 %voices=5 %detune=25 %width=70 %cutoff=110 %release=20 %rev=25 %dly=20 %gain=143
+$wt_vowel_lead = @13 %poly=0 %wt=2 %wt_pos=20 %wt_pos=70,4 %voices=3 %detune=15 %cutoff=127 %release=40 %rev=30 %gain=316
+$wt_pwm_lead = @13 %poly=0 %wt=1 %wt_pos=30 %lfo_dest=9 %lfo_depth=50 %lfo_rate=35 %voices=3 %detune=18 %width=60 %cutoff=110 %release=20 %rev=25 %dly=20 %gain=172
+$wt_organ_lead = @13 %poly=0 %wt=5 %wt_pos=40 %voices=1 %cutoff=127 %release=40 %rev=25 %gain=150
+$wt_fm_lead = @13 %poly=0 %wt=7 %wt_pos=35 %wt_pos=80,6 %voices=3 %detune=14 %cutoff=127 %release=25 %rev=30 %dly=20 %gain=251
+$fmx_brass = @15 %poly=0 %fmx_ops=2 %fmx_algo=0 %fmx1_ratio=100 %fmx1_level=100 %fmx2_ratio=100 %fmx2_level=20 %fmx2_env=40 %fmx2_decay=20 %fmx_fb=15 %attack=10 %decay=60 %sustain=90 %release=80 %rev=15 %gain=82
+@wave wm_lead_tri = -113 -98 -83 -68 -53 -38 -23 -8 8 23 38 53 68 83 98 113 113 98 83 68 53 38 23 8 -8 -23 -38 -53 -68 -83 -98 -113
+@wave wm_lead_saw = -124 -116 -108 -100 -92 -84 -76 -68 -60 -52 -44 -36 -28 -20 -12 -4 4 12 20 28 36 44 52 60 68 76 84 92 100 108 116 124
+@wave wm_lead_sq = 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100
+@wave wm_lead_p25 = 110 110 110 110 110 110 110 110 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60
+@wavetable wm_lead = wm_lead_tri wm_lead_saw wm_lead_sq wm_lead_p25
+$wm_morph_lead = @13 %poly=0 @wavetable wm_lead %wt_pos=50 %lfo_dest=9 %lfo_depth=100 %lfo_sync=32 %voices=3 %detune=12 %width=50 %cutoff=110 %release=20 %rev=25 %dly=20 %gain=176
+; 3 層：スーパーソウ＋1 オクターブ下の矩形＋鳴り始めだけの FM のアタック
+@layer lay_lead_sub = @2 %pw=50 %voices=1 %cutoff=70 %release=20 %lay_semi=36 %lay_level=35 %gain=145
+@layer lay_lead_click = @12 %fm_ratio=300 %fm_index=30 %fm_env=60 %fm_decay=5 %decay=6 %sustain=0 %release=5 %hpf=40 %lay_level=45 %gain=145
+$lay_hybrid_lead = @1 %poly=0 %voices=9 %detune=40 %width=80 %hpf=30 %cutoff=100 %fenv=20 %fdecay=20 %res=10 %release=25 %rev=30 %dly=25 %gain=143 @layer2 lay_lead_sub @layer3 lay_lead_click
+$phys_flute = @18 %poly=0 %tube_breath=45 %attack=4 %release=15 %lfo_dest=0 %lfo_depth=6 %lfo_rate=50 %lfo_fade=40 %exc=40 %rev=35 %gain=146

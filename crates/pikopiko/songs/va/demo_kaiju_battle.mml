@@ -1,0 +1,237 @@
+; デモ曲：怪獣映画の劇伴「迎撃戦」（怪獣との戦闘：警報の金管・90 年代のリズムとシンセベース・英雄的な主題・低い金管の怪獣の主題・合奏の 16 分音符）
+; ハ短調、152 BPM、92 小節 ≒ 2 分 25 秒
+; 構成：警報 1-4 → 出撃 5-12（ベース・ドラム・低弦の刻み）→ 主題 13-28（トランペット、ヴァイオリンの 16 分音符の走句）
+;       → 対決 29-36（トロンボーンとチューバが怪獣の主題を倍の長さで、グロウル。トランペットが応える）
+;       → 間 37-44（打楽器と刻みだけで溜める）→ 主題 45-60（全音上げてニ短調、FM ブラスを重ねる）
+;       → 希望 61-68（変ホ長調、ホルンが広く歌う）→ 最後の主題 69-84（ハ短調、総奏。前半は怪獣の主題と重なる）
+;       → 決め 85-92（警報の打撃・ロール・最後の和音）
+; 和音（主題）：Cm Cm Fm Cm | A♭ B♭ Fm G | Cm Cm E♭ A♭ | Fm A♭ B♭ Cm
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_kaiju_battle.mml -o kaiju_battle.wav --rate 48000
+#synth va
+#title Kaiju Battle
+#include "@va/brass"
+#include "@va/strings"
+#include "@va/perc"
+#include "@va/vocal"
+#include "@va/bass"
+#include "@va/lead"
+#include "@va/fx"
+#include "@va/kick"
+#include "@va/snare"
+#include "@va/hat"
+#include "@va/crash"
+
+; ---- 音色 ----
+$tp = $trumpet_section %pan=10 %gain=95
+$hn = $horn_section %pan=6 %gain=110
+$tb = $trombone_section %pan=9
+$tu = $tuba %pan=8 %gain=70
+$vn = $violin_section %pan=5 %gain=70
+$vc = $cello %pan=7 %gain=11
+$timp = $timpani_hard %rev=30 %pan=8 %gain=110
+$sb = $rolling_bass %pan=8 %gain=80
+$fmb = $fmx_brass %fm_uni=3 %fm_det=6 %width=60 %pan=12 %rev=30 %gain=180
+$choir = $ah_voice %rev=45 %pan=8
+$riser = $noise_riser %pan=8
+$kk = $kick %pan=8 %gain=190
+$sn = $snare %rev=25 %pan=8
+$hh = $hat_closed %pan=11
+$cy = $wide_crash %rev=35 %pan=8
+
+; ---- 型 ----
+; 主題（16 小節、o4 から）
+$th = c4. g8 g4 g+4 g2 f4 d+4 f4. f8 g+4 a+4 > c1 < g+4. g8 f4 d+4 f2 d4 < a+4 > c4 d4 d+4 f4 g1
+$th2 = c4. g8 g4 g+4 g2 > c4 d4 d+4. d8 c4 < a+4 g+2 g2 f4 g4 g+4 a+4 > c4 < a+4 g+4 g4 f4 d+4 d4 < a+4 > c1
+; 主題の和音（o4）と根音（o2）
+$ch = 'c d+ g'1 'c d+ g'1 'c f g+'1 'c d+ g'1 'c d+ g+'1 'd f a+'1 'c f g+'1 'd g b'1 'c d+ g'1 'c d+ g'1 'd+ g a+'1 'c d+ g+'1 'c f g+'1 'c d+ g+'1 'd f a+'1 'c d+ g'1
+; 1 小節の型を和音に合わせて移す（16 小節）
+$b16 = o2 l16 [c c > c < c]4
+$bass = k0 $b16 $b16 k5 $b16 k0 $b16 k-4 $b16 k-2 $b16 k5 $b16 k7 $b16 k0 $b16 $b16 k3 $b16 k-4 $b16 k5 $b16 k-4 $b16 k-2 $b16 k0 $b16
+$bassD = k2 $b16 $b16 k7 $b16 k2 $b16 k-2 $b16 k0 $b16 k7 $b16 k9 $b16 k2 $b16 $b16 k5 $b16 k-2 $b16 k7 $b16 k-2 $b16 k0 $b16 k2 $b16 k0
+$run = o5 l16 c d d+ f g f d+ d c d d+ f g a+ g f
+$runs = k0 $run $run k5 $run k0 $run k-4 $run k-2 $run k5 $run k7 $run k0 $run $run k3 $run k-4 $run k5 $run k-4 $run k-2 $run k0 $run
+$runsD = k2 $run $run k7 $run k2 $run k-2 $run k0 $run k7 $run k9 $run k2 $run $run k5 $run k-2 $run k7 $run k-2 $run k0 $run k2 $run k0
+; 低弦の刻み（1 小節）
+$co = o2 l8 c c > c < c c c > c < a+
+$cos = k0 $co $co k5 $co k0 $co k-4 $co k-2 $co k5 $co k7 $co k0 $co $co k3 $co k-4 $co k5 $co k-4 $co k-2 $co k0 $co
+; 警報の打撃（1 小節）
+$stab = q5 r8 'c d+ g'8 r8 'c d+ g'8 r4 'c d+ g'4 q8
+; 怪獣の主題（`demo_kaiju_appears.mml` の主題の前半を倍の長さにして、ハ短調へ）
+$kj = k-2 d1 f2 e2 d1. < a2 > g2 f2 e2 c+2 d1^1 k0
+; トランペットの応え（2 小節）
+$resp = r1 q6 r8 'g > c'8 'g > c'8 r8 'a+ > d'4 'g > c'4 q8
+; ドラムの型
+$kp = o1 l8 g4 r g g4 r g
+$sp = o4 l4 r c r c
+$hp = o5 l16 [v12 c v7 c v10 c v7 c]4
+$fill = o4 l16 r4 c c r8 c c c c c c v15 c c
+; 希望の旋律と和音（変ホ長調）
+$br = o4 g2 a+2 > c2 d+2 < a+1 g1 g+2 a+2 > c2 d+2 d1 d1 <
+$brc = 'd+ g a+'1 'c d+ g+'1 'd+ g a+'1 'c d+ g'1 'c d+ g+'1 'c f g+'1 'd f a+'1 'd g b'1
+
+; ======== A：トランペット ========
+A t152 $tp %rev_type=4 %rev_size=60 %rev_pre=20 %rev_damp=50 %master=38 v14 o4 $stab $stab $stab q8 'b > d f'1
+A @bar 5 v0 [r1]8
+A @bar 13 v13 o4 $th $th2
+A @bar 29 v13 [$resp]4
+A @bar 37 v0 [r1]8
+A @bar 45 v14 o4 k2 $th $th2 k0
+A @bar 61 v11 o4 [r1]4 'c d+ g+'1 'c f g+'1 'd f a+'1 'd g b'1
+A @bar 69 v15 o5 $th $th2
+A @bar 85 v15 o4 $stab $stab $stab q8 'b > d f'1
+A @bar 89 v13 %expr=50 %expr=100,2 o4 'g > c d+'1 'g > c d+'1 v15 q6 'g > c d+ g'4 r8 'g > c d+ g'8 r4 'g > c d+ g'4 q8 'g > c d+ g'2. r4
+
+; ======== B：ホルン ========
+B $hn q8 v12 o3 $stab $stab $stab q8 'b > d f'1
+B @bar 5 v9 o4 'c g'1 'c g'1 'c g+'1 'd g'1 'c g'1 'c g'1 'c g+'1 'd g'1
+B @bar 13 v10 o4 $ch
+B @bar 29 v11 o4 'c d+ g'1 'c d+ g'1 'c d+ g'1 'c d+ g'1 'c f g+'1 'd g b'1 'c d+ g'1 'c d+ g'1
+B @bar 37 v0 [r1]8
+B @bar 45 v12 o4 k2 $ch k0
+B @bar 61 v14 $br
+B @bar 69 v14 o4 $ch
+B @bar 85 v13 o3 $stab $stab $stab q8 'b > d f'1
+B @bar 89 v12 %expr=50 %expr=100,2 o4 'c d+ g'1 'c d+ g'1 v14 q6 'c d+ g'4 r8 'c d+ g'8 r4 'c d+ g'4 q8 'c d+ g'2. r4
+
+; ======== C：トロンボーン ========
+C $tb q8 v13 o3 $stab $stab $stab q8 'g+ > d'1
+C @bar 5 q5 [v13 o3 'c g'4 r4 r8 v11 'c g'8 r4]8
+C @bar 13 q5 v12 [o3 'c g'4 r2 'c g'4]2 'c f'4 r2 'c f'4 'c g'4 r2 'c g'4 'c g+'4 r2 'c g+'4 'd a+'4 r2 'd a+'4 'c f'4 r2 'c f'4 'd g'4 r2 'd g'4
+C [o3 'c g'4 r2 'c g'4]2 'd+ a+'4 r2 'd+ a+'4 'c g+'4 r2 'c g+'4 'c f'4 r2 'c f'4 'c g+'4 r2 'c g+'4 'd a+'4 r2 'd a+'4 'c g'4 r2 'c g'4
+C @bar 29 q8 v14 %growl=60 o3 $kj %growl=0
+C @bar 37 q5 [v13 o3 'c g'4 r4 r8 v11 'c g'8 r4]8
+C @bar 45 q5 v12 k2 [o3 'c g'4 r2 'c g'4]2 'c f'4 r2 'c f'4 'c g'4 r2 'c g'4 'c g+'4 r2 'c g+'4 'd a+'4 r2 'd a+'4 'c f'4 r2 'c f'4 'd g'4 r2 'd g'4
+C [o3 'c g'4 r2 'c g'4]2 'd+ a+'4 r2 'd+ a+'4 'c g+'4 r2 'c g+'4 'c f'4 r2 'c f'4 'c g+'4 r2 'c g+'4 'd a+'4 r2 'd a+'4 'c g'4 r2 'c g'4 k0
+C @bar 61 q8 v11 o3 'd+ a+'1 'd+ g+'1 'd+ a+'1 'd+ g'1 'd+ g+'1 'f g+'1 'f a+'1 'g b'1
+C @bar 69 q8 v15 %growl=60 o3 $kj %growl=0
+C @bar 77 q5 v13 [o3 'c g'4 r2 'c g'4]1 'd+ a+'4 r2 'd+ a+'4 'c g+'4 r2 'c g+'4 'c f'4 r2 'c f'4 'c g+'4 r2 'c g+'4 'd a+'4 r2 'd a+'4 'c g'4 r2 'c g'4 'c g'4 r2 'c g'4
+C @bar 85 q8 v14 o3 $stab $stab $stab q8 'g+ > d'1
+C @bar 89 v12 %expr=50 %expr=100,2 o3 'c g'1 'c g'1 v15 q6 'c g'4 r8 'c g'8 r4 'c g'4 q8 %fall=12 %fall_time=50 'c g'2. r4 %fall=24
+
+; ======== D：チューバ ========
+D $tu q8 v13 o2 $stab $stab $stab q8 g1
+D @bar 5 q5 [v13 o2 c4 r4 r8 v11 c8 r4]8
+D @bar 13 q8 v11 o2 c1 c1 f1 c1 g+1 a+1 f1 g1 c1 c1 d+1 g+1 f1 g+1 a+1 c1
+D @bar 29 v14 o2 $kj
+D @bar 37 q5 [v13 o2 c4 r4 r8 v11 c8 r4]8
+D @bar 45 q8 v12 o2 k2 c1 c1 f1 c1 g+1 a+1 f1 g1 c1 c1 d+1 g+1 f1 g+1 a+1 c1 k0
+D @bar 61 v11 o2 d+1 g+1 d+1 c1 g+1 f1 a+1 g1
+D @bar 69 v15 o2 $kj
+D @bar 77 v13 o2 d+1 g+1 f1 g+1 a+1 c1 c1 c1
+D @bar 85 v13 o2 $stab $stab $stab q8 g1
+D @bar 89 v12 o2 c1 c1 v15 q6 c4 r8 c8 r4 c4 q8 c2. r4
+
+; ======== E：ヴァイオリンの合奏（16 分音符の走句） ========
+E $vn q8 v0 [r1]12
+E @bar 13 v10 $runs
+E @bar 29 v11 [k0 $run]4 k5 $run k7 $run k0 $run $run
+E @bar 37 v9 %expr=40 %expr=100,8 o5 l8 [c c c c c c c c]8 %expr=100
+E @bar 45 v11 $runsD
+E @bar 61 v12 o5 $br
+E @bar 69 v13 $runs
+E @bar 85 v13 o5 l8 [c c c c c c c c]3 'b > d f'1
+E @bar 89 v12 %expr=50 %expr=100,2 o5 'g > c d+'1:16 'g > c d+'1:16 v15 q6 'g > c d+'4 r8 'g > c d+'8 r4 'g > c d+'4 q8 'g > c d+ g'2. r4
+
+; ======== F：チェロ（刻み） ========
+F $vc q8 v0 [r1]4
+F @bar 5 q6 v11 [$co]8
+F @bar 13 v11 $cos
+F @bar 29 v12 [$co]6 k7 $co k0 $co
+F @bar 37 v12 [$co]8
+F @bar 45 v12 k2 $cos k0
+F @bar 61 q8 v10 o2 d+1 g+1 d+1 c1 g+1 f1 a+1 g1
+F @bar 69 q6 v13 $cos
+F @bar 85 v12 [$co]4
+F @bar 89 q8 v12 o2 c1:16 c1:16 v15 q6 c4 r8 c8 r4 c4 q8 c2. r4
+
+; ======== G：シンセベース ========
+G $sb q7 v0 [r1]4
+G @bar 5 v10 [$b16]8
+G @bar 13 v11 $bass
+G @bar 29 v11 [$b16]6 k7 $b16 k0 $b16
+G @bar 37 v11 [$b16]8
+G @bar 45 v12 $bassD
+G @bar 61 v0 [r1]8
+G @bar 69 v12 $bass
+G @bar 85 v12 [$b16]4
+G @bar 89 v0 r1 r1 q6 v12 o2 c4 r8 c8 r4 c4 q8 c2. r4
+
+; ======== H：ティンパニ ========
+H $timp q8 o2 v14 r8 c8 r8 c8 r4 c4 r8 c8 r8 c8 r4 c4 r8 c8 r8 c8 r4 c4 v6 g1:32,15
+H @bar 5 [v14 c4 r4 r8 v11 c8 r4]8
+H @bar 13 [v13 c4 r2 g4]8 [v13 c4 r2 g4]6 v7 g2:16,14 v15 g4 g4 v13 c4 r2.
+H @bar 29 v0 r1 v14 c4 c4 c4 c4 r1 c4 c4 c4 c4 r1 f4 f4 g4 g4 r1 v6 c1:32,15
+H @bar 37 [v14 c4 r4 r8 v11 c8 r4]6 v5 c1:32,13 c1:32,15
+H @bar 45 k2 [v13 c4 r2 g4]8 [v13 c4 r2 g4]6 v7 g2:16,14 v15 g4 g4 v13 c4 r2. k0
+H @bar 61 v0 r1 v11 d+2 r2 r1 v11 c2 r2 r1 v11 f2 r2 v6 g1:32,14 v14 g4 g4 g4 g4
+H @bar 69 [v14 c4 r2 g4]14 v7 g2:16,14 v15 g4 g4 v14 c4 r2.
+H @bar 85 v14 r8 c8 r8 c8 r4 c4 r8 c8 r8 c8 r4 c4 r8 c8 r8 c8 r4 c4 v6 g1:32,15
+H @bar 89 v6 c1:32,12 c1:32,15 v15 c4 r8 c8 r4 c4 c2. r4
+
+; ======== I〜K：ドラム ========
+I $kk v13 o1 g4 r2. g4 r2. g4 r2. r1
+I @bar 5 [$kp]8
+I @bar 13 [$kp]16
+I @bar 29 [$kp]8
+I @bar 37 [o1 g4 r4 g4 r4]6 [o1 l8 g g g g g g g g]2
+I @bar 45 [$kp]16
+I @bar 61 [o1 g2 g2]8
+I @bar 69 [$kp]16
+I @bar 85 [o1 g4 r2.]4
+I @bar 89 r1 r1 o1 g4 r8 g8 r4 g4 g2. r4
+
+J $sn v13 o4 r1 r1 v6 c1:16,13 c1:16,15
+J @bar 5 [$sp]7 $fill
+J @bar 13 [$sp]15 $fill
+J @bar 29 [$sp]7 $fill
+J @bar 37 [$sp]6 v6 o4 c1:16,13 c1:32,15
+J @bar 45 [$sp]15 $fill
+J @bar 61 v11 [o4 r2 c2]7 v7 c1:16,14
+J @bar 69 v14 [$sp]15 $fill
+J @bar 85 v14 [o4 r4 c4 r4 c4]3 v7 c1:32,15
+J @bar 89 v6 c1:32,12 c1:32,15 v15 c4 r8 c8 r4 c4 c2. r4
+
+K $hh r1 r1 r1 r1
+K @bar 5 [$hp]8
+K @bar 13 [$hp]16
+K @bar 29 [$hp]8
+K @bar 37 [o5 l8 [v11 c v7 c]4]8
+K @bar 45 [$hp]16
+K @bar 61 [o5 l4 v9 c c c c]8
+K @bar 69 [$hp]16
+K @bar 85 [$hp]4
+K @bar 89 r1 r1 r1 r1
+
+; ======== L：シンバル ========
+L $cy v13 o4 c1 r1 r1 r1
+L @bar 5 c1 [r1]7
+L @bar 13 c1 [r1]7 c1 [r1]7
+L @bar 29 c1 [r1]7
+L @bar 37 [r1]8
+L @bar 45 v14 c1 [r1]7 c1 [r1]7
+L @bar 61 v11 c1 [r1]7
+L @bar 69 v15 c1 [r1]7 c1 [r1]7
+L @bar 85 c1 [r1]3
+L @bar 89 r1 r1 c1 c1
+
+; ======== M：FM のシンセブラス（2 回目の主題） ========
+M $fmb q8 v0 [r1]44
+M @bar 45 v10 o5 k2 $th $th2 k0
+M @bar 61 v0 [r1]32
+
+; ======== N：合唱（希望と最後） ========
+N $choir q8 v0 [r1]60
+N @bar 61 v10 o4 $brc
+N @bar 69 v11 o4 $ch
+N @bar 85 v12 'c d+ g'1 'c d+ g'1 'c d+ g'1 'b > d f'1 'c d+ g'1 'c d+ g'1 'c d+ g'1 r1
+
+; ======== O：上がっていくノイズ ========
+O $riser q8 v0 [r1]2
+O @bar 3 v9 %cutoff=30 %cutoff=110,2 o4 c1^1
+O @bar 5 v0 [r1]7
+O @bar 12 v9 %cutoff=30 %cutoff=110,1 c1
+O @bar 13 v0 [r1]30
+O @bar 43 v10 %cutoff=30 %cutoff=110,2 c1^1
+O @bar 45 v0 [r1]23
+O @bar 68 v9 %cutoff=30 %cutoff=110,1 c1
+O @bar 69 v0 [r1]24

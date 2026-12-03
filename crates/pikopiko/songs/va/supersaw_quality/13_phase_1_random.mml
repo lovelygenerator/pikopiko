@@ -1,0 +1,8 @@
+; 試聴：phase_mode 1（発音ごとにランダム）（約 4 秒・1 トラック）
+; 音ごとに頭の強さがばらつく。同じ曲は毎回同じ音。短いプラックを 10 回鳴らし、頭の強さの違いで聴く。
+; 比べる相手：同じ番号の組のもう一方のファイル（README.md の表）
+; 書き出し: cargo run -p pikopiko-cli --features cli,va -- render crates/pikopiko/songs/va/supersaw_quality/13_phase_1_random.mml -o 13_phase_1_random.wav --rate 48000
+#synth va
+#title 13_phase_1_random
+$sq_pluck = @1 %voices=9 %detune=70 %width=90 %cutoff=127 %release=2 %attack=0 %decay=4 %sustain=0 %gain=250
+D t140 $sq_pluck v12 o5 %phase_mode=1 l8 [c r]10

@@ -1,0 +1,8 @@
+; 試聴：hpf_key 0・高い和音（o5）（約 4 秒・1 トラック）
+; hpf=50 の固定。高い和音では低域の濁りが残る。
+; 比べる相手：同じ番号の組のもう一方のファイル（README.md の表）
+; 書き出し: cargo run -p pikopiko-cli --features cli,va -- render crates/pikopiko/songs/va/supersaw_quality/10_hpf_high_fixed.mml -o 10_hpf_high_fixed.wav --rate 48000
+#synth va
+#title 10_hpf_high_fixed
+$sq_chord = @1 %voices=9 %detune=70 %width=90 %cutoff=110 %release=2 %gain=75
+D t140 $sq_chord v12 l2 %hpf=50 %hpf_key=0 o5 'a > c e' r2 'a > c e' r2

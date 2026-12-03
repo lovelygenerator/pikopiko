@@ -32,6 +32,36 @@ fn exercise(src: &str) {
     assert_eq!(n, 0, "render() の中で {n} 回確保した");
 }
 
+/// 物理モデルの弦（`@17`）：単音・和音・ポリフォニックで弾き、離し、音程を動かしても確保しない
+/// （遅延線は音源を作るときに確保してある）。
+#[test]
+fn string_renders_without_allocating() {
+    exercise(
+        "#synth va\n\
+         A t140 @17 o3 l16 [c e g >c< g e]8\n\
+         B @17 o3 l4 ['c e g' 'f a >c<']4\n\
+         C @17 %poly=1 %str_hard=100 %str_pos=80 o2 l8 ['c g' 'e b' r 'd a']4\n\
+         D @17 %lfo_dest=0 %lfo_depth=40 o4 {c g}2 c2 {g b}2\n\
+         E @17 %str_exc=1 %str_inh=100 %str_beat=100 %str_key=60 %body=80 %body_type=1 o2 l8 [c g v6 e v15 b]4\n\
+         F @17 %str_exc=2 %body=80 %body_type=2 %poly=1 o3 l4 ['c e g' v5 'd f a' v15]2\n\
+         G @17 %mute=90 %mute_vel=50 o2 l16 [e v6 e v15 e e]4 %mute=0 %nharm=1 e4 %nharm=3 a4\n\
+         H @17 %fbk=100 %fbk_time=100 %poly=1 o3 'g >d<'1 {g a}2",
+    );
+}
+
+/// ノイズで鳴らす管（`@18`）：2 つの作りを単音・和音・ポリフォニックで吹き、離し、音程を動かしても
+/// 確保しない（状態は音源を作るときに確保してある）。
+#[test]
+fn tube_renders_without_allocating() {
+    exercise(
+        "#synth va\n\
+         A t140 @18 o4 l16 [c e g >c< g e]4\n\
+         B @18 %tube_mode=0 %tube_odd=1 %tube_q=90 %tube_air=50 o4 l4 ['c e g' 'f a >c<']2\n\
+         C @18 %tube_mode=1 %poly=1 o4 l8 ['c g' 'e b' r 'd a']2\n\
+         D @18 %tube_mode=1 %tube_jet=70 %lfo_dest=0 %lfo_depth=40 o5 {c g}2 c2",
+    );
+}
+
 #[test]
 fn every_tone_and_effect_renders_without_allocating() {
     exercise(
@@ -107,6 +137,8 @@ fn demo_songs_render_without_allocating() {
     exercise(include_str!(
         "../songs/va/demo_hitech_fullon_abyssal_signal_hard.mml"
     ));
+    exercise(include_str!("../songs/va/demo_kaiju_appears.mml"));
+    exercise(include_str!("../songs/va/demo_kaiju_battle.mml"));
 }
 
 #[test]
@@ -137,7 +169,7 @@ fn multiband_eq_and_track_drive_render_without_allocating() {
 #[test]
 fn fx_order_and_expression_render_without_allocating() {
     // 鳴っている途中でエフェクトの順番と表情を変えても確保しない（並べ直し・なめらかにつなぐ処理）
-    exercise("#synth va\nA t120 @0 %body=80 %bow=30 %tdrive=50 %comp=60 %flanger=40 %expr=30 %expr=100,2 o4 l4 a %ord_comp=0 b %ord_flanger=0 %ord_tdrive=9 'c e' d\nB @1 %poly=1 %expr=60 %expr=10,1 o3 'c e g'1");
+    exercise("#synth va\nA t120 @0 %poly=0 %body=80 %bow=30 %tdrive=50 %comp=60 %flanger=40 %expr=30 %expr=100,2 o4 l4 a %ord_comp=0 b %ord_flanger=0 %ord_tdrive=9 'c e' d\nB @1 %poly=1 %expr=60 %expr=10,1 o3 'c e g'1");
 }
 
 #[test]
@@ -210,13 +242,13 @@ fn strings_and_poly_render_without_allocating() {
 
 #[test]
 fn mod_envelopes_render_without_allocating() {
-    exercise("#synth va\nA t120 @1 %fenv=60 %fattack=20 %fsustain=40 %frelease=30 %menv1_attack=10 %menv1_sustain=50 %mod1_src=9 %mod1_dst=1 %mod1_amt=180 %menv2_decay=5 %mod2_src=10 %mod2_dst=2 %mod2_amt=60 o4 l8 'c e g' c e g\nB @1 %poly=1 %fenv=60 %fattack=20 %fsustain=40 %frelease=30 %mseg_loop=1 %mod1_src=12 %mod1_dst=1 %mod1_amt=160 %mod2_src=12 %mod2_dst=2 %mod2_amt=60 o4 l8 'c e g' r 'c f a'");
+    exercise("#synth va\nA t120 @1 %poly=0 %fenv=60 %fattack=20 %fsustain=40 %frelease=30 %menv1_attack=10 %menv1_sustain=50 %mod1_src=9 %mod1_dst=1 %mod1_amt=180 %menv2_decay=5 %mod2_src=10 %mod2_dst=2 %mod2_amt=60 o4 l8 'c e g' c e g\nB @1 %poly=1 %fenv=60 %fattack=20 %fsustain=40 %frelease=30 %mseg_loop=1 %mod1_src=12 %mod1_dst=1 %mod1_amt=160 %mod2_src=12 %mod2_dst=2 %mod2_amt=60 o4 l8 'c e g' r 'c f a'");
 }
 
 #[test]
 fn osc2_extensions_render_without_allocating() {
     // ハードシンク・リング・2 つ目の発振器のユニゾン・ノイズの層を、単音・和音（パラフォニック）・ポリで鳴らす
-    exercise("#synth va\nA t120 @1 %osc2=1 %osc2_mix=80 %sync=1 %sync_pitch=9 %ring=40 %osc2_voices=5 %osc2_det=50 %width=100 %noise=30 %noise_tone=40 %lfo_dest=15 %lfo_depth=30 o4 l8 c e g 'c e g'\nB @1 %poly=1 %osc2=1 %osc2_mix=70 %sync=1 %sync_pitch=5 %osc2_voices=3 %noise=20 %lfo_dest=16 %lfo_depth=40 o4 l8 'c e g' r 'c f a'\nC @1 %osc2=2 %osc2_mix=60 %ring=100 %osc2_voices=7 o3 l4 c g");
+    exercise("#synth va\nA t120 @1 %poly=0 %osc2=1 %osc2_mix=80 %sync=1 %sync_pitch=9 %ring=40 %osc2_voices=5 %osc2_det=50 %width=100 %noise=30 %noise_tone=40 %lfo_dest=15 %lfo_depth=30 o4 l8 c e g 'c e g'\nB @1 %poly=1 %osc2=1 %osc2_mix=70 %sync=1 %sync_pitch=5 %osc2_voices=3 %noise=20 %lfo_dest=16 %lfo_depth=40 o4 l8 'c e g' r 'c f a'\nC @1 %osc2=2 %osc2_mix=60 %ring=100 %osc2_voices=7 o3 l4 c g");
 }
 
 #[test]
@@ -231,7 +263,7 @@ fn reverb_types_render_without_allocating() {
 
 #[test]
 fn filter_extensions_render_without_allocating() {
-    exercise("#synth va\nA t120 @1 %fmode=1 %cutoff=50 %res=80 %fdrive=60 %fenv=40 o3 l8 c e g 'c e g'\nB @1 %poly=1 %f2=1 %f2_type=1 %f2_cut=80 %cutoff=60 o4 l8 'c e g' r 'c f a'\nC @1 %f2=2 %f2_type=2 %f2_cut=40 %fdrive=30 o3 l4 c g");
+    exercise("#synth va\nA t120 @1 %poly=0 %fmode=1 %cutoff=50 %res=80 %fdrive=60 %fenv=40 o3 l8 c e g 'c e g'\nB @1 %poly=1 %f2=1 %f2_type=1 %f2_cut=80 %cutoff=60 o4 l8 'c e g' r 'c f a'\nC @1 %f2=2 %f2_type=2 %f2_cut=40 %fdrive=30 o3 l4 c g");
 }
 
 #[test]
@@ -358,4 +390,57 @@ fn reverse_reverb_renders_without_allocating() {
          B @2 %rrev=60 %rrev_len=50 o3 l4 ['c e g' 'd f a']8\n\
          C @5 %bus=0 o1 [a4]16",
     );
+}
+
+#[test]
+fn supersaw_quality_params_render_without_allocating() {
+    exercise("#synth va\nA t120 @1 %voices=9 %uni_blend=80 %uni_curve=70 %uni_drift=60 %hpf=40 %hpf_key=100 %phase_mode=1 o3 l8 c e g 'c e g'\nB @1 %poly=1 %voices=7 %uni_curve=30 %uni_drift=100 %hpf=30 %hpf_key=50 %phase_mode=2 o4 l8 'c e g' r 'c f a'");
+}
+
+/// 取り込んだウェーブテーブル（`#wavetable`、`%wt=9`）：表は音源を作るときに作り、鳴らす間は読むだけ。
+/// 列の間（`wt_pos` を LFO で動かす）・段の間（高い音へ上がる）・空のスロット・ポリフォニックも通す。
+#[test]
+fn imported_wavetable_renders_without_allocating() {
+    use pikopiko::compiler::include::{Files, Include};
+    let dir = std::env::temp_dir().join(format!("pikopiko-rt-wt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let pcm: Vec<[f32; 2]> = (0..2048 * 8)
+        .map(|i| {
+            let (f, t) = (i / 2048, (i % 2048) as f32 / 2048.0);
+            let v = (1..=f * 4 + 1)
+                .map(|h| (std::f32::consts::TAU * h as f32 * t).sin() / h as f32)
+                .sum::<f32>()
+                * 0.4;
+            [v, v]
+        })
+        .collect();
+    std::fs::write(
+        dir.join("t.wav"),
+        pikopiko::export::wav::encode_pcm16(&pcm, 44_100),
+    )
+    .unwrap();
+    let files = Files::new(&dir);
+    let opts = pikopiko::CompileOptions {
+        synths: pikopiko::synth::ALL,
+        include: Some(&files as &dyn Include),
+        ..Default::default()
+    };
+    let (song, diags) = pikopiko::compile_with(
+        "#synth va\n#wavetable 2 \"t.wav\"\n\
+         A t150 @13 %wt=9 %wt_slot=2 %voices=7 %detune=40 %lfo_dest=9 %lfo_rate=40 %lfo_depth=100 \
+         o2 l8 [c g >c g >c g >c g <<<]2\n\
+         B @13 %poly=1 %wt=9 %wt_slot=2 %voices=3 o4 l4 'c e g b'2 'd f a'2\n\
+         C @13 %wt=9 %wt_slot=5 o4 l4 c d e f",
+        &opts,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    let mut p = pikopiko::synth::player(Arc::new(song.unwrap()), 48_000);
+    let mut buf = vec![[0.0f32; 2]; 256];
+    let n = allocations(|| {
+        for _ in 0..1000 {
+            p.render(&mut buf);
+        }
+    });
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(n, 0, "render() の中で {n} 回確保した");
 }

@@ -1,0 +1,47 @@
+#!/bin/sh
+# push の前の検査（rustdoc のリンク切れ・本番のビルドの clippy・機能を外したビルドとテスト・no_std・翻訳ファイル）。
+# 有効化: git config core.hooksPath .githooks
+#
+# 書式・clippy・全部の機能でのテストは、コミットのとき（pre-commit）に済んでいる。
+# push するコミットで変えたのが、どのビルドとテストからも読まれない文書だけなら飛ばす。
+# 公開リポジトリの CI と同じ検査なので、プライベートリポジトリ（CI を走らせない）ではここが最後の検査になる。
+set -e
+HOOK_NAME=pre-push
+HOOK_BEGIN=$(date +%s)
+. "$(dirname "$0")/lib.sh"
+
+# 標準入力：push する参照ごとに「ローカルの参照 ローカルの SHA リモートの参照 リモートの SHA」
+zero=0000000000000000000000000000000000000000
+files=""
+refs=0
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # 参照を消す push
+  refs=$((refs + 1))
+  if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    base=$remote_sha
+  else
+    # 新しいブランチ（か、リモートのコミットが手元にない）：リモートの main から分かれた所からの変更
+    base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
+  fi
+  if [ -n "$base" ]; then
+    files="$files
+$(git diff --name-only "$base" "$local_sha" 2>/dev/null || echo '(差分を取れない)')"
+  else
+    files="$files
+(比べる基点がない)"
+  fi
+done
+files=$(echo "$files" | sed '/^$/d')
+if [ "$refs" -eq 0 ] || [ -z "$files" ]; then
+  exit 0 # 送るコミットがない・ファイルを変えていない
+fi
+
+if [ -z "${PIKOPIKO_HOOK_FULL:-}" ] && hook_only_notes "$files"; then
+  echo "$HOOK_NAME: 変えたのはビルドとテストが読まない文書だけなので、検査を飛ばす"
+  hook_done
+  exit 0
+fi
+
+hook_push_checks
+hook_target_size
+hook_done

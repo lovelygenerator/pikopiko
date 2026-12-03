@@ -1,0 +1,7 @@
+; va の音色集の土台：金管（開発用。ビルドのときに音色へ差し込み、埋め込む音色集には入らない）
+; トランペットの独奏（trumpet）と合奏（trumpet_section）が共有する値。合奏の広がりと音量は各音色の差分に書く
+$base_trumpet = @0 %osc2=1 %osc2_fine=54 %osc2_mix=50 %cutoff=62 %fenv=25 %fattack=3 %fsustain=70 %vel_cutoff=40 %attack=3 %decay=60 %sustain=85 %release=14 %brass=75 %brass_lag=30 %penv=46 %pdecay=4 %lfo_dest=0 %lfo_depth=5 %lfo_rate=55 %lfo_fade=40 %bow=6 %rev=15
+; ホルンの独奏（horn）と合奏（horn_section）が共有する値
+$base_horn = @0 %osc2=1 %osc2_fine=55 %osc2_mix=60 %cutoff=46 %fenv=15 %fattack=8 %fsustain=80 %vel_cutoff=30 %attack=10 %decay=80 %sustain=90 %release=30 %brass=45 %brass_lag=60 %bow=4 %rev=30
+; トロンボーンの独奏（trombone）と合奏（trombone_section）が共有する値
+$base_trombone = @0 %osc2=1 %osc2_fine=56 %osc2_mix=60 %cutoff=55 %fenv=25 %fattack=4 %fsustain=75 %vel_cutoff=40 %attack=5 %decay=60 %sustain=85 %release=20 %brass=85 %brass_curve=30 %brass_lag=35 %penv=46 %pdecay=6 %drive=10 %rev=18

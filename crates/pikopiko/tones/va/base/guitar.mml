@@ -1,0 +1,5 @@
+; va の音色集の土台：ギター（開発用。ビルドのときに音色へ差し込み、埋め込む音色集には入らない）
+; ギターのキャビネットの EQ（4 バンド）。キャビネットだけの guitar_cab と、歪ませたギター dist_guitar が共有する
+$base_cab_eq = %eq_type=5 %eq_freq=25 %eq_q=7 %eq2_type=1 %eq2_freq=55 %eq2_gain=20 %eq2_q=10 %eq3_type=1 %eq3_freq=89 %eq3_gain=28 %eq3_q=10 %eq4_type=4 %eq4_freq=101 %eq4_q=7
+; 物理モデルのクリーンギター（phys_clean_guitar）と、パッドの層を重ねた lay_string_guitar が共有する値
+$base_phys_guitar = @17 %poly=1 %str_hard=45 %str_pos=25 %str_damp=45 %str_decay=150 %str_key=40 %str_beat=30 %body=50 %body_type=1 %release=15 %cho=20

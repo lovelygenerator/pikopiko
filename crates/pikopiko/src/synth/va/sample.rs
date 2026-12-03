@@ -2,7 +2,7 @@
 //!
 //! 既定のドラムは、鳴らすたびにその場で合成する（ファイルを同梱しない）。好みのキックや
 //! スネアを使いたいときは、[`DrumSample`] を作って [`crate::synth::va::VaSynth::set_drum_sample`] で
-//! ドラムの音色（[`crate::synth::va::engine::tone`] の `KICK`〜`KICK808`）に登録する。MML は変えなくてよい。
+//! ドラムの音色（[`crate::synth::va::engine::tone`] の `KICK`〜`KICK808` と `RIM`〜`RIDE`）に登録する。MML は変えなくてよい。
 //!
 //! ```
 //! use pikopiko::synth::va::{engine::tone, DrumSample, VaSynth};
@@ -28,6 +28,17 @@ pub struct DrumSample {
     pub(crate) data: Arc<[f32]>,
     pub(crate) rate: u32,
     pub(crate) root_key: Option<u8>,
+}
+
+impl DrumSample {
+    /// グラニュラー（トラックのミキサーのエフェクト）へ渡す、読み取り専用の形。
+    pub(crate) fn grain_source(&self) -> crate::mixer::fx::GrainSource<'_> {
+        crate::mixer::fx::GrainSource {
+            data: &self.data,
+            rate: self.rate,
+            root_key: self.root_key,
+        }
+    }
 }
 
 impl fmt::Debug for DrumSample {
@@ -61,7 +72,7 @@ pub enum SampleError {
     TooLong,
     /// サンプルレートが 0。
     BadRate,
-    /// ドラムの音色でない（[`crate::synth::va::engine::tone`] の `KICK`〜`KICK808` に登録できる）。
+    /// ドラムの音色でない（[`crate::synth::va::engine::tone`] の `KICK`〜`KICK808` と `RIM`〜`RIDE` に登録できる）。
     NotDrum(u8),
     /// サンプラーのスロットの番号が範囲の外（0〜7）。
     BadSlot(u8),
@@ -113,26 +124,31 @@ pub(crate) fn check_wav(
     path: &str,
     bytes: &[u8],
 ) -> Result<(), crate::compiler::diagnostic::Message> {
-    use crate::msg;
     DrumSample::from_wav(bytes)
         .map(|_| ())
-        .map_err(|e| match e {
-            SampleError::NotWav => msg!("E0604-not-wav", path = path),
-            SampleError::Unsupported { format, bits } => {
-                msg!(
-                    "E0604-unsupported",
-                    path = path,
-                    format = format,
-                    bits = bits
-                )
-            }
-            SampleError::NoChannels => msg!("E0604-no-channels", path = path),
-            SampleError::Empty => msg!("E0604-empty", path = path),
-            SampleError::TooLong => msg!("E0604-too-long", path = path, max = MAX_SAMPLE_SECS),
-            SampleError::BadRate => msg!("E0604-bad-rate", path = path),
-            // `from_wav` が返さないもの（登録のときの誤り）
-            SampleError::NotDrum(_) | SampleError::BadSlot(_) => msg!("E0604-not-wav", path = path),
-        })
+        .map_err(|e| wav_error_message(&e, path))
+}
+
+/// WAV として読めない理由の診断の文（E0604）。
+fn wav_error_message(e: &SampleError, path: &str) -> crate::compiler::diagnostic::Message {
+    use crate::msg;
+    match *e {
+        SampleError::NotWav => msg!("E0604-not-wav", path = path),
+        SampleError::Unsupported { format, bits } => {
+            msg!(
+                "E0604-unsupported",
+                path = path,
+                format = format,
+                bits = bits
+            )
+        }
+        SampleError::NoChannels => msg!("E0604-no-channels", path = path),
+        SampleError::Empty => msg!("E0604-empty", path = path),
+        SampleError::TooLong => msg!("E0604-too-long", path = path, max = MAX_SAMPLE_SECS),
+        SampleError::BadRate => msg!("E0604-bad-rate", path = path),
+        // `from_wav` が返さないもの（登録のときの誤り）
+        SampleError::NotDrum(_) | SampleError::BadSlot(_) => msg!("E0604-not-wav", path = path),
+    }
 }
 
 /// 登録できる録音の長さの上限（秒）。
@@ -209,8 +225,17 @@ fn u32le(b: &[u8], i: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?))
 }
 
-/// WAV を読んでモノラルの音とサンプルレートにする。
+/// WAV を読んでモノラルの音とサンプルレートにする（長さは [`MAX_SAMPLE_SECS`] 秒まで）。
 fn decode_wav(b: &[u8]) -> Result<(Vec<f32>, u32), SampleError> {
+    decode_wav_limited(b, None)
+}
+
+/// WAV を読んでモノラルの音とサンプルレートにする。`max_frames` を渡すと、長さの上限を秒ではなく
+/// サンプル数で決める（ウェーブテーブルの取り込みは、サンプルレートによらず点の数で決まるため）。
+pub(crate) fn decode_wav_limited(
+    b: &[u8],
+    max_frames: Option<usize>,
+) -> Result<(Vec<f32>, u32), SampleError> {
     if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
         return Err(SampleError::NotWav);
     }
@@ -258,7 +283,8 @@ fn decode_wav(b: &[u8]) -> Result<(Vec<f32>, u32), SampleError> {
     };
     let width = bits as usize / 8;
     let frame = width * channels as usize;
-    if data.len() / frame > rate as usize * MAX_SAMPLE_SECS as usize {
+    let limit = max_frames.unwrap_or(rate as usize * MAX_SAMPLE_SECS as usize);
+    if data.len() / frame > limit {
         return Err(SampleError::TooLong);
     }
     let out: Vec<f32> = data

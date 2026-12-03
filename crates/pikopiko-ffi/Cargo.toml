@@ -18,7 +18,7 @@ publish = false
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
-pikopiko-wasm = { path = "../pikopiko-wasm", version = "0.1.0" }
+pikopiko-wasm = { workspace = true }
 
 [lints]
 workspace = true

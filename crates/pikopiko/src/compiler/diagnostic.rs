@@ -513,7 +513,7 @@ impl serde::Serialize for Diagnostic {
     }
 }
 
-/// 診断コードの一覧。仕様書の表と `tests/spec_examples.rs` で突き合わせる。
+/// 診断コードの一覧。仕様書の表と `tests/integration/spec_examples.rs` で突き合わせる。
 pub mod codes {
     pub const UNKNOWN_CHAR: &str = "E0101";
     pub const UPPERCASE_COMMAND: &str = "E0102";
@@ -549,16 +549,26 @@ pub mod codes {
     pub const BAD_MARKER: &str = "E0229";
     pub const BAD_SHOT: &str = "E0230";
     pub const BAD_BAR_CHECK: &str = "E0231";
+    pub const BAD_LAYER: &str = "E0232";
+    pub const BAD_ROLL: &str = "E0233";
+    pub const BAD_BUS: &str = "E0234";
     pub const DUPLICATE_MARKER: &str = "E0413";
     pub const MARKER_IN_LOOP: &str = "E0414";
     pub const UNDEFINED_SHOT: &str = "E0415";
     pub const DUPLICATE_SHOT: &str = "E0416";
     pub const SHOT_TOO_LONG: &str = "E0417";
     pub const MARKER_MISALIGNED: &str = "E0418";
+    pub const UNDEFINED_LAYER: &str = "E0419";
+    pub const DUPLICATE_LAYER: &str = "E0420";
+    pub const LAYER_HAS_NOTES: &str = "E0421";
+    pub const UNDEFINED_BUS: &str = "E0422";
+    pub const BUS_CYCLE: &str = "E0423";
+    pub const BAD_OUT: &str = "E0424";
     pub const INCLUDE_FAILED: &str = "E0601";
     pub const INCLUDE_CYCLE: &str = "E0602";
     pub const BAD_INCLUDED_CONTENT: &str = "E0603";
     pub const BAD_SAMPLE: &str = "E0604";
+    pub const BAD_WAVETABLE: &str = "E0605";
     pub const OUT_OF_RANGE: &str = "E0301";
     pub const BAD_LENGTH: &str = "E0302";
     pub const KEY_OUT_OF_RANGE: &str = "E0304";
@@ -597,6 +607,12 @@ pub mod codes {
     pub const DUTY_ON_TONE_SYNTH: &str = "W0114";
     pub const EMPTY_SAMPLE_SLOT: &str = "W0115";
     pub const WAVE_WITHOUT_MEMORY: &str = "W0116";
+    pub const LAYER_UNSUPPORTED: &str = "W0117";
+    pub const UNUSED_LAYER: &str = "W0118";
+    pub const LONG_ROLL: &str = "W0119";
+    pub const NO_MIXER: &str = "W0120";
+    pub const UNUSED_BUS: &str = "W0121";
+    pub const BINARY_NO_MIXER: &str = "W0122";
     pub const KEY_OUTSIDE_SYNTH: &str = "W0501";
 
     /// 定義済みのすべてのコード。
@@ -635,16 +651,26 @@ pub mod codes {
         BAD_MARKER,
         BAD_SHOT,
         BAD_BAR_CHECK,
+        BAD_LAYER,
+        BAD_ROLL,
+        BAD_BUS,
         DUPLICATE_MARKER,
         MARKER_IN_LOOP,
         UNDEFINED_SHOT,
         DUPLICATE_SHOT,
         SHOT_TOO_LONG,
         MARKER_MISALIGNED,
+        UNDEFINED_LAYER,
+        DUPLICATE_LAYER,
+        LAYER_HAS_NOTES,
+        UNDEFINED_BUS,
+        BUS_CYCLE,
+        BAD_OUT,
         INCLUDE_FAILED,
         INCLUDE_CYCLE,
         BAD_INCLUDED_CONTENT,
         BAD_SAMPLE,
+        BAD_WAVETABLE,
         OUT_OF_RANGE,
         BAD_LENGTH,
         KEY_OUT_OF_RANGE,
@@ -683,6 +709,12 @@ pub mod codes {
         DUTY_ON_TONE_SYNTH,
         EMPTY_SAMPLE_SLOT,
         WAVE_WITHOUT_MEMORY,
+        LAYER_UNSUPPORTED,
+        UNUSED_LAYER,
+        LONG_ROLL,
+        NO_MIXER,
+        UNUSED_BUS,
+        BINARY_NO_MIXER,
         KEY_OUTSIDE_SYNTH,
     ];
 }

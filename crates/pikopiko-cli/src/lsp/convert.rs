@@ -122,13 +122,18 @@ pub fn completion_kind(k: ItemKind) -> CompletionItemKind {
         | ItemKind::Detune
         | ItemKind::Arp
         | ItemKind::Duty
-        | ItemKind::Wave => CompletionItemKind::CONSTANT,
+        | ItemKind::Wave
+        | ItemKind::Wavetable => CompletionItemKind::CONSTANT,
         ItemKind::Off => CompletionItemKind::KEYWORD,
         ItemKind::Macro => CompletionItemKind::FUNCTION,
         ItemKind::Library | ItemKind::File => CompletionItemKind::FILE,
         ItemKind::Shot => CompletionItemKind::EVENT,
         ItemKind::Mark => CompletionItemKind::REFERENCE,
         ItemKind::Directive => CompletionItemKind::KEYWORD,
+        ItemKind::Param => CompletionItemKind::PROPERTY,
+        ItemKind::Bus => CompletionItemKind::REFERENCE,
+        // 新しい種類は、近いものを選ぶまで文字として出す
+        _ => CompletionItemKind::TEXT,
     }
 }
 

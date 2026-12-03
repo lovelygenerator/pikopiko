@@ -1,4 +1,9 @@
 ; va の音色集：ギター（#include "@va/guitar"）。o3〜o5 の旋律とリフで使う。歪ませた音と、ほかの歪ませた音色の後に足すキャビネットの EQ
-$guitar_cab = %eq_type=5 %eq_freq=25 %eq_q=7 %eq2_type=1 %eq2_freq=55 %eq2_gain=20 %eq2_q=10 %eq3_type=1 %eq3_freq=89 %eq3_gain=28 %eq3_q=10 %eq4_type=4 %eq4_freq=101 %eq4_q=7 %gain=184
-$dist_guitar = @0 %osc2=1 %osc2_oct=2 %osc2_fine=53 %osc2_mix=45 %hpf=20 %cutoff=112 %decay=120 %sustain=70 %release=12 %tdrive=70 %tdrive_type=2 %tdrive_os=1 %eq_type=5 %eq_freq=25 %eq_q=7 %eq2_type=1 %eq2_freq=55 %eq2_gain=20 %eq2_q=10 %eq3_type=1 %eq3_freq=89 %eq3_gain=28 %eq3_q=10 %eq4_type=4 %eq4_freq=101 %eq4_q=7 %rev=15 %gain=67
-$palm_guitar = @0 %osc2=1 %osc2_oct=2 %osc2_fine=53 %osc2_mix=45 %hpf=20 %cutoff=100 %decay=40 %sustain=30 %release=8 %tdrive=70 %tdrive_type=2 %tdrive_os=1 %rev=10 %gain=68
+$guitar_cab = $base_cab_eq %gain=202
+$dist_guitar = $base_cab_eq @0 %osc2=1 %osc2_oct=2 %osc2_fine=53 %osc2_mix=45 %hpf=20 %cutoff=112 %decay=120 %sustain=70 %release=12 %tdrive=70 %tdrive_type=2 %tdrive_os=1 %rev=15 %gain=74
+$palm_guitar = @0 %osc2=1 %osc2_oct=2 %osc2_fine=53 %osc2_mix=45 %hpf=20 %cutoff=100 %decay=40 %sustain=30 %release=8 %tdrive=70 %tdrive_type=2 %tdrive_os=1 %rev=10 %gain=99
+$phys_clean_guitar = $base_phys_guitar %rev=20 %gain=119
+$phys_mute_guitar = @17 %str_hard=25 %str_pos=30 %mute=30 %mute_vel=60 %body=60 %body_type=1 %release=10 %rev=15 %gain=157
+$phys_harmonics = @17 %str_hard=40 %str_pos=15 %str_decay=180 %str_key=30 %nharm=1 %nharm_mix=80 %body=40 %body_type=1 %release=80 %rev=45 %dly=30 %gain=122
+@layer lay_guitar_pad = @1 %voices=5 %detune=20 %width=90 %cutoff=55 %attack=40 %sustain=80 %release=60 %lay_level=45 %gain=132
+$lay_string_guitar = $base_phys_guitar %rev=30 %dly=20 %gain=116 @layer2 lay_guitar_pad

@@ -1,0 +1,185 @@
+; デモ曲：怪獣映画の劇伴「怪獣出現」（重い足音・低音の反復・平行 4 度の金管・咆哮・独奏ヴァイオリン・総奏）
+; ニ短調、66 BPM、52 小節 ≒ 3 分 9 秒
+; 構成：序奏 1-4（銅鑼・ティンパニのロール・合唱の低い持続音）→ 足音 5-12（ティンパニ・大太鼓・低い金管の打撃、9 から低弦の反復）
+;       → 主題 13-20（ホルン、トロンボーンが 4 度下で平行）→ 咆哮 21-24（グロウルとフラッターの半音の塊、高弦のトレモロ、最後にフォール）
+;       → 主題の再現 25-32（トランペットとヴァイオリンの合奏、ホルンの対旋律）
+;       → 間奏 33-40（独奏ヴァイオリン。つないだ音は滑らかに移る）
+;       → 頂点 41-48（ホ短調へ上げた総奏、合唱）→ 終わり 49-52（足音が遠ざかり、銅鑼で消える）
+; 和音（主題）：Dm | Dm | Gm A | Dm | F | B♭ | C Gm | A
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_kaiju_appears.mml -o kaiju_appears.wav --rate 48000
+#synth va
+#title Kaiju Appears
+#include "@va/brass"
+#include "@va/strings"
+#include "@va/perc"
+#include "@va/vocal"
+#include "@va/pad"
+#include "@va/fx"
+#include "@va/kick"
+#include "@va/tom"
+#include "@va/crash"
+
+; ---- 音色 ----
+$hn = $horn_section %pan=6 %gain=130
+$tb = $trombone_section %pan=9
+$tu = $tuba %pan=8 %gain=70
+$tp = $trumpet_section %pan=10 %gain=95
+$vn = $violin_section %pan=5 %gain=70
+; 高弦のトレモロ：合奏の音色の 2 つ目の LFO で音量を 16 分音符で刻む
+$vtr = $violin_section %lfo2_dest=2 %lfo2_depth=60 %lfo2_sync=1 %lfo2_wave=1 %lfo2_fade=0 %lfo2_key=0 %pan=11
+$solo = $violin %pan=8
+$vc = $cello %pan=6 %gain=11
+$timp = $timpani %rev=40 %pan=8 %gain=95
+$choir = $ah_voice %rev=50 %pan=8
+$pad = $lay_cinema_pad %pan=8
+$riser = $noise_riser %pan=8
+$kk = $deep_kick %rev=30 %pan=8 %gain=170
+$lt = $low_tom %rev=35 %pan=7
+$cy = $wide_crash %rev=40 %pan=8
+; 銅鑼：低い FM のベル（整数倍でない比）を長く
+$gong = @12 %fm_ratio=141 %fm_index=45 %fm_env=60 %fm_decay=70 %decay=255 %sustain=0 %release=220 %cutoff=70 %rev=60 %pan=8 %gain=120
+
+; ---- 型 ----
+; 主題（8 小節、呼ぶ側で o を決める）
+$th = d2 f4 e4 d2. < a4 > g4 f4 e4 c+4 d1 f2 a4 g4 f2. > d4 c4 < a4 a+4 g4 a1
+; 主題の和音（o3）
+$hc = 'd f a'1 'd f a'1 'a+ > d g'2 'a > c+ e'2 'd f a'1 'c f a'1 'a+ > d f'1 'c e g'2 'a+ > d g'2 'a > c+ e'1
+; 主題の根音（o2）
+$root = o2 d1 d1 g2 a2 d1 f1 a+1 c2 g2 a1
+; 低弦の反復（1 小節。半音で這う）
+$ost = o2 l8 d d c+ d f e d c+
+; 主題の 8 小節ぶんの反復（和音に合わせて k で移す。k は呼ぶ側の基準に足す形にしないので、頂点用は別に書く）
+$ost8 = k0 $ost $ost k5 $ost k0 $ost k3 $ost k-4 $ost k-2 $ost k7 $ost k0
+$ost8e = k2 $ost $ost k7 $ost k2 $ost k5 $ost k-2 $ost k0 $ost k9 $ost k0
+; 間奏の和音（o3）
+$mc = 'd f a'1 'g a+ > d'1 'd f a'1 'a > c+ e'1 'd f a'1 'g a+ > d'1 'a > c+ g'1 'd f a'1
+
+; ======== A：ホルン ========
+A t66 $hn %rev_type=4 %rev_size=78 %rev_pre=30 %rev_damp=45 %master=42 q8 v0 [r1]12
+A @bar 13 v12 o4 $th
+A @bar 21 v10 %expr=40 %expr=100,1 o4 'd a'1 'd+ a+'1 'e b'1 v13 'f > c'1 %expr=100
+A @bar 25 v11 o4 a1 f1 a+2 a2 f1 a1 a+1 g2 a+2 a1
+A @bar 33 v0 [r1]8
+A @bar 41 v14 o4 k2 $th k0
+A @bar 49 v9 o3 'd a'1 v7 'd a'1 v5 'd a'1 r1
+
+; ======== B：トロンボーン（4 度下で平行・打撃・咆哮） ========
+B $tb q8 v0 [r1]4
+B @bar 5 q5 [v14 o3 'd a'4 r4 v10 'd a'4 r4]8
+B @bar 13 q8 v12 o4 k-5 $th k0
+B @bar 21 v11 %growl=70 %flutter=35 %expr=50 %expr=100,1 o3 'd g+'1 %expr=60 %expr=100,1 'd+ a'1 %expr=70 %expr=100,1 'e a+'1 v14 %fall=12 %fall_time=60 %fall_fade=70 'f b'1 %fall=24 %growl=0 %flutter=0
+B @bar 25 v13 o4 k-5 $th k0
+B @bar 33 v0 [r1]8
+B @bar 41 v14 o4 k-3 $th k0
+B @bar 49 q5 v11 o3 'd a'4 r2. v8 'd a'4 r2. v6 'd a'4 r2. q8 v9 %fall=14 %fall_time=80 'd a'2 r2 %fall=24
+
+; ======== C：チューバ（根音・足音） ========
+C $tu q8 v0 [r1]4
+C @bar 5 q5 [v14 o2 d4 r4 v11 d4 r4]8
+C @bar 13 q8 v12 $root
+C @bar 21 v12 %expr=50 %expr=100,1 o1 d1 %expr=60 %expr=100,1 d+1 %expr=70 %expr=100,1 e1 v14 f1
+C @bar 25 v13 $root
+C @bar 33 v0 [r1]8
+C @bar 41 v14 k2 $root k0
+C @bar 49 q5 v11 o2 d4 r2. v8 d4 r2. v6 d4 r2. q8 v9 d2 r2
+
+; ======== D：トランペット（再現と頂点） ========
+D $tp q8 v0 [r1]24
+D @bar 25 v13 o5 $th
+D @bar 33 v0 [r1]8
+D @bar 41 v15 o5 k2 $th k0
+D @bar 49 v0 [r1]4
+
+; ======== E：ヴァイオリンの合奏（主題を重ねる） ========
+E $vn q8 v0 [r1]24
+E @bar 25 v12 o5 $th
+E @bar 33 v0 [r1]8
+E @bar 41 v14 o5 k2 $th k0
+E @bar 49 v0 [r1]4
+
+; ======== F：高弦のトレモロ ========
+F $vtr q8 v0 [r1]20
+F @bar 21 v8 %expr=40 %expr=100,1 o5 'a+ > c+ d'1 %expr=60 %expr=100,1 'b > d d+'1 %expr=70 %expr=100,1 'b > d+ e'1 v13 'b > d+ e'1
+F @bar 25 v0 [r1]16
+F @bar 41 v11 o4 k2 $hc k0
+F @bar 49 v8 %expr=100 %expr=0,4 o4 'd a > d'1 'd a > d'1 'd a > d'1 'd a > d'1
+
+; ======== G：独奏ヴァイオリン（間奏） ========
+G $solo q8 v0 [r1]32
+G @bar 33 v12 %expr=70 o4 a2.&a+8&a8 g2&f4&e4 %expr=85 f2.&e8&d8 c+1 %expr=90 d2.&e8&f8 g2&a4&a+4 %expr=100 a2&g4&e4 %expr=80 f4&e4&d2
+G @bar 41 v0 [r1]12
+
+; ======== H：チェロ（持続音と反復） ========
+H $vc q8 v9 %expr=30 %expr=100,4 o2 d1&d1&d1&d1
+H @bar 5 v0 [r1]4
+H @bar 9 q6 v10 $ost $ost $ost $ost
+H @bar 13 v12 $ost8
+H @bar 21 q8 v10 %expr=50 %expr=100,4 o2 d1:16 d1:16 d1:16 v14 d1:16
+H @bar 25 q6 v13 $ost8
+H @bar 33 q8 v8 %expr=100 o2 d1&d1 d1&d1 a1 d1 a1 d1
+H @bar 41 q6 v14 $ost8e
+H @bar 49 v11 $ost v8 $ost v6 $ost q8 v7 o2 d2 r2
+
+; ======== I：ティンパニ ========
+I $timp q8 o2 v4 d1:32,11 d1:32,15
+I @bar 3 v15 d4 r2. r2 v6 a2:16,13
+I @bar 5 [v15 d4 r4 v12 d4 r4]8
+I @bar 13 [v14 d4 r4 v11 d4 r4]2 v14 g4 r4 a4 r4 v15 d4 r4 v8 a2:16,13
+I v14 f4 r4 v11 f4 r4 v14 a+4 r4 v11 a+4 r4 v14 > c4 < r4 g4 r4 v8 a1:32,15
+I @bar 21 v5 d1:32,15 v15 d4 r2. v5 d1:32,15 v15 d4 d4 a4 d4
+I @bar 25 [v14 d4 r4 v11 d4 r4]2 v14 g4 r4 a4 r4 v15 d4 r4 v8 a2:16,13
+I v14 f4 r4 v11 f4 r4 v14 a+4 r4 v11 a+4 r4 v14 > c4 < r4 g4 r4 v8 a1:32,15
+I @bar 33 [v6 d2 r2 r1]4
+I @bar 41 k2 [v15 d4 r4 v12 d4 r4]2 v15 g4 r4 a4 r4 v15 d4 r4 v8 a2:16,14
+I v15 f4 r4 v12 f4 r4 v15 a+4 r4 v12 a+4 r4 v15 > c4 < r4 g4 r4 v8 a1:32,15 k0
+I @bar 49 v12 d4 r2. v9 d4 r2. v6 d4 r2. v4 d1:32,10
+
+; ======== J：合唱 ========
+J $choir q8 v10 %expr=20 %expr=100,4 o3 'd a'1^1^1^1
+J @bar 5 v0 [r1]16
+J @bar 21 v9 %expr=30 %expr=100,4 o3 'd g+'1 'd+ a'1 'e a+'1 v12 'f b'1
+J @bar 25 v0 [r1]8
+J @bar 33 v7 %expr=100 o3 $mc
+J @bar 41 v12 o4 k2 $hc k0
+J @bar 49 v9 %expr=100 %expr=0,4 o3 'd a'1 'd a'1 'd a'1 'd a'1
+
+; ======== K：パッド（間奏） ========
+K $pad q8 v0 [r1]32
+K @bar 33 v8 o3 $mc
+K @bar 41 v0 [r1]12
+
+; ======== L：大太鼓と低いタム（足音） ========
+L $kk q8 v0 [r1]4
+L @bar 5 [v15 o1 g2 v12 g2]8
+L @bar 13 v0 [r1]8
+L @bar 21 v13 o1 g1 g4 r2. g1 g4 g4 g4 g4
+L @bar 25 v0 [r1]16
+L @bar 41 [v15 o1 g2 v12 g2]8
+L @bar 49 v12 o1 g1 v9 g1 v6 g1 v4 g2 r2
+
+M $lt q8 v0 [r1]4
+M @bar 5 [r4 v9 o2 c8 r8 r2]8
+M @bar 13 v0 [r1]28
+M @bar 41 [r4 v11 o2 c8 r8 r4 v9 c8 c8]8
+M @bar 49 v0 [r1]4
+
+; ======== N：シンバルと銅鑼 ========
+N $cy q8 v0 [r1]12
+N @bar 13 v11 o4 c1 [r1]11
+N @bar 25 v13 c1 [r1]15
+N @bar 41 v14 c1 [r1]7
+N @bar 49 v0 [r1]4
+
+O $gong q8 v13 o2 d1 [r1]19
+O @bar 21 v14 d1 [r1]19
+O @bar 41 v15 d1 [r1]10
+O @bar 52 v13 d1
+
+; ======== P：上がっていくノイズ（場面の変わり目） ========
+P $riser q8 v0 [r1]11
+P @bar 12 v9 %cutoff=30 %cutoff=110,1 o4 c1
+P @bar 13 v0 [r1]11
+P @bar 24 v10 %cutoff=30 %cutoff=110,1 c1
+P @bar 25 v0 [r1]15
+P @bar 40 v10 %cutoff=30 %cutoff=110,1 c1
+P @bar 41 v0 [r1]12

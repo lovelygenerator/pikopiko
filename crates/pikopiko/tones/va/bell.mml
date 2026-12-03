@@ -1,6 +1,7 @@
 ; va の音色集：ベル（#include "@va/bell"）。o5 前後の単音の旋律で使う
 $music_box = @12 %fm_ratio=350 %fm_index=10 %fm_env=40 %fm_decay=20 %decay=60 %sustain=0 %release=60 %rev=40 %dly=20 %gain=127
-$fm_bell = @12 %fm_ratio=140 %fm_index=15 %fm_env=50 %fm_decay=40 %decay=150 %sustain=0 %release=150 %rev=45 %gain=94
+$fm_bell = @12 %fm_ratio=140 %fm_index=15 %fm_env=50 %fm_decay=40 %decay=150 %sustain=0 %release=150 %rev=45 %gain=80
 $mallet = @12 %fm_ratio=400 %fm_index=5 %fm_env=60 %fm_decay=5 %decay=30 %sustain=0 %release=30 %rev=25 %gain=172
-$glass_bell = @12 %fm_ratio=280 %fm_index=12 %fm_env=45 %fm_decay=25 %decay=90 %sustain=0 %release=120 %rev=40 %drive=10 %gain=112
-$fmx_bell = @15 %fmx_ops=3 %fmx_algo=1 %fmx1_ratio=100 %fmx1_level=100 %fmx2_ratio=350 %fmx2_level=15 %fmx2_env=30 %fmx2_decay=30 %fmx3_ratio=560 %fmx3_level=8 %fmx3_env=20 %fmx3_decay=10 %decay=150 %sustain=0 %release=150 %rev=40 %gain=95
+$glass_bell = @12 %fm_ratio=280 %fm_index=12 %fm_env=45 %fm_decay=25 %decay=90 %sustain=0 %release=120 %rev=40 %drive=10 %gain=95
+$fmx_bell = @15 %fmx_ops=3 %fmx_algo=1 %fmx1_ratio=100 %fmx1_level=100 %fmx2_ratio=350 %fmx2_level=15 %fmx2_env=30 %fmx2_decay=30 %fmx3_ratio=560 %fmx3_level=8 %fmx3_env=20 %fmx3_decay=10 %decay=150 %sustain=0 %release=150 %rev=40 %gain=79
+$phys_pluck_bell = @17 %poly=1 %str_exc=2 %str_hard=55 %str_pos=30 %str_damp=70 %str_decay=160 %str_inh=100 %str_beat=50 %release=80 %rev=40 %dly=20 %gain=80

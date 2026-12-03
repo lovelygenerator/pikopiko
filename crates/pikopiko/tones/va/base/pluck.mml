@@ -1,0 +1,3 @@
+; va の音色集の土台：プラック（開発用。ビルドのときに音色へ差し込み、埋め込む音色集には入らない）
+; kawaii_pluck と、同じ高さのサイン波を重ねた kawaii_pluck_sineが共有する値
+$base_kawaii_pluck = @2 %pw=30 %penv=60 %pdecay=2 %cutoff=70 %fenv=50 %fdecay=12 %decay=20 %sustain=0 %release=10 %dly=30 %rev=25 %duck=40

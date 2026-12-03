@@ -7,9 +7,12 @@ use super::short;
 use super::*;
 
 /// 音色の種類。試聴フレーズと目安が決まっている。ドラムは目安が大きく違うので小分類に分ける。
+///
+/// 種類は今後も増える（`#[non_exhaustive]`）。`match` では残りを受ける腕（`_ =>`）を書く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+#[non_exhaustive]
 pub enum Category {
     Lead,
     Pluck,
@@ -32,6 +35,10 @@ pub enum Category {
     Tom,
     /// 展開の効果音（ライザーなど）。
     Fx,
+    /// 音程のある打楽器（ティンパニなど）。ドラムキットとは別に、o2 の音程で測る。
+    Perc,
+    /// 金管（トランペット・ホルン・トロンボーン・セクション）。o4 の旋律で測る。
+    Brass,
 }
 
 /// 測る数値の名前（目安の規則と、外れた項目で使う）。
@@ -127,7 +134,7 @@ pub struct Deviation {
 }
 
 /// 全部の種類（一覧の順）。
-pub const ALL: [Category; 16] = [
+pub const ALL: [Category; 18] = [
     Category::Lead,
     Category::Pluck,
     Category::Pad,
@@ -144,6 +151,8 @@ pub const ALL: [Category; 16] = [
     Category::Crash,
     Category::Tom,
     Category::Fx,
+    Category::Perc,
+    Category::Brass,
 ];
 
 /// どの種類にもかかる目安：最大値は -1dB 以下（重ねたときの余裕）。
@@ -169,6 +178,8 @@ impl Category {
             Category::Crash => "crash",
             Category::Tom => "tom",
             Category::Fx => "fx",
+            Category::Perc => "perc",
+            Category::Brass => "brass",
         }
     }
 
@@ -212,6 +223,10 @@ impl Category {
             Category::Tom => "o1 l16 a a a a l8 a a a4",
             // 4 小節
             Category::Fx => "o4 l1 c c c c",
+            // 主な音と 5 度下。最後は 1 打をすぐ離し、余韻を測る（ドラムと同じく離しても鳴り続ける）
+            Category::Perc => "o2 l4 d d < a > d16",
+            // o4 の金管らしい跳躍の旋律。最後の音を伸ばして、伸びと余韻を測る
+            Category::Brass => "o4 l8 c e g > c4 < g4 e2",
         }
     }
 
@@ -219,14 +234,17 @@ impl Category {
     pub const fn fundamental_hz(self) -> Option<f64> {
         match self {
             Category::Lead | Category::Vocal => Some(659.255), // e5
-            Category::Strings => Some(329.628),                // e4
+            Category::Strings | Category::Brass => Some(329.628), // e4
             Category::Guitar => Some(164.814),                 // e3
             Category::Pluck | Category::Bell | Category::Keys => Some(523.251), // c5
             Category::Pad | Category::Chord | Category::Fx => Some(261.626), // c4
             Category::Bass => Some(65.406),                    // c2
-            Category::Kick | Category::Snare | Category::Hat | Category::Crash | Category::Tom => {
-                None
-            }
+            Category::Kick
+            | Category::Snare
+            | Category::Hat
+            | Category::Crash
+            | Category::Tom
+            | Category::Perc => None,
         }
     }
 
@@ -299,6 +317,18 @@ impl Category {
             ],
             Category::Tom => vec![loud(-16.0, 3.0), rule(AttackMs, None, Some(30.0))],
             Category::Fx => vec![loud(-20.0, 6.0)],
+            // 吹いて伸ばすので伸びがある。ブラッシー（`brass`）は吹き切ってから明るく大きくなる
+            // （ふくらむ）ので、立ち上がりの上限は置かない
+            Category::Brass => vec![
+                loud(-15.0, 3.0),
+                rule(Sustain, Some(0.4), None),
+                rule(TailS, Some(0.1), Some(1.5)),
+            ],
+            Category::Perc => vec![
+                loud(-16.0, 3.0),
+                rule(AttackMs, None, Some(30.0)),
+                rule(TailS, Some(0.5), None),
+            ],
         };
         r.push(PEAK);
         r

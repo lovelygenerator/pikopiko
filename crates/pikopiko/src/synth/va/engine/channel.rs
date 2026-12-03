@@ -8,8 +8,19 @@ use super::*;
 
 #[derive(Clone)]
 pub(super) struct Channel {
+    /// 使っている奏法の印（[`extra`]）。パラメータを書くたびに [`Channel::refresh_extras`] で決め直し、
+    /// 使わない奏法の計算をサンプルごとに通らないようにする（使わない曲を遅くしないため）。
+    pub(super) extras: u8,
+    /// 今の音色の分類（`tone_class(tone)` の写し）。サンプルごとに何度も引くので、音色を変えたとき
+    /// （[`Channel::set_tone`]）にだけ決める。
+    tone_class: ToneClass,
     /// `@wave` で書いた波形（`@13`・`%wt=8` で鳴らす。`Synth::set_wave`）。
     pub(super) wave: UserWave,
+    /// `#wavetable` で取り込んだ表（`%wt=9`・`%wt_slot`）。音源で 1 つ作り、どのチャンネルも同じものを指す。
+    pub(super) imported: Option<std::sync::Arc<wtimport::Slots>>,
+    /// 物理モデル（弦 `@17`・管 `@18`）の状態（`physical.rs`）。曲の中でその音色を選ぶトラックにだけ、
+    /// 音源を作るときに確保する（確保していないトラックで選ぶと無音）。
+    pub(super) phys: Physical,
     pub(super) tone: u8,
     pub(super) key: u8,
     pub(super) vel: u8,
@@ -17,6 +28,9 @@ pub(super) struct Channel {
     pub(super) cents_q8: i32,
     /// 音程のずれを小さな変化のときになめらかにつなぐ状態（[`PITCH_GLIDE_MAX_Q8`]）。
     pub(super) pitch_glide: PitchGlide,
+    /// つないだ音で高さが変わるときの滑らせ方（`glide`）と、このサンプルの倍率（`voice_raw` が決める）。
+    pub(super) legato_glide: LegatoGlide,
+    pub(super) glide_k: f32,
     /// 基本の周波数(音程のずれを含む)。
     pub(super) freq: f32,
     pub(super) gate: bool,
@@ -57,14 +71,21 @@ pub(super) struct Channel {
     pub(super) formant: [[Svf; 3]; 2],
     /// フォルマントの係数を決めたか(使い始めにすぐ決める)。
     pub(super) formant_ready: bool,
-    pub(super) drum_filt: Svf,
-    /// ドラムの 2 つ目のフィルター（スネアのノイズの帯域を絞る・キックのクリックなど）。
-    pub(super) drum_filt2: Svf,
-    /// ドラムを叩いた強さ（`v` を 0〜1 にしたもの）。音量だけでなく明るさ・クリック・降下の深さに効かせる。
-    pub(super) drum_vel: f32,
-    /// 叩くたびのばらつき（−1〜1 の乱数に `humanize` を掛けたもの。0 のときは常に 0 で毎回同じ音）。
-    pub(super) drum_var: [f32; 3],
+    /// ドラム（`@5`〜`@11`・`@21`〜`@25`）とティンパニ（`@19`）の状態（`drums.rs`）。
+    pub(super) drum: DrumState,
+    /// 金管の奏法の状態（`brass.rs`）。
+    pub(super) brass: BrassPlay,
+    /// 弓で弾く弦楽器の状態（`violin.rs`・`strings.rs`）。
+    pub(super) bow: BowPlay,
+    /// ポリフォニック（`%poly=1`・アンサンブル）の音とその管理（`poly.rs`）。単音・パラフォニックでは使わない。
+    pub(super) poly: PolyState,
     pub(super) counter: u32,
+    /// スーパーソウの発音ごとの位相（`phase_mode`）：トラックのシード・何音目か・発音の時点の曲の経過秒。
+    pub(super) phase_seed: u32,
+    pub(super) phase_seq: u32,
+    pub(super) phase_secs: f64,
+    /// スーパーソウ・ウェーブテーブルのユニゾンの声ごとの表（`uni_curve`・`uni_blend` 込み。求め直しを避ける）。
+    pub(super) uni: UniCache,
     /// パラメータの値（トラック単位のものだけを使う。番号はそのまま `param` の番号）。
     pub(super) params: [u32; param::COUNT],
     /// 和音の 2 音目から先（`POLYPHONY - 1` 音）。単音だけの曲では使わない。
@@ -75,35 +96,20 @@ pub(super) struct Channel {
     pub(super) body: BodyFilter,
     /// 1 音ずつの歪みを真空管風（`drive_type` = 2）にしたときに、直流を切るフィルター（左右）。
     pub(super) drive_dc: [drive::DcBlock; 2],
-    /// 弓のノイズ（単音・パラフォニックの和音。ポリフォニックは音ごとに持つ）。
-    pub(super) bow: BowNoise,
-    /// ポリフォニック（`poly` 1）の音（[`POLY_VOICES`] 個）。単音・パラフォニックでは使わない。
-    /// ヒープに置く：全部で 60 KB ほどあり、トラックごとの `Channel` に直に持つと、最適化しない
-    /// ビルドでは作るときの写しでスタックを大きく使い、主スレッドのスタックが 1 MB の Windows で
-    /// あふれやすい。確保するのは作るときだけで、音を作る途中では確保しない。
-    pub(super) poly: Box<[PolyVoice]>,
-    /// `poly` に鳴っている音がある（このトラックはポリフォニックで鳴らしている）。
-    pub(super) poly_active: bool,
-    /// ダンパーペダルを踏んでいる（`%pedal`）。踏んでいる間、離した音は消えずに鳴り続ける。
-    pub(super) pedal: bool,
     /// 表情（`expr`）の音量の係数を、なめらかに動かした今の値（1 = 変えない）。
     /// `%expr=値,音長` は値を段で送ってくるので、そのまま掛けると段ごとに音量が跳ねる
     /// （ジッパーノイズ）。鳴っていない間に変えたときは、すぐにその値にする（[`Channel::set_expr`]）。
     pub(super) expr_gain: f32,
     /// 音の頭（ノートオン）があった。逆再生リバーブ（[`crate::synth::va::rrev`]）が次のフレームで読んで下ろす。
     pub(super) rrev_onset: bool,
-    /// 重ねた音の大きさをそろえる係数（なめらかに動かす）。
-    pub(super) poly_norm: f32,
-    /// 使い回した音の途切れた分（左右）。短い時間で 0 に戻しながら足す。
-    pub(super) poly_declick: [f32; 2],
-    /// 鳴らした音の数え上げ（[`PolyVoice::age`]）。
-    pub(super) poly_age: u32,
     /// `humanize` のばらつきを決める乱数（シード固定で毎回同じ）。
     pub(super) humanize: Noise,
     /// モジュレーションのソース「乱数」（`mod*_src` = 7）の乱数と、今の音の値（-1〜1）。
     /// 音を鳴らすたびに取り直す。`humanize` とは別の列なので、使わない曲の音は変わらない。
     pub(super) mod_noise: Noise,
     pub(super) mod_rand: f32,
+    /// 層（`@layer2`・`@layer3`）と親のつながり（`layer.rs`）。層を使わない曲では読まない。
+    pub(super) link: LayerLink,
     /// 鳴らしている録音のドラム（[`VaSynth::set_drum_sample`]）。合成のドラムの代わりに鳴らす。
     pub(super) sample: Option<DrumSample>,
     /// 録音の中の位置（元のフレーム単位）と、1 サンプルで進める量。
@@ -116,12 +122,18 @@ pub(super) struct Channel {
 impl Channel {
     pub(super) fn new(seed: u32) -> Self {
         let mut c = Channel {
+            extras: 0,
+            tone_class: tone_class(tone::SUPERSAW),
             wave: UserWave::new(),
+            imported: None,
+            phys: Physical::default(),
             tone: tone::SUPERSAW,
             key: 60,
             vel: 0,
             cents_q8: 0,
             pitch_glide: PitchGlide::default(),
+            legato_glide: LegatoGlide::default(),
+            glide_k: 1.0,
             expr_gain: 1.0,
             rrev_onset: false,
             freq: 0.0,
@@ -147,30 +159,27 @@ impl Channel {
             filter: VoiceFilter::default(),
             formant: [[Svf::default(); 3]; 2],
             formant_ready: false,
-            drum_filt: Svf::default(),
-            drum_filt2: Svf::default(),
-            drum_vel: 1.0,
-            drum_var: [0.0; 3],
+            drum: DrumState::new(),
+            brass: BrassPlay::new(),
+            bow: BowPlay::new(seed),
+            poly: PolyState::new(seed),
             counter: 0,
+            phase_seed: seed ^ 0x5048_4153,
+            phase_seq: 0,
+            phase_secs: 0.0,
+            uni: UniCache::new(),
             params: [0; param::COUNT],
             chord: [ChordSlot::OFF; POLYPHONY - 1],
             chord_active: false,
             body: BodyFilter::default(),
             drive_dc: [drive::DcBlock::default(); 2],
-            bow: BowNoise::new(seed ^ 0xB0B0_5EED),
-            poly: (0..POLY_VOICES)
-                .map(|i| {
-                    PolyVoice::new(seed ^ 0xB0B0_5EED ^ (i as u32 + 1).wrapping_mul(0x9E37_79B9))
-                })
-                .collect(),
-            poly_active: false,
-            pedal: false,
-            poly_norm: 1.0,
-            poly_declick: [0.0; 2],
-            poly_age: 0,
             humanize: Noise::new(seed ^ 0x4855_4D41),
             mod_noise: Noise::new(seed ^ 0x4D4F_4452),
             mod_rand: 0.0,
+            link: LayerLink::new(
+                Noise::new(seed ^ 0x4855_4D41),
+                Noise::new(seed ^ 0x4D4F_4452),
+            ),
             sample: None,
             sample_pos: 0.0,
             sample_step: 0.0,
@@ -179,6 +188,7 @@ impl Channel {
         for (i, v) in c.params.iter_mut().enumerate() {
             *v = PARAMS[i].default;
         }
+        c.refresh_extras();
         c
     }
 
@@ -241,30 +251,41 @@ impl Channel {
     /// 表情（`expr`、0〜100）を受け取る。鳴っていなければ音量の係数をすぐその値にし
     /// （次の音の頭からその大きさで鳴らす）、鳴っていればなめらかに近づける（[`expr_gain_target`]）。
     pub(super) fn set_expr(&mut self, value: u32) {
-        let silent = !self.gate && self.level < 1e-3 && !self.poly.iter().any(|v| v.is_active());
+        let silent =
+            !self.gate && self.level < 1e-3 && !self.poly.voices.iter().any(|v| v.is_active());
         if silent {
             self.expr_gain = expr_gain_target(value as f32);
         }
     }
 
+    /// ポリフォニックの道で鳴らすか（`%poly=1` か、アンサンブル `ens` が 2 人以上。ドラムは除く）。
+    pub(super) fn poly_mode(&self) -> bool {
+        (self.raw(param::POLY) > 0 || self.raw(param::ENS) > 1) && !self.is_drum()
+    }
+
+    /// 今の音色の分類（[`ToneClass`]）。
+    pub(super) fn class(&self) -> ToneClass {
+        self.tone_class
+    }
+
+    /// 音色を変える（分類の写しも一緒に変える。`tone` に直接書かない）。
+    pub(super) fn set_tone(&mut self, tone: u8) {
+        self.tone = tone;
+        self.tone_class = tone_class(tone);
+    }
+
+    /// ドラムとして鳴らすか（ティンパニを含む。[`ToneClass::is_drum`]）。
     pub(super) fn is_drum(&self) -> bool {
-        matches!(
-            self.tone,
-            tone::KICK
-                | tone::CLAP
-                | tone::HAT
-                | tone::SNARE
-                | tone::TOM
-                | tone::CYMBAL
-                | tone::KICK808
-        )
+        self.class().is_drum()
     }
 
     pub(super) fn update_freq(&mut self) {
         self.freq = key_freq(self.key, self.cents_q8);
-        if self.poly_active {
-            for v in &mut self.poly {
-                if v.is_active() {
+        if self.poly.active {
+            // 音程のずれ（`@detune`・`@vib`・音程のつなぎ）は押している音にだけ掛ける。離した音
+            // （余韻・ペダルで保っている音）は離したときの高さのまま消える（次の音の効果で高さが変わらない）
+            for v in &mut self.poly.voices {
+                if v.gate && v.is_active() {
                     v.freq = key_freq(v.key, self.cents_q8);
                 }
             }
@@ -286,18 +307,37 @@ impl Channel {
         }
     }
 
-    /// ダンパーペダルを踏む・上げる（`%pedal`）。上げたとき、ペダルで保っていた音を離す。
+    /// ダンパーペダルを踏む・上げる（`%pedal`）。上げたとき、ペダルで保っていた音を離す
+    /// （ポリフォニックの音も、単音・パラフォニックの音も。一般的なシンセと同じく、どの鳴らし方でも効く）。
     pub(super) fn set_pedal(&mut self, on: bool) {
-        if self.pedal && !on {
-            for v in &mut self.poly {
+        if self.poly.pedal && !on {
+            for v in &mut self.poly.voices {
                 v.undamp();
             }
+            if self.poly.held {
+                self.poly.held = false;
+                if !self.gate && self.stage != Stage::Idle {
+                    self.stage = Stage::Release;
+                }
+            }
         }
-        self.pedal = on;
+        self.poly.pedal = on;
     }
 
-    pub(super) fn param(&self, i: u8) -> f32 {
-        self.params[i as usize] as f32
+    /// パラメータ `i`（`param::…`。1 ページ目の `u8` も 2 ページ目の `u16` もそのまま渡せる）の値を
+    /// `f32` にしたもの。目盛りの換算（`/ 100.0` など）は使う側で行う。
+    ///
+    /// 1 ページ目と 2 ページ目で別の関数（`param`・`param_hi`）に分けていたのは番号の型の違いだけ
+    /// だったので、どちらも受け取る形にまとめた。
+    pub(super) fn param(&self, i: impl Into<usize>) -> f32 {
+        self.raw(i) as f32
+    }
+
+    /// パラメータ `i`（`param::…`。1 ページ目の `u8` も 2 ページ目の `u16` もそのまま渡せる）の生の値
+    /// （`%名前=値` で書いた整数）。0 かどうか・範囲の比べ方など、目盛りに直す前の値を見るときに使う。
+    /// 目盛りに直して使うときは [`Self::param`]。
+    pub(super) fn raw(&self, i: impl Into<usize>) -> u32 {
+        ParamView::of::<TrackFlow>(&self.params).raw(i)
     }
 
     /// 今、鍵を押さえている音（鳴り始める前・離した後のペダルで鳴らしているだけの音は含まない）の
@@ -310,8 +350,9 @@ impl Channel {
                 0
             }
         };
-        if self.poly_active {
+        if self.poly.active {
             self.poly
+                .voices
                 .iter()
                 .filter(|v| v.gate && v.delay == 0 && v.stage != Stage::Idle)
                 .fold(0, |m, v| m | bit(v.key))
@@ -322,10 +363,97 @@ impl Channel {
         }
     }
 
-    /// 2 ページ目（256 番以降）のパラメータの値。
-    pub(super) fn param_hi(&self, i: u16) -> f32 {
-        self.params[usize::from(i)] as f32
+    /// 使っている奏法の印（[`Self::extras`]）を、今のパラメータから決め直す。値は音に関係せず、
+    /// 印のない奏法の計算を飛ばすためだけに使う（印が立っていれば今までと同じ計算をする）。
+    pub(super) fn refresh_extras(&mut self) {
+        self.extras = art_extras(&self.params);
+        self.brass.params = BrassParams::read(ParamView::of::<BrassParams>(&self.params));
     }
+}
+
+/// 単音・ポリフォニックの流れ・鳴らし始め・止め方などが、トラックの値を `Channel::param`・`raw` で直に読むパラメータ。
+/// 部品の口（`ParamView`）を通さない読み方はここに宣言する（開発のビルドでは、宣言していない番号を読むとパニックする）。
+/// 借用の都合で配列から直に読むもの（`phase_mode`）も含める。
+pub(super) struct TrackFlow;
+
+impl ReadsParams for TrackFlow {
+    const USES: &'static [usize] = &[
+        id8(param::DECAY),
+        id8(param::RELEASE),
+        id8(param::PAN),
+        id8(param::GAIN),
+        id8(param::DUCK),
+        id8(param::REV),
+        id8(param::DLY),
+        id8(param::DRIVE),
+        id8(param::SUB),
+        id8(param::OSC2),
+        id8(param::CHO),
+        id8(param::FLANGER),
+        id8(param::PENV),
+        id8(param::PDECAY),
+        id8(param::FM_ENV),
+        id8(param::FM_DECAY),
+        id8(param::FORMANT),
+        id8(param::VOWEL),
+        id8(param::FORMANT_SHIFT),
+        id8(param::BODY),
+        id8(param::BODY_SHIFT),
+        id8(param::BOW),
+        id8(param::SCRATCH),
+        id8(param::POLY),
+        id8(param::HUMANIZE),
+        id8(param::DRIVE_TYPE),
+        id8(param::EXPR),
+        id8(param::GRAIN),
+        id8(param::HARM),
+        id8(param::BUS),
+        id16(param::TRIM),
+        id16(param::FADER),
+        id8(param::SMP),
+        id8(param::SMP_LOOP),
+        id8(param::SMP_START),
+        id8(param::RREV),
+        id8(param::RREV_LEN),
+        id8(param::GR_SRC),
+        id8(param::GR_VOICES),
+        id16(param::POLY_NORM),
+        id16(param::RESO),
+        id16(param::FATTACK),
+        id16(param::CHOKE),
+        id16(param::NOISE_AMT),
+        id16(param::STUT),
+        id16(param::SMP_END),
+        id16(param::STEP_KEY),
+        id16(param::PHASE_MODE),
+        id16(param::LAY_OF),
+        id16(param::LAY_LEVEL),
+        id16(param::LAY_PAN),
+        id16(param::LAY_SEMI),
+        id16(param::LAY_CENT),
+        id16(param::LAY_KEY_LO),
+        id16(param::LAY_KEY_HI),
+        id16(param::LAY_VEL_LO),
+        id16(param::LAY_VEL_HI),
+        id16(param::LAY_FADE),
+        id16(param::LAY_DELAY),
+        id16(param::POLY_VOICES),
+        id16(param::BMUTE),
+        id16(param::BMUTE_OPEN),
+        id16(param::BMUTE_AMT),
+        id16(param::FLUTTER),
+        id16(param::FLUTTER_RATE),
+        id16(param::GROWL),
+        id16(param::ENS),
+        id16(param::ENS_VIB),
+        id16(param::BODY_TYPE),
+        id16(param::GLIDE),
+        id16(param::GLIDE_DIP),
+        id16(param::BOW_POS),
+        id16(param::BOW_DRIFT),
+        id16(param::VBODY),
+        id16(param::SYMP),
+    ];
 }
 
 /// 表情（`expr`、0〜100）の音量の係数。100 で 1（変えない）、50 で約 -12dB、0 で無音。
@@ -352,9 +480,9 @@ mod size_tests {
     use super::*;
 
     /// 各状態の大きさの上限（バイト、64 ビットの機種。32 ビットではポインターが小さいので測らない）。
-    const CHANNEL_MAX: usize = 30_512; // `stut_dot`・`fshift_fb` のパラメータ 2 個の分で 16 バイト（ほかに `gate_hold`・`step_key`）増えた。`@wave` の波形（`UserWave`、中身はヒープ）の分で 24 バイト、パラメータ 3 個（スタッター）の分で 16 バイト増えた
-    const CHORD_SLOT_MAX: usize = 3_480;
-    const POLY_VOICE_MAX: usize = 3_952; // 音ごとの多段エンベロープ（`Mseg`）の分で 24 バイト増えた
+    const CHANNEL_MAX: usize = 32_096; // パラメータ 3 個（`comp_mix`・`trim`・`fader`）の分で 16 バイト増えた。 ドラムの 3 つ目のフィルター（`DrumState::filt3`）・チョークの状態（`choked`）とパラメータ 1 個（`choke`）の分で 24 バイト増えた。 フィルターの前の歪みの 2 倍のレートの上げ下げ（`VoiceFilter::over`、左右）の分で 496 バイト、LFO の位相・1 回だけの形（パラメータ 4 個と `Lfo::run` 2 つ）の分、コンプのパラメータ 3 個（`comp_ratio`・`comp_knee`・`comp_makeup`）の分で 16 バイト、パラメータ 2 個（`sat_os`・`fold_os`）の分で 8 バイト増えた。 LFO の行き先 3 つ（グラニュラー、`Mods::sum`）の分で 8 バイト増えた。 グラニュラーのパラメータ 2 個（`gr_fb`・`gr_quant`）の分で 8 バイト増えた。 エンベロープの段ごとの曲がり具合のパラメータ 12 個（`acurve` など）の分で 48 バイト増えた。 サンプラーの和音・ポリフォニックの音ごとの録音の位置（`OscCore::smp_pos`、8 バイト × 単音と和音の 8 音）の分で 64 バイト増えた。 ブラッシーのパラメータを 1 サンプルごとに読み直さず覚えておく分（`BrassPlay::params`）で 16 バイト増えた。 音色・奏法ごとの状態を構造体にまとめた（`DrumState`・`BrassPlay`・`BowPlay`・`PolyState`）ときの、それぞれの末尾の詰め物の分で 24 バイト増えた（項目は増やしていない）。 管の作りごとのパラメータ 2 個（`tube_air`・`tube_dark`）の分で 8 バイト増えた。ノイズで鳴らす管（`TubeBank`、中身はヒープ）への参照とパラメータ 6 個（`tube_*`）の分で 32 バイト増えた。 弓で弾く弦楽器の音作り（`BowedBody`、ヒープに置いた `Box` の参照）・つないだ音の滑りと弓を緩める状態・その倍率とパラメータ 6 個の分で 64 バイト増えた。 物理モデルの弦の質感のパラメータ 6 個（`str_exc` など・`body_type`）と、胴の係数を決めたときの種類の分で 32 バイト増えた（並びの詰め物を含む）。 アンサンブルのパラメータ 7 個（`ens_*`）の分で 24 バイト増えた。 金管の奏法（`brass.rs`）の状態・ヒープに置いたミュートのフィルターの参照・フラッターとパラメータ 13 個の分で 80 バイト増えた。 ティンパニ（`@19`）の共振器（ヒープに置いた `Box` の参照）・最後に叩いた鍵盤とパラメータ 4 個（`timp_*`）の分で 24 バイト増えた。 物理モデルの弦の遅延線（`StringBank`、中身はヒープ）への参照とパラメータ 4 個（`str_*`）の分で 24 バイト増えた。 取り込んだウェーブテーブルの表（`Arc` の参照）とパラメータ 1 個（`wt_slot`）の分で 16 バイト増えた。 層（`LayerLink`、親の乱数の状態・使い回した鍵盤・遅らせる音）とパラメータ 33 個（層・同時発音数・マクロ）の分で 176 バイト増えた。 ドリフトの格子点の表（`UniCache`）の分で 120 バイト増えた。 ユニゾンの声ごとの表（`UniCache`）の分で 184 バイト増えた。 スーパーソウの音作りのパラメータ 5 個と発音ごとの位相の状態（`phase_*`）の分で 32 バイト増えた。 `stut_dot`・`fshift_fb` のパラメータ 2 個の分で 16 バイト（ほかに `gate_hold`・`step_key`）増えた。`@wave` の波形（`UserWave`、中身はヒープ）の分で 24 バイト、パラメータ 3 個（スタッター）の分で 16 バイト増えた
+    const CHORD_SLOT_MAX: usize = 3_488; // サンプラーの音ごとの録音の位置（`OscCore::smp_pos`）の分で 8 バイト増えた
+    const POLY_VOICE_MAX: usize = 4_544; // フィルターの前の歪みの 2 倍のレートの上げ下げ（`VoiceFilter::over`）の分で 496 バイト、音ごとの LFO の 1 回だけの形（`Lfo::run`）の分で 8 バイト、音ごとの LFO 2 本（`Lfo` と今の値）の分で 32 バイト、音ごとの汎用のエンベロープ 2 つ（`ModEnv`）の分で 16 バイト、サンプラーの音ごとの録音の位置（`OscCore::smp_pos`）の分で 8 バイト、アンサンブルの奏者の値（`Player`）の分で 24 バイト、金管の奏法の音ごとの状態（`BrassState`）の分で 8 バイト、音ごとの多段エンベロープ（`Mseg`）の分で 24 バイト増えた
 
     #[test]
     fn state_sizes_do_not_grow_silently() {
@@ -376,3 +504,14 @@ mod size_tests {
         }
     }
 }
+
+/// [`Channel::extras`] の印。
+pub(super) mod extra {
+    /// 金管の奏法（ブラッシー・ミュート・フラッター・グロウル・フォール）のどれかを使う。
+    pub const BRASS: u8 = 1;
+    /// 弓の奏法（弓の揺らぎ・共鳴弦・弓のノイズ・こする音）のどれかを使う。
+    pub const BOW: u8 = 2;
+}
+
+/// `fall` の既定（24 ＝ 音程を変えない）。
+pub(super) const FALL_NONE: u32 = 24;

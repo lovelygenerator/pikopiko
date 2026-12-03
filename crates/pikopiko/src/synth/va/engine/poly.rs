@@ -12,10 +12,16 @@ use super::*;
 /// トラックで 1 つを共有する（パラフォニック）。
 pub(super) const POLYPHONY: usize = 8;
 
-/// ポリフォニック（`%poly=1`）で 1 トラックが同時に持てる音の数。和音 1 回の音数
-/// （[`POLYPHONY`]）より多いのは、ダンパーペダル（`%pedal`）で離した音が鳴り続けるため。
-/// 1 音ごとに発振器・フィルター・エンベロープを持つので、増やした分だけ計算とメモリが線形に増える。
-pub(super) const POLY_VOICES: usize = 16;
+/// ポリフォニック（`%poly=1`）で 1 トラックが持つ音の枠の数（`%poly_voices` の上限）。和音 1 回の音数
+/// （[`POLYPHONY`]）より多いのは、ダンパーペダル（`%pedal`）で離した音や余韻の長い音が鳴り続けるため。
+/// 枠はトラックを作るときに上限の数だけ確保し、使うのは `%poly_voices`（既定 16）個まで
+/// （[`poly_voices`]）。鳴っていない枠は計算しない。
+pub(super) const POLY_VOICES: usize = 20;
+
+/// `%poly_voices` で選んだ、使い回しの対象にする音の枠の数（8〜[`POLY_VOICES`]）。
+pub(super) fn poly_voices(c: &Channel) -> usize {
+    (c.raw(param::POLY_VOICES) as usize).clamp(POLYPHONY, POLY_VOICES)
+}
 
 /// 和音で足した音・外した音の音量を動かす時間（秒）。つなぎ目でプチノイズを出さない。
 pub(super) const CHORD_FADE_SECS: f32 = 0.002;
@@ -91,6 +97,16 @@ pub(super) struct PolyVoice {
     pub(super) last: [f32; 2],
     /// 多段エンベロープ（`mseg_*`）の状態（音ごと。ソースに選ばれているときだけ進める）。
     pub(super) mseg: Mseg,
+    /// 汎用のエンベロープ 1・2（`menv1_*`・`menv2_*`）の状態（音ごと。ソースに選ばれているときだけ進める）。
+    pub(super) menv: [ModEnv; 2],
+    /// 音ごとの LFO 1・2 と今の値（ポリフォニックで `lfo_key` が 1 の LFO だけ使う。音を鳴らすときに
+    /// 頭から始め、ほかの音の揺れを跳ばさない）。
+    pub(super) lfo: [Lfo; 2],
+    pub(super) lfo_value: [f32; 2],
+    /// 金管の奏法の、この音の吹く強さの追従と離してからの秒数（`brass.rs`）。
+    pub(super) brass: BrassState,
+    /// アンサンブルの奏者としての値（`ensemble.rs`。`ens` 1 なら主席の既定値）。
+    pub(super) ens: Player,
 }
 
 impl PolyVoice {
@@ -113,6 +129,11 @@ impl PolyVoice {
             age: 0,
             last: [0.0; 2],
             mseg: Mseg::NEW,
+            menv: [ModEnv::IDLE; 2],
+            lfo: [Lfo::new(0x5EED_1F0A), Lfo::new(0x1F0A_2EED)],
+            lfo_value: [0.0; 2],
+            brass: BrassState::NEW,
+            ens: Player::SOLO,
         }
     }
 
@@ -152,23 +173,31 @@ impl PolyVoice {
 /// 大きさで始まるとプチノイズになるので、ポリフォニックは [`CHORD_FADE_SECS`]（パラフォニックの
 /// 和音で音を足す時間と同じ）を渡す。単音は 0 で、`attack` 0 ならすぐ最大になる。
 /// リリースが終わって `Idle` にしたときだけ `true` を返す（呼び出し側が和音の状態などを消す）。
+///
+/// 段の曲がり具合（`acurve`・`dcurve`・`rcurve`）が既定（50）なら今までの式（立ち上がりは直線、減衰と
+/// 余韻は指数）をそのまま使い、それ以外のときだけ [`Curve`] で進める（既存の曲の音を変えないため）。
 #[inline(always)]
 pub(super) fn amp_advance(
     stage: &mut Stage,
     level: &mut f32,
-    params: &[u32; param::COUNT],
+    pv: ParamView<'_>,
     vel: u8,
+    string: bool,
     sr: f32,
     min_attack: f32,
 ) -> bool {
     let dt_s = 1.0 / sr;
     match *stage {
         Stage::Attack => {
-            let a = (params[param::ATTACK as usize] as f32 * 0.01).max(min_attack);
+            let a = (pv.raw(param::ATTACK) as f32 * 0.01).max(min_attack);
+            let curve = pv.raw(param::ACURVE);
             if a <= 0.0 {
                 *level = 1.0;
-            } else {
+            } else if curve == CURVE_DEFAULT {
                 *level += dt_s / a;
+            } else {
+                // 曲がり具合のある立ち上がり（`shape/curve.rs`）。1 に着いたら下の判定で減衰へ
+                Curve::attack(curve, a, sr).rise(level);
             }
             if *level >= 1.0 {
                 *level = 1.0;
@@ -176,13 +205,25 @@ pub(super) fn amp_advance(
             }
         }
         Stage::Decay => {
-            let target = sustain_target(params, vel);
-            let k = env_coef(params, param::DECAY, vel, sr);
-            *level += (target - *level) * k;
+            let target = sustain_target(pv, vel, string);
+            let curve = pv.raw(param::DCURVE);
+            if curve == CURVE_DEFAULT {
+                let k = env_coef(pv, param::DECAY, vel, string, sr);
+                *level += (target - *level) * k;
+            } else {
+                let secs = env_secs(pv, param::DECAY, vel, string);
+                Curve::fall(curve, secs, sr).descend(level, 1.0, target);
+            }
         }
         Stage::Release => {
-            let k = env_coef(params, param::RELEASE, vel, sr);
-            *level -= *level * k;
+            let curve = pv.raw(param::RCURVE);
+            if curve == CURVE_DEFAULT {
+                let k = env_coef(pv, param::RELEASE, vel, string, sr);
+                *level -= *level * k;
+            } else {
+                let secs = env_secs(pv, param::RELEASE, vel, string);
+                Curve::fall(curve, secs, sr).descend(level, 1.0, 0.0);
+            }
             if *level < 1e-4 {
                 *stage = Stage::Idle;
                 *level = 0.0;
@@ -195,15 +236,18 @@ pub(super) fn amp_advance(
 }
 
 /// ポリフォニックの音の音量のエンベロープを 1 サンプル進める（[`amp_advance`]。アタックは
-/// `attack` 0 でも [`CHORD_FADE_SECS`] だけかける）。
+/// `attack` 0 でも [`CHORD_FADE_SECS`] だけかける）。音ごと・毎サンプル呼ぶので、呼び出し元に
+/// 展開させる（展開されないと関数呼び出しの分だけ重くなる）。
+#[inline(always)]
 pub(super) fn amp_step(
     stage: &mut Stage,
     level: &mut f32,
-    params: &[u32; param::COUNT],
+    pv: ParamView<'_>,
     vel: u8,
+    string: bool,
     sr: f32,
 ) {
-    amp_advance(stage, level, params, vel, sr, CHORD_FADE_SECS);
+    amp_advance(stage, level, pv, vel, string, sr, CHORD_FADE_SECS);
 }
 
 /// `humanize` 100 のときの、和音の音ごとの鳴り始めの遅れの最大（秒）と、音程のばらつきの最大（セント）。
@@ -218,29 +262,65 @@ impl VaSynth {
     /// ポリフォニック（`poly` 1）のトラックの 1 サンプル。音ごとに発振器 → 弓のノイズ →
     /// フィルター → 音量のエンベロープを通して足し、重ねた数で大きさをそろえてから、
     /// 共有の音作り（[`VaSynth::shape`]）・サブオシレーター・音量を掛ける。
-    pub(super) fn poly_raw(c: &mut Channel, md: Mods, sr: f32, k: &Smoothing) -> [f32; 2] {
+    pub(super) fn poly_raw(
+        c: &mut Channel,
+        md: Mods,
+        af: &ArtFrames,
+        sr: f32,
+        bpm: f32,
+        k: &Smoothing,
+    ) -> [f32; 2] {
         let dt_s = 1.0 / sr;
         c.env.t += dt_s;
         let lfo_k = lfo_pitch_k(&md);
         let penv_amt = c.param(param::PENV) - 48.0;
         let penv_k = dsp::coef(c.param(param::PDECAY) * 0.01 / 4.0, sr);
-        let fenv_rates = EnvRates::filter(&c.params, sr);
+        let fenv_rates = EnvRates::filter(ParamView::of::<FilterEnv>(&c.params), sr);
+        // 音ごとの音量のエンベロープが読むパラメータ（トラックで共有）
+        let amp_pv = ParamView::of::<AmpEnv>(&c.params);
         let fm_amount = c.param(param::FM_ENV);
         let fm_k = dsp::coef(c.param(param::FM_DECAY) * 0.01 / 4.0, sr);
-        let (bow, scratch) = bow_amounts(c);
-        let osc2 = c.params[param::OSC2 as usize];
-        let noise_on = c.params[usize::from(param::NOISE_AMT)] > 0 || md.has(LFO_NOISE);
+        let osc2 = c.raw(param::OSC2);
+        let noise_on = c.raw(param::NOISE_AMT) > 0 || md.has(LFO_NOISE);
         let sub = c.param(param::SUB) / 100.0;
         let has_sub = sub > 0.0 && has_sub_tone(c.tone);
         let update = c.counter % FILTER_UPDATE == 0;
         c.counter = c.counter.wrapping_add(1);
-        // 多段エンベロープがスロットのソースに選ばれているときだけ、音ごとに進めて足す
-        let mseg_on = Mods::slots_used(&c.params) && Mods::source_used(&c.params, src::MSEG);
+        // 音ごとに持つソース（音量・フィルター・汎用のエンベロープ、多段エンベロープ）が、スロットの
+        // ソースに選ばれているときだけ、音ごとに進めて足す（単音の形でトラックに 1 つずつ持つものと同じ）
+        let mm = ParamView::of::<ModMatrix>(&c.params);
+        let slots = Mods::slots_used(mm);
+        let mseg_on = slots && Mods::source_used(mm, src::MSEG);
+        let amp_src = slots && Mods::source_used(mm, src::AMP_ENV);
+        let fenv_src = slots && Mods::source_used(mm, src::FILTER_ENV);
+        let menv_on = [
+            slots && Mods::menv_used(mm, 0),
+            slots && Mods::menv_used(mm, 1),
+        ];
+        let menv_rates = [0, 1].map(|n| {
+            menv_on[n].then(|| EnvRates::general(ParamView::of::<GeneralEnv>(&c.params), n, sr))
+        });
+        // 音ごとに始める LFO（`lfo_key` 1）は音ごとに持つ
+        let voice_lfos = Mods::per_voice_lfos(mm);
+        let per_voice =
+            mseg_on || amp_src || fenv_src || menv_on[0] || menv_on[1] || voice_lfos != 0;
+        // 奏法のフィルターの前のフック（ブラッシーなど）が変調を足すか。吹く強さは音ごとの音量のエンベロープで決める
+        let art_mods = art_touches_mods(af);
+        let breath = (c.vel.min(15) as f32 / 15.0) * c.param(param::EXPR).min(100.0) / 100.0;
+        // アンサンブル（`ensemble.rs`）：奏者ごとのビブラート・明るさ・位置
+        let ens_on = ensemble::players(ParamView::of::<ensemble::Ensemble>(&c.params)).is_some();
+        let ens_vib = c.param(param::ENS_VIB) / 100.0;
+        // つないだ音の移り目の滑り（`glide`）。奏者全員に同じに掛ける
+        let glide_k = c.glide_k;
 
         let (mut l, mut r, mut sub_sum) = (0.0f32, 0.0f32, 0.0f32);
+        // 押している音（ペダルで保っている音を含む）だけの音量の和と最大（余韻の音は数えない）
         let (mut total, mut loudest) = (0.0f32, 0.0f32);
         let mut active = false;
-        for v in &mut c.poly {
+        // 物理モデルは音ごとに遅延線の枠を使う（`physical.rs`）
+        let class = c.class();
+        let is_string = class == ToneClass::String;
+        for (i, v) in c.poly.voices.iter_mut().enumerate() {
             if !v.is_active() {
                 continue;
             }
@@ -251,16 +331,68 @@ impl VaSynth {
                 continue;
             }
             v.env.t += dt_s;
-            amp_step(&mut v.stage, &mut v.level, &c.params, c.vel, sr);
+            amp_step(&mut v.stage, &mut v.level, amp_pv, c.vel, is_string, sr);
             // 鍵を離す（ペダルで保っている間は押している扱い。音量のエンベロープと同じ）と余韻へ
             v.env.fenv.step(&fenv_rates, v.stage != Stage::Release);
             let mut vmd = md;
             let mut mseg_vol = 1.0;
             let mut pitch_k = lfo_k;
-            if mseg_on {
-                v.mseg.step(&c.params, sr);
-                mseg_vol = vmd.apply_source(&c.params, src::MSEG, v.mseg.value);
+            if per_voice {
+                let held = v.stage != Stage::Release;
+                if mseg_on {
+                    v.mseg.step(ParamView::of::<SeqMods>(&c.params), sr);
+                    mseg_vol *= vmd.apply_source(mm, src::MSEG, v.mseg.value);
+                }
+                if amp_src {
+                    mseg_vol *= vmd.apply_source(mm, src::AMP_ENV, v.level);
+                }
+                if fenv_src {
+                    mseg_vol *= vmd.apply_source(mm, src::FILTER_ENV, v.env.fenv.value);
+                }
+                for (n, rates) in menv_rates.iter().enumerate() {
+                    if let Some(rates) = rates {
+                        v.menv[n].step(rates, held);
+                        mseg_vol *= vmd.apply_source(mm, src::MENV1 + n, v.menv[n].value);
+                    }
+                }
+                for (n, lp) in LFOS.iter().enumerate() {
+                    if voice_lfos & (1 << n) != 0 {
+                        v.lfo_value[n] = VaSynth::run_lfo(
+                            &mut v.lfo[n],
+                            v.lfo_value[n],
+                            mm,
+                            lp,
+                            sr,
+                            bpm,
+                            k,
+                            true,
+                        );
+                        vmd.add_lfo(mm, n, v.lfo_value[n], v.env.t);
+                        if slots {
+                            mseg_vol *= vmd.apply_source(mm, src::LFO1 + n, v.lfo_value[n]);
+                        }
+                    }
+                }
                 pitch_k = lfo_pitch_k(&vmd);
+            }
+            if ens_on {
+                // 奏者ごとのビブラートの深さの違いと、ゆっくりした揺れ（トラックの LFO の音程の揺れを置き換える）
+                let src = if per_voice { &vmd } else { &md };
+                let lfo_cents = if src.has(LFO_PITCH) {
+                    src.sum[LFO_PITCH] * 200.0
+                } else {
+                    0.0
+                };
+                pitch_k = v.ens.pitch_k(lfo_cents, ens_vib, sr);
+                if v.ens.tone != 0.0 {
+                    vmd.on |= 1 << LFO_CUTOFF;
+                    vmd.sum[LFO_CUTOFF] += v.ens.tone;
+                }
+            }
+            // つないだ音の滑り（`glide`）は、押している音（高さを移した音）にだけ掛ける。離した音の余韻は
+            // 離したときの高さのまま消える
+            if v.gate {
+                pitch_k *= glide_k;
             }
             if v.cents != 0.0 {
                 pitch_k *= m::exp2(v.cents / 1200.0);
@@ -269,77 +401,99 @@ impl VaSynth {
                 pitch_k *= m::exp2(penv_amt * v.env.penv / 12.0);
                 v.env.penv -= v.env.penv * penv_k;
             }
+            // 奏法：離した後の音程と音量（フォール・ドゥイットなど。音ごと）
+            let released = v.stage == Stage::Release;
+            let (fall_k, fall_gain) = art_release(&mut voice_parts!(poly v), af, released, sr);
+            pitch_k *= fall_k;
             let dt = (v.freq * pitch_k / sr).min(0.49);
-            if matches!(c.tone, tone::FMX | tone::ADD) {
+            if tone_def(c.tone).osc.per_voice_time() {
                 // 声ごとの減衰（出だしで足す量）は、その声の鳴らしてからの秒数で決める
                 vmd.t = v.env.t;
             }
-            if c.tone == tone::FM && fm_amount > 0.0 {
+            if tone_def(c.tone).osc.uses_fm_pair() && fm_amount > 0.0 {
                 vmd.fm_env = fm_amount / 10.0 * v.env.fm_env;
                 v.env.fm_env -= v.env.fm_env * fm_k;
             }
-            let base = if c.tone == tone::NOISE {
-                let n = c.noise.next() * 0.6;
-                (n, n)
-            } else {
-                melodic(
-                    c.tone,
-                    &c.params,
-                    &mut v.osc.phases,
-                    &mut v.osc.fmx,
-                    dt,
-                    &vmd,
-                    &c.wave,
-                )
+            // 源（`pipeline.rs`）。離した音（ペダルで保っている間は押している扱い）は、弦はダンパーで止め、
+            // 管は息を止める
+            let n = NoteSrc {
+                osc: &mut v.osc,
+                slot: poly_slot(i),
+                freq: v.freq * pitch_k,
+                dt,
+                on: v.stage != Stage::Release,
             };
-            let (mut vl, mut vr) =
-                add_osc2(c.tone, &c.params, &mut v.osc.osc2, dt, &vmd, osc2, base);
-            if noise_on {
-                let n = layer_noise(&c.params, &mut c.layer_noise, &mut v.layer.noise_lp, &vmd);
-                vl += n;
-                vr += n;
-            }
-            if bow > 0.0 || scratch > 0.0 {
-                let n = v.bow.next(bow, scratch, v.env.t, sr);
-                vl += n;
-                vr += n;
-            }
-            // フィルターには、多段エンベロープを足したこの音のコピーを渡す（使わなければ全体の `md`）
-            let fmd = if mseg_on { &vmd } else { &md };
-            if update || v.fresh {
-                let note = NoteClock {
-                    freq: v.freq,
-                    age: v.env.t,
-                };
-                v.filter
-                    .update(&c.params, v.env.fenv.value, c.vel, note, fmd, sr);
-                v.fresh = false;
-            }
-            (vl, vr) = v.filter.process(&c.params, fmd, vl, vr);
-            let vk = v.level * mseg_vol;
-            v.last = [vl * vk, vr * vk];
+            let mut tc = track_ctx!(c, class, sr);
+            let base = tc.source(n, &vmd, NoiseMode::Play);
+            // 層（2 つ目の発振器 → ノイズの層）→ 奏法（源に足す音 → フィルターの前）
+            let t = v.env.t;
+            let level = v.level;
+            let mut parts = voice_parts!(poly v);
+            let x = tc.layers(&mut parts, base, dt, &vmd, osc2, noise_on);
+            let x = tc.articulate(&mut parts, af, true, t, || level * breath, x, &mut vmd);
+            // フィルターには、多段エンベロープ・奏法（ブラッシーなど）を足したこの音のコピーを渡す（使わなければ全体の `md`）
+            let fmd = if per_voice || art_mods || ens_on {
+                &vmd
+            } else {
+                &md
+            };
+            let note = NoteClock {
+                freq: v.freq,
+                age: v.env.t,
+                string: is_string,
+            };
+            let (update_v, fenv) = (update || v.fresh, v.env.fenv.value);
+            v.fresh = false;
+            let (vl, vr) = tc.filter(
+                &mut voice_parts!(poly v),
+                update_v,
+                fenv,
+                c.vel,
+                note,
+                fmd,
+                x,
+            );
+            let vk = v.level * mseg_vol * fall_gain;
+            v.last = [vl * vk * v.ens.gain[0], vr * vk * v.ens.gain[1]];
             l += v.last[0];
             r += v.last[1];
             if has_sub {
                 sub_sum += m::sin(v.layer.sub_phase * core::f32::consts::TAU) * v.level;
                 dsp::advance(&mut v.layer.sub_phase, (dt * 0.5).min(0.49));
             }
-            total += v.level;
-            loudest = loudest.max(v.level);
+            if v.stage != Stage::Release {
+                total += v.level;
+                loudest = loudest.max(v.level);
+            }
         }
-        c.poly_active = active;
+        c.poly.active = active;
 
-        // 重ねた音の数（いちばん大きい音を 1 とした音量の和）の平方根で割る。単音では割らない。
-        // 和音の全部の音が一緒に消えていく間は数が変わらないので、余韻で大きくならない
-        let n = if loudest > 0.0 { total / loudest } else { 1.0 };
+        // 押している音の数（いちばん大きい音を 1 とした音量の和）の平方根で割る。単音では割らない。
+        // 離した音の余韻は数えない（一般的なシンセと同じく、前の音の余韻で次の音が小さくならない）。
+        // 押している音がない間（和音の全部の音が一緒に消えていく間）は数を変えないので、余韻で大きくならない
+        let held = loudest > 0.0;
+        let mut n = if held { total / loudest } else { 1.0 };
+        if ens_on {
+            // アンサンブルでは、まだ出だしを待っている奏者も数に入れる（主席だけが先に大きく
+            // 鳴らないよう、人数がそろう前から人数分で割る）
+            let gated = c
+                .poly
+                .voices
+                .iter()
+                .filter(|v| v.gate && v.is_active())
+                .count() as f32;
+            n = n.max(gated);
+        }
         // `poly_norm` 100 で √n 分の 1（和音は 3dB ずつ大きくなる）、0 で割らない（音が足し算になる）
-        let target = 1.0 / m::powf(n.max(1.0), 0.5 * c.param_hi(param::POLY_NORM) / 100.0);
-        c.poly_norm += (target - c.poly_norm) * dsp::coef(POLY_NORM_SECS, sr);
-        l *= c.poly_norm;
-        r *= c.poly_norm;
-        sub_sum *= c.poly_norm;
-        if c.poly_declick != [0.0, 0.0] {
-            for (o, d) in [&mut l, &mut r].into_iter().zip(c.poly_declick.iter_mut()) {
+        if held || n > 1.0 {
+            let target = 1.0 / m::powf(n.max(1.0), 0.5 * c.param(param::POLY_NORM) / 100.0);
+            c.poly.norm += (target - c.poly.norm) * dsp::coef(POLY_NORM_SECS, sr);
+        }
+        l *= c.poly.norm;
+        r *= c.poly.norm;
+        sub_sum *= c.poly.norm;
+        if c.poly.declick != [0.0, 0.0] {
+            for (o, d) in [&mut l, &mut r].into_iter().zip(c.poly.declick.iter_mut()) {
                 *o += *d;
                 *d -= *d * k.declick;
                 if d.abs() < 1e-6 {
@@ -349,6 +503,7 @@ impl VaSynth {
         }
 
         (l, r) = Self::shape(c, &md, l, r, sr);
+        (l, r) = art_post_shape(c, af, (l, r), sr);
         if has_sub {
             l += sub_sum * sub;
             r += sub_sum * sub;
@@ -360,13 +515,27 @@ impl VaSynth {
     /// ポリフォニックで、`key` の音を鳴らし始める。空いている音を使い、なければ離した音のうち
     /// いちばん小さいもの、それもなければいちばん古い音を使い回す（途切れる分はなめらかにつなぐ）。
     /// `delay` は鳴り始めるまでのサンプル数、`cents` は音程のばらつき（どちらも `humanize`）。
-    pub(super) fn poly_start(c: &mut Channel, key: u8, delay: u32, cents: f32) {
-        let i = c
-            .poly
-            .iter()
-            .position(|v| !v.is_active())
+    pub(super) fn poly_start(c: &mut Channel, key: u8, delay: u32, cents: f32, sr: f32) -> usize {
+        // 層では、親が使い回して止めた鍵盤の音を先に使い回す（親と層で同じ音を止め、ボディだけが
+        // 残るような食い違いを防ぐ。層を使わない曲では `follow_n` は 0）
+        let n = poly_voices(c);
+        let followed = if c.link.follow_n > 0 && !c.poly.voices[..n].iter().any(|v| !v.is_active())
+        {
+            let poly = &c.poly.voices[..n];
+            c.link
+                .take_follow(|k| poly.iter().any(|v| v.is_active() && v.key == k))
+                .and_then(|k| {
+                    c.poly.voices[..n]
+                        .iter()
+                        .position(|v| v.is_active() && v.key == k)
+                })
+        } else {
+            None
+        };
+        let i = followed
+            .or_else(|| c.poly.voices[..n].iter().position(|v| !v.is_active()))
             .or_else(|| {
-                c.poly
+                c.poly.voices[..n]
                     .iter()
                     .enumerate()
                     .filter(|(_, v)| !v.gate)
@@ -374,22 +543,28 @@ impl VaSynth {
                     .map(|(i, _)| i)
             })
             .or_else(|| {
-                c.poly
+                c.poly.voices[..n]
                     .iter()
                     .enumerate()
                     .min_by_key(|(_, v)| v.age)
                     .map(|(i, _)| i)
             })
             .unwrap_or(0);
+        if c.poly.voices[i].is_active() {
+            // 鳴っている音を使い回す：層がそろえられるように、止めた鍵盤を覚える
+            let k = c.poly.voices[i].key;
+            c.link.record_steal(k);
+        }
         let tone = c.tone;
         let cents_q8 = c.cents_q8;
-        c.poly_age = c.poly_age.wrapping_add(1);
-        let age = c.poly_age;
-        let c_fattack = c.param_hi(param::FATTACK);
-        let v = &mut c.poly[i];
+        let was_active = c.poly.voices[i].is_active();
+        c.poly.age = c.poly.age.wrapping_add(1);
+        let age = c.poly.age;
+        let c_fattack = c.param(param::FATTACK);
+        let v = &mut c.poly.voices[i];
         if v.is_active() {
-            c.poly_declick[0] += v.last[0];
-            c.poly_declick[1] += v.last[1];
+            c.poly.declick[0] += v.last[0];
+            c.poly.declick[1] += v.last[1];
         }
         v.key = key;
         v.freq = key_freq(key, cents_q8);
@@ -398,7 +573,17 @@ impl VaSynth {
         v.stage = Stage::Attack;
         v.level = 0.0;
         v.env.start(c_fattack);
-        v.osc.start(tone);
+        c.phase_seq = c.phase_seq.wrapping_add(1);
+        let ctx = PhaseCtx {
+            // ほかの項目を書き換えている途中なので、`c.raw` ではなく配列の項目から直に読む
+            mode: c.params[usize::from(param::PHASE_MODE)],
+            params: &c.params,
+            freq: v.freq,
+            secs: c.phase_secs,
+            seed: c.phase_seed,
+            seq: c.phase_seq,
+        };
+        v.osc.start(tone, &ctx);
         // 音ごとに底打ち音のばらつきと打鍵のノイズの目を変える（同じ音を続けても毎回同じ波形にならない）
         v.osc.fmx.add.seed(age);
         v.layer.start();
@@ -409,7 +594,56 @@ impl VaSynth {
         v.age = age;
         v.last = [0.0; 2];
         v.mseg.start();
-        c.poly_active = true;
+        for (n, e) in v.menv.iter_mut().enumerate() {
+            e.start(c.params[usize::from(MENV_PARAMS[n][0])] as f32);
+        }
+        for (lp, (lfo, val)) in LFOS.iter().zip(v.lfo.iter_mut().zip(&mut v.lfo_value)) {
+            if c.params[lp.key as usize] > 0 {
+                lfo.restart(c.params[lp.wave as usize]);
+                *val = 0.0;
+            }
+        }
+        v.ens = Player::SOLO;
+        let freq = v.freq;
+        c.poly.active = true;
+        let class = tone_class(tone);
+        if class.is_physical() {
+            // 物理モデルを鳴らし始める（使い回した音は、今の振動に重ねる）
+            let e = Excite {
+                freq,
+                vel: c.vel,
+                fresh: !was_active,
+                seed: c.phase_seed,
+            };
+            c.phys.excite(class, poly_slot(i), &e, &c.params, sr);
+        }
+        i
+    }
+
+    /// 1 つの鍵を、アンサンブルの奏者全員で鳴らし始める（`ens` 1 なら 1 人＝今までと同じ）。
+    /// `delay`・`cents` は主席（1 人目）の遅れと音程のずれ（`humanize`）。2 人目から先は
+    /// `ens_time`・`ens_pitch`・`ens_jitter` で奏者ごとにずらす。
+    pub(super) fn ens_start(c: &mut Channel, key: u8, delay: u32, cents: f32, sr: f32) {
+        let Some(n) = ensemble::players(ParamView::of::<ensemble::Ensemble>(&c.params)) else {
+            Self::poly_start(c, key, delay, cents, sr);
+            return;
+        };
+        let seed = c.phase_seed;
+        for p in 0..n {
+            let (rt, rc) = (c.humanize.next(), c.humanize.next());
+            let (d, ct) = ensemble::onset(
+                ParamView::of::<ensemble::Ensemble>(&c.params),
+                seed,
+                p,
+                rt,
+                rc,
+                sr,
+            );
+            let i = Self::poly_start(c, key, delay + d, cents + ct, sr);
+            c.poly.voices[i].ens =
+                Player::new(ParamView::of::<ensemble::Ensemble>(&c.params), seed, p, n);
+            c.poly.voices[i].osc.rotate(ensemble::phase_offset(seed, p));
+        }
     }
 
     /// `humanize` の音程のばらつき（セント）を 1 つ引く。
@@ -428,13 +662,19 @@ impl VaSynth {
     /// `humanize` に応じて少し遅れて鳴る（1 音目は遅らせないので、拍の頭はそろう）。
     pub(super) fn poly_notes(&mut self, ch: usize, keys: &[u8], vel: u8, legato: bool) {
         let sr = self.sample_rate;
+        let secs = self.frames as f64 / sr as f64;
         let Some(c) = self.channels.get_mut(ch) else {
             return;
         };
+        c.phase_secs = secs;
+        if c.class() == ToneClass::Sampler {
+            // 音ごとに `smp` のスロットの録音を読む（音ごとの位置は鳴らし始めるときに頭へ戻る）
+            load_sampler(&self.samples, c);
+        }
         if !legato {
             c.rrev_onset = true;
             c.mod_rand = c.mod_noise.next();
-            if c.params[usize::from(param::STEP_KEY)] > 0 {
+            if c.raw(param::STEP_KEY) > 0 {
                 c.step_mod.restart();
             }
         }
@@ -447,32 +687,32 @@ impl VaSynth {
             c.clear_chord();
         }
         let keys = &keys[..keys.len().min(POLYPHONY)];
-        let pedal = c.pedal;
+        let pedal = c.poly.pedal;
         c.key = keys[0];
         c.vel = vel;
+        // トラックの音の高さ（グラニュラー・ハーモナイザー・コムなど、鳴らしている音の高さを読むエフェクト用）
+        c.freq = key_freq(c.key, c.cents_q8);
         if legato && c.gate {
-            for v in &mut c.poly {
+            for v in &mut c.poly.voices {
                 if v.gate && !keys.contains(&v.key) {
                     v.release(pedal);
                 }
             }
             for &key in keys {
-                if !c.poly.iter().any(|v| v.gate && v.key == key) {
+                if !c.poly.voices.iter().any(|v| v.gate && v.key == key) {
                     let cents = Self::humanize_cents(c);
-                    Self::poly_start(c, key, 0, cents);
+                    Self::ens_start(c, key, 0, cents, sr);
                 }
             }
             return;
         }
-        for v in &mut c.poly {
+        let silent = !c.poly.voices.iter().any(|v| v.is_active());
+        for v in &mut c.poly.voices {
             v.release(pedal);
         }
         c.gate = true;
-        for (lp, lfo) in LFOS.iter().zip([&mut c.lfo, &mut c.lfo2]) {
-            if c.params[lp.key as usize] > 0 {
-                lfo.restart(c.params[lp.wave as usize]);
-            }
-        }
+        // 音ごとに始める LFO（`lfo_key` 1）は、音ごとに持つ（`poly_start`）。トラックの LFO は
+        // 鳴っているほかの音の揺れを跳ばさないよう、頭に戻さない
         let h = c.param(param::HUMANIZE) / 100.0;
         for (i, &key) in keys.iter().enumerate() {
             let delay = if i > 0 && h > 0.0 {
@@ -482,8 +722,58 @@ impl VaSynth {
                 0
             };
             let cents = Self::humanize_cents(c);
-            Self::poly_start(c, key, delay, cents);
+            Self::ens_start(c, key, delay, cents, sr);
+        }
+        if silent && ensemble::players(ParamView::of::<ensemble::Ensemble>(&c.params)).is_some() {
+            // 無音からのアンサンブル：音量の割り算を最初から人数分にする（ならしを待つと、
+            // 主席だけが鳴る出だしが大きくなる）。鳴っている音がないので段差は出ない
+            let n = c.poly.voices.iter().filter(|v| v.gate).count().max(1) as f32;
+            c.poly.norm = 1.0 / m::powf(n, 0.5 * c.param(param::POLY_NORM) / 100.0);
         }
         c.env.t = 0.0;
+    }
+}
+
+/// ポリフォニック（`%poly=1`・アンサンブル `ens`）のトラックの状態。
+///
+/// 何のためにあるか：ポリフォニックの音と、その管理（鳴っているか・音量をそろえる係数・途切れた分・
+/// 数え上げ・ペダル）を `Channel` の中で 1 つにまとめる。
+#[derive(Clone)]
+pub(super) struct PolyState {
+    /// 音（[`POLY_VOICES`] 個）。ヒープに置く：全部で 60 KB ほどあり、トラックごとの `Channel` に直に
+    /// 持つと、最適化しないビルドでは作るときの写しでスタックを大きく使い、主スレッドのスタックが 1 MB の
+    /// Windows であふれやすい。確保するのは作るときだけで、音を作る途中では確保しない。
+    pub(super) voices: Box<[PolyVoice]>,
+    /// `voices` に鳴っている音がある（このトラックはポリフォニックで鳴らしている）。
+    pub(super) active: bool,
+    /// ダンパーペダルを踏んでいる（`%pedal`）。踏んでいる間、離した音は消えずに鳴り続ける。
+    pub(super) pedal: bool,
+    /// 単音・パラフォニックの音（トラックのエンベロープ）を、ペダルで保っている（離したがまだ消していない）。
+    /// ペダルを上げたときに消す。ポリフォニックの音は音ごとに `PolyVoice::damped` で持つ。
+    pub(super) held: bool,
+    /// 重ねた音の大きさをそろえる係数（なめらかに動かす）。
+    pub(super) norm: f32,
+    /// 使い回した音の途切れた分（左右）。短い時間で 0 に戻しながら足す。
+    pub(super) declick: [f32; 2],
+    /// 鳴らした音の数え上げ（[`PolyVoice::age`]）。
+    pub(super) age: u32,
+}
+
+impl PolyState {
+    /// `seed` はトラックの種（音ごとの乱数の列を決める）。
+    pub(super) fn new(seed: u32) -> Self {
+        PolyState {
+            voices: (0..POLY_VOICES)
+                .map(|i| {
+                    PolyVoice::new(seed ^ 0xB0B0_5EED ^ (i as u32 + 1).wrapping_mul(0x9E37_79B9))
+                })
+                .collect(),
+            active: false,
+            pedal: false,
+            held: false,
+            norm: 1.0,
+            declick: [0.0; 2],
+            age: 0,
+        }
     }
 }

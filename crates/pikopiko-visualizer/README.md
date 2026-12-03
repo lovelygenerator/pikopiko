@@ -25,7 +25,7 @@
 
 ```toml
 [dependencies]
-pikopiko-visualizer = "0.1"
+pikopiko-visualizer = "0.2"
 ```
 
 ```rust

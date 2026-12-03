@@ -97,7 +97,7 @@ fn same_samples_on_every_machine() {
 }
 
 // チャンネルごとに直流成分を除くようにして更新した（2026-11-18）
-const EXPECTED: u64 = 15008201444620474953;
+const EXPECTED: u64 = 13793857609548454297;
 
 #[test]
 fn sequencer_reproduces_the_player() {

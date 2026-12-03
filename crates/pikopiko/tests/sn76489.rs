@@ -89,7 +89,7 @@ fn same_samples_on_every_machine() {
     assert_eq!(hash(&pcm), EXPECTED, "len {}", pcm.len());
 }
 
-const EXPECTED: u64 = 8614339563585941093;
+const EXPECTED: u64 = 18147817271582956171;
 
 #[test]
 fn sequencer_reproduces_the_player() {

@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::kit::Blep;
 use crate::pitch::pitch_ratio;
 use crate::{key_to_hz, round_u32, DcBlocker, Synth};
 
@@ -32,6 +33,9 @@ pub mod param {
     pub const NOISE: u8 = 3;
     /// `%pan`：0〜16（0 = 左、8 = 中央、16 = 右）。実機にはない拡張（音源の外での振り分け）。
     pub const PAN: u8 = 4;
+    /// `%alias`：0〜1。1 で帯域制限をやめ、波形をサンプルの時点で拾うだけの前の音にする
+    /// （高い音で折り返しのざらつきが出る）。既定 0 は矩形波の段差を帯域制限する（[`Blep`](crate::kit::Blep)）。
+    pub const ALIAS: u8 = 5;
 }
 
 /// パン位置の範囲（0〜`PAN_MAX`、中央は `PAN_CENTER`）。
@@ -185,6 +189,8 @@ struct Channel {
     /// 音程のずれ（セント × 256）。ビブラートなど。
     pitch_q8: i32,
     dc: DcBlocker,
+    /// 矩形波の段差の帯域制限（`%alias` 0 のとき）。
+    blep: Blep,
 }
 
 /// AY-3-8910 系の実体。
@@ -208,6 +214,8 @@ pub struct AySynth {
     env_attack: bool,
     env_hold: bool,
     env_held: u8,
+    /// 帯域制限をやめるか（`%alias`）。
+    alias: bool,
 }
 
 impl AySynth {
@@ -221,6 +229,7 @@ impl AySynth {
             key: 69,
             pitch_q8: 0,
             dc: DcBlocker::new(sample_rate),
+            blep: Blep::NEW,
         };
         let mut synth = AySynth {
             variant: config.variant,
@@ -239,6 +248,7 @@ impl AySynth {
             env_attack: false,
             env_hold: false,
             env_held: 0,
+            alias: false,
         };
         synth.reset();
         synth
@@ -393,6 +403,73 @@ impl AySynth {
     }
 }
 
+impl AySynth {
+    /// 1 フレーム進め、チャンネルごとの音（パンと全体の倍率の前。鳴らさないチャンネルは 0）を返す。
+    /// [`Synth::next`]（混ぜた音）と [`Synth::next_tracks`]（チャンネルごとの音）が共有する。
+    fn channel_out(&mut self, audible: u32) -> [f32; 3] {
+        let clock = self.clock;
+        let sr = self.sr;
+
+        // ノイズ：17ビットLFSR、クロック ÷ (16 × 周期) で進む
+        self.noise_counter += clock;
+        let nth = 16 * ((self.regs[6] & 0x1f) as u64).max(1) * sr;
+        while self.noise_counter >= nth {
+            self.noise_counter -= nth;
+            let fb = (self.lfsr ^ (self.lfsr >> 3)) & 1;
+            self.lfsr = (self.lfsr >> 1) | (fb << 16);
+        }
+        let noise_bit = self.lfsr & 1 == 1;
+
+        // エンベロープ：1周期 = 256 × 周期 クロック
+        self.env_counter += clock;
+        let eth = (256 / self.env_steps() as u64) * self.env_period() * sr;
+        while self.env_counter >= eth {
+            self.env_counter -= eth;
+            self.step_envelope();
+        }
+        let env_amp = self.env_amplitude(self.env_level());
+
+        let mut out = [0.0f32; 3];
+        for (i, o) in out.iter_mut().enumerate().take(self.used) {
+            let period = self.tone_period(i);
+            let amp_reg = self.regs[8 + i];
+            let level = if amp_reg & 0x10 != 0 {
+                env_amp
+            } else {
+                self.fixed_amplitude(amp_reg)
+            };
+            let tone_en = self.regs[7] & (1 << i) == 0;
+            let noise_en = self.regs[7] & (8 << i) == 0;
+            let c = &mut self.ch[i];
+            let blep = !self.alias && tone_en && (noise_bit || !noise_en);
+            // トーン：半周期 = 8 × 周期 クロックごとに反転
+            c.counter += clock;
+            let tth = 8 * period * sr;
+            while c.counter >= tth {
+                c.counter -= tth;
+                c.bit = !c.bit;
+                if blep {
+                    // 反転したのは、残ったカウンタの分（クロック数 ÷ 1 サンプルのクロック数）だけ前
+                    let h = if c.bit { level } else { -level };
+                    c.blep.step(h, c.counter as f32 / clock as f32);
+                }
+            }
+            let gate = (c.bit || !tone_en) && (noise_bit || !noise_en);
+            let naive = if gate { level } else { 0.0 };
+            let naive = if self.alias {
+                naive
+            } else {
+                c.blep.process(naive)
+            };
+            let s = c.dc.process(naive);
+            if audible & (1 << i) != 0 {
+                *o = s;
+            }
+        }
+        out
+    }
+}
+
 impl Synth for AySynth {
     fn channels(&self) -> usize {
         self.used
@@ -410,7 +487,9 @@ impl Synth for AySynth {
             c.env_mode = false;
             c.pitch_q8 = 0;
             c.dc.reset();
+            c.blep = Blep::NEW;
         }
+        self.alias = false;
         self.noise_counter = 0;
         self.lfsr = 1;
         self.pans = self.pan.positions();
@@ -478,6 +557,7 @@ impl Synth for AySynth {
             }
             param::NOISE => self.regs[6] = value.clamp(1, 31) as u8,
             param::PAN => self.set_pan(ch, value.min(PAN_MAX as u32) as u8),
+            param::ALIAS => self.alias = value != 0,
             _ => {}
         }
     }
@@ -489,6 +569,7 @@ impl Synth for AySynth {
             param::ENV_PERIOD => Some(self.regs[11] as u32 | (self.regs[12] as u32) << 8),
             param::NOISE => Some(self.regs[6] as u32),
             param::PAN => (ch < 3).then(|| self.pan(ch) as u32),
+            param::ALIAS => Some(self.alias as u32),
             _ => None,
         }
     }
@@ -538,54 +619,7 @@ impl Synth for AySynth {
     }
 
     fn next(&mut self, audible: u32) -> [f32; 2] {
-        let clock = self.clock;
-        let sr = self.sr;
-
-        // ノイズ：17ビットLFSR、クロック ÷ (16 × 周期) で進む
-        self.noise_counter += clock;
-        let nth = 16 * ((self.regs[6] & 0x1f) as u64).max(1) * sr;
-        while self.noise_counter >= nth {
-            self.noise_counter -= nth;
-            let fb = (self.lfsr ^ (self.lfsr >> 3)) & 1;
-            self.lfsr = (self.lfsr >> 1) | (fb << 16);
-        }
-        let noise_bit = self.lfsr & 1 == 1;
-
-        // エンベロープ：1周期 = 256 × 周期 クロック
-        self.env_counter += clock;
-        let eth = (256 / self.env_steps() as u64) * self.env_period() * sr;
-        while self.env_counter >= eth {
-            self.env_counter -= eth;
-            self.step_envelope();
-        }
-        let env_amp = self.env_amplitude(self.env_level());
-
-        let mut out = [0.0f32; 3];
-        for (i, o) in out.iter_mut().enumerate().take(self.used) {
-            let period = self.tone_period(i);
-            let amp_reg = self.regs[8 + i];
-            let level = if amp_reg & 0x10 != 0 {
-                env_amp
-            } else {
-                self.fixed_amplitude(amp_reg)
-            };
-            let tone_en = self.regs[7] & (1 << i) == 0;
-            let noise_en = self.regs[7] & (8 << i) == 0;
-            let c = &mut self.ch[i];
-            // トーン：半周期 = 8 × 周期 クロックごとに反転
-            c.counter += clock;
-            let tth = 8 * period * sr;
-            while c.counter >= tth {
-                c.counter -= tth;
-                c.bit = !c.bit;
-            }
-            let gate = (c.bit || !tone_en) && (noise_bit || !noise_en);
-            let s = c.dc.process(if gate { level } else { 0.0 });
-            if audible & (1 << i) != 0 {
-                *o = s;
-            }
-        }
-
+        let out = self.channel_out(audible);
         // 各チャンネルを 0.5 倍してから、パン位置に応じて左右に振り分ける。
         // 全チャンネルが中央（8）なら左右とも (A + B + C) × 0.5 で、モノラルと同じ値になる。
         let g = 0.5;
@@ -598,11 +632,42 @@ impl Synth for AySynth {
         }
         [l, r]
     }
+
+    fn next_tracks(&mut self, audible: u32, dst: &mut [[f32; 2]]) -> bool {
+        // `next` と同じ音を、パンを掛けたまま混ぜずにチャンネルごとに出す
+        let out = self.channel_out(audible);
+        for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(self.pans.iter()) {
+            let (gl, gr) = pan_gains(*pan);
+            *d = [s * 0.5 * gl, s * 0.5 * gr];
+        }
+        true
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 帯域制限（`%alias` 0、既定）は、高い音の折り返しを減らす。48kHz で c8（約 4186Hz）の矩形波の
+    /// 9 倍音（約 37.7kHz）は 10.3kHz に折り返す。
+    #[test]
+    fn band_limiting_reduces_aliasing() {
+        let alias_energy = |alias: u32| {
+            let mut c = AySynth::new(AyConfig::ay(), 48_000, 1);
+            c.set_param(0, param::ALIAS, alias);
+            c.note_on(0, 108, 15);
+            let mut x = [0.0f32; 48_000];
+            for s in x.iter_mut() {
+                *s = c.next(u32::MAX)[0];
+            }
+            let f0 = c.clock as f32 / (16.0 * c.tone_period(0) as f32);
+            let a = (9.0 * f0) % 48_000.0;
+            let alias_hz = if a > 24_000.0 { 48_000.0 - a } else { a };
+            crate::kit::blep::tone_at(&x[4_800..], alias_hz, 48_000.0)
+        };
+        let (raw, clean) = (alias_energy(1), alias_energy(0));
+        assert!(clean * 3.0 < raw, "{raw} → {clean}");
+    }
 
     #[test]
     fn registers_follow_note_events() {

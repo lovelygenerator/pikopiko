@@ -36,8 +36,48 @@ pub(crate) mod text_table {
 }
 
 mod adapter;
+mod mix;
 pub mod presets;
 
 pub use pikopiko_runtime::synth::sfx::*;
 
 pub use adapter::{SfxSynth, SFX};
+
+/// 効果音全体をステレオで書き出す（PC 用。パンとトラックのミキサー（全体のリミッターなど）を含み、音源で
+/// `v15` で鳴らしたときと同じ音）。長さは合成エンジンが鳴り終わるまでとミキサーの余韻。
+///
+/// 合成エンジンだけの音（整数・モノラル。マイコンと同じ音）は [`render_mono`]・[`render_vec`]。こちらは音源と
+/// 同じトラックのミキサーを 1 トラックで通す。マスターのリミッターの先読みの分だけ音が遅れて出るので、
+/// その分を頭から削って、鳴らし始めをそろえる。
+pub fn render(p: &SfxParams, sample_rate: u32) -> Vec<[f32; 2]> {
+    let sr = sample_rate.max(1);
+    let mut voice = Voice::new();
+    let mut mixer = crate::mixer::TrackMixer::new(sr, 1);
+    let mut tp = crate::mixer::param::defaults(false);
+    let sp = crate::mixer::attach::synth_defaults();
+    mix::apply_patch(p, &mut tp);
+    voice.start(p, sr, 0);
+    let bpm = 120.0;
+    let tail = mixer.tail_secs(0.0, core::iter::once(&tp[..]), &sp, bpm);
+    let tail = (tail * sr as f32) as usize;
+    let lat = mixer.latency_frames() as usize;
+    let mut out = Vec::with_capacity(voice.remaining() as usize + tail);
+    let mut step = |s: f32| {
+        mixer.process(
+            |_| Some(crate::mixer::Strip::plain([s, s], &tp)),
+            &sp,
+            u32::MAX,
+            bpm,
+        )
+    };
+    // 合成エンジンは `min_freq` などで見積もりより早く鳴り終わることがあるので、鳴っている間だけ進め、
+    // その後にミキサーの余韻を足す
+    while voice.is_active() {
+        out.push(step(voice.next_sample() as f32 / 32768.0));
+    }
+    for _ in 0..tail + lat {
+        out.push(step(0.0));
+    }
+    out.drain(..lat.min(out.len()));
+    out
+}

@@ -52,7 +52,7 @@ cli-play-arg-looping = ずっと繰り返す（Ctrl-C で止める）
 cli-play-arg-loops = N 回繰り返す（1〜1000）
 cli-play-arg-buffer = 出力のバッファの大きさ（フレーム数、16〜16384）
 
-cli-tone-arg-category = 音色の種類（lead、pluck、pad、chord、bell、keys、vocal、strings、guitar、bass、kick、snare、hat、crash、tom、fx）
+cli-tone-arg-category = 音色の種類（lead、pluck、pad、chord、bell、keys、vocal、strings、guitar、bass、kick、snare、hat、crash、tom、fx、perc、brass）
 cli-tone-arg-file = 音色を書いたファイル（最後の行が @n %… か $名前 = … のマクロの行、その前に @env などの定義や #include を置ける。音色集の音色は $名前 だけでよい。- なら標準入力）
 cli-tone-arg-synth = 鳴らす音源（既定 va）
 cli-tone-arg-output = 測るために鳴らした音も WAV に書き出す（名前が .mp3 で終われば MP3）
@@ -144,6 +144,7 @@ cli-tone-ok = 目安の中に収まっている
 cli-tone-out = 目安から外れた: { $metric } = { $value }（目安 { $range }）
 cli-tone-gain = 目安の音量まで { $db } dB（%gain={ $gain }。今の %gain に { $factor } を掛けた値）
 cli-tone-gain-none = この音源には %gain がない（音量は曲の v で決める）。音量・最大値・帯域の割合は目安と比べていない
+cli-tone-layer-gain = 層 { $layer }：%gain={ $gain }（層の %gain に同じ倍率を掛けた値）
 cli-tone-similar = 近い音色: { $name }（距離 { $distance }）
 cli-tone-too-close = 似すぎ: { $name }（距離 { $distance }。別の音色にするなら、もっと離す）
 cli-tone-wrote = 試聴の音を { $path } に書き出した

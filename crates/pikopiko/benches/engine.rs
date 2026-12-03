@@ -132,7 +132,7 @@ fn bench_mixer(c: &mut Criterion) {
     g.throughput(Throughput::Elements((RATE as usize * SECS) as u64));
     for n in [8usize, 32] {
         g.bench_function(format!("basic_x{n}"), |b| {
-            let (mut handle, mut mixer) = pikopiko::player::mixer::mixer(RATE);
+            let (mut handle, mut mixer) = pikopiko::mixer::mixer(RATE);
             for _ in 0..n {
                 handle.play_looped(s.clone()).unwrap();
             }

@@ -41,14 +41,28 @@ pub mod kind {
     pub const FX: &str = "fx";
     /// 弦楽器（ヴァイオリン・チェロ・合奏・ピチカート。胴の共鳴と弓のノイズ）。
     pub const STRINGS: &str = "strings";
+    /// 音程のある打楽器（ティンパニ）。ドラムキットとは別。
+    pub const PERC: &str = "perc";
+    /// 金管（ブラッシー・フォール・ミュートを使ったトランペット・ホルン・トロンボーン・セクション）。
+    pub const BRASS: &str = "brass";
     /// すべての種類（一覧の並べ方の順）。
     pub const ALL: &[&str] = &[
-        LEAD, GUITAR, PLUCK, PAD, CHORD, BELL, KEYS, VOCAL, STRINGS, BASS, DRUM, FX,
+        LEAD, GUITAR, PLUCK, PAD, CHORD, BELL, KEYS, VOCAL, STRINGS, BRASS, BASS, DRUM, PERC, FX,
     ];
 }
 
-const fn preset(name: &'static str, kind: &'static str, body: &'static str) -> Preset {
-    Preset { name, kind, body }
+const fn preset(
+    name: &'static str,
+    kind: &'static str,
+    body: &'static str,
+    defs: &'static [&'static str],
+) -> Preset {
+    Preset {
+        name,
+        kind,
+        body,
+        defs,
+    }
 }
 
 /// すべてのプリセット。組み込みの音色集（`tones/va/*.mml`、[`crate::synth::tones::va::FILES`]）の音色を
@@ -62,10 +76,16 @@ pub fn find(name: &str) -> Option<&'static Preset> {
 }
 
 /// すべてのプリセットのマクロの定義を、1 行ずつ並べた文字列（曲の先頭にそのまま貼れる）。
+/// プリセットが使う定義の行（[`Preset::defs`]）を先に、重ねずに並べる。
 pub fn all_macro_lines() -> String {
-    PRESETS
-        .iter()
-        .map(|p| p.macro_line())
-        .collect::<Vec<_>>()
-        .join("\n")
+    let mut lines: Vec<String> = Vec::new();
+    for p in PRESETS {
+        for d in p.defs {
+            if !lines.iter().any(|l| l == d) {
+                lines.push(d.to_string());
+            }
+        }
+    }
+    lines.extend(PRESETS.iter().map(|p| p.macro_line()));
+    lines.join("\n")
 }

@@ -40,6 +40,9 @@ impl Synth for Routed {
     fn prepare_tone(&mut self, tone: u8) {
         self.inner.prepare_tone(tone)
     }
+    fn prepare_param(&mut self, ch: usize, param: u16, value: u32) {
+        self.inner.prepare_param(ch, param, value)
+    }
     fn set_wave(&mut self, ch: usize, wave: &[i8]) {
         route!(self, set_wave(ch, wave))
     }
@@ -78,6 +81,15 @@ impl Synth for Routed {
     }
     fn latency_frames(&self) -> u32 {
         self.inner.latency_frames()
+    }
+    fn set_master_limiter(&mut self, on: bool) {
+        self.inner.set_master_limiter(on)
+    }
+    fn route_out(&mut self, track: usize, slot: Option<u8>) -> bool {
+        self.inner.route_out(track, slot)
+    }
+    fn outs(&self) -> &[[f32; 2]] {
+        self.inner.outs()
     }
     fn param(&self, ch: usize, param: u8) -> Option<u32> {
         self.inner.param(ch, param)
@@ -130,6 +142,7 @@ impl Player {
         }
         // 効果音が使う音色も、鳴らす前に知らせる
         super::announce_tones(self.synth.inner.as_mut(), sfx);
+        super::announce_params(self.synth.inner.as_mut(), sfx, true);
         let data = crate::export::binary::encode(sfx)
             .map_err(|_| SfxError::Encode)?
             .into_boxed_slice();

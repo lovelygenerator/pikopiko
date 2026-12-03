@@ -3,7 +3,7 @@
 //! 層を重ねた厚い効果音（レーザー、ブラスター、爆発、打撃、アイテム、UI 音、風切り音、
 //! チャージ、電撃）を作る。1 つの音（パッチ）は 4 つの層の和で、層ごとに音源（正弦波・三角波・
 //! 鋸歯状波・矩形波・ノイズ・金属音）、音量のエンベロープ、音の高さの掃引、フィルター
-//! （周波数の掃引つき）、遅れを持つ。全体にディストーション・リバーブ・リミッターをかける。
+//! （周波数の掃引つき）、遅れを持つ。歪み・音量・パン・リバーブ・リミッターは、音源によらないトラックのミキサーがかける。
 //!
 //! 2 つの層でできている（レトロ系の `sfx` と同じ形）。
 //!
@@ -40,6 +40,7 @@ mod gen;
 /// 決定的な数学関数（`libm`）。音源共通の部品から使う。
 use pikopiko_runtime::kit::m;
 mod engine;
+mod mix;
 mod params;
 pub mod presets;
 
@@ -51,21 +52,36 @@ pub use params::{
     COUNT, LAYERS, LAYER_PARAMS, PARAMS,
 };
 
-use engine::{reverb_tail_secs, Limiter, Track};
+use engine::Track;
 
-/// 効果音全体をステレオで書き出す（パン・リバーブの余韻・リミッターを含む。音源で
-/// `v15` で鳴らしたときと同じ音）。長さは [`HdParams::length_samples`] とリバーブの余韻。
+/// 効果音全体をステレオで書き出す（歪み・音量・パン・リバーブの余韻・リミッターを含む。音源で
+/// `v15` で鳴らしたときと同じ音）。長さは [`HdParams::length_samples`] とミキサーの余韻。
+///
+/// 音源と同じトラックのミキサーを 1 トラックで使う。マスターのリミッターの先読みの分だけ音が遅れて出るので、
+/// その分を頭から削って、鳴らし始めをそろえる。
 pub fn render(p: &HdParams, sample_rate: u32) -> Vec<[f32; 2]> {
     let sr = sample_rate.max(1);
     let mut track = Track::new(sr);
-    let mut lim = Limiter::new(sr);
+    let mut mixer = crate::mixer::TrackMixer::new(sr, 1).with_rev_gain(mix::REV_GAIN);
+    let mut tp = crate::mixer::param::defaults(false);
+    let mut sp = mix::synth_defaults();
+    mix::apply_patch(p, &mut tp, &mut sp);
     track.start(p, 0.0);
-    let mut len = p.length_samples(sr) as usize;
-    if p.get(master::REV) > 0 {
-        len += (reverb_tail_secs(p.get(master::REV_SIZE) as f32 / 100.0) * sr as f32) as usize;
-    }
-    (0..len)
-        .map(|_| lim.process(track.next(1.0, true)))
+    let bpm = 120.0;
+    let tail = mixer.tail_secs(0.0, core::iter::once(&tp[..]), &sp, bpm);
+    let len = p.length_samples(sr) as usize + (tail * sr as f32) as usize;
+    let lat = mixer.latency_frames() as usize;
+    (0..len + lat)
+        .map(|_| {
+            let s = track.next(1.0);
+            mixer.process(
+                |_| Some(crate::mixer::Strip::plain([s, s], &tp)),
+                &sp,
+                u32::MAX,
+                bpm,
+            )
+        })
+        .skip(lat)
         .collect()
 }
 

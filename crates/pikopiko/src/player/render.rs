@@ -85,9 +85,32 @@ impl Player {
     /// `out` を埋め、曲（と余韻・効果音）が終わる前に書いたフレーム数を返す。残りは無音で埋まる。
     /// 事前レンダリングで、曲の終わりのちょうどの長さを知りたいときに使う。リアルタイム安全。
     pub fn render_counted(&mut self, out: &mut [[f32; 2]]) -> usize {
+        self.render_split(out, &mut [], 0)
+    }
+
+    /// `main` に曲の全体の音を、`outs` に曲の出口（[`Song::outs`]）の音を書く。リアルタイム安全。
+    ///
+    /// `outs` はフレームごとに出口の数ずつ並べる（`outs[フレーム × 出口の数 + 出口の番号]`、長さは
+    /// `main.len() × song().outs.len()`。短ければ入る分だけ書く）。出口の音は、[`Player::route_out`] でつないだ
+    /// 出口だけが入り（つないでいない出口は 0 で、その音は `main` に混ざったまま）、`main` と同じく全体の音量
+    /// （[`Command::SetVolume`]）を掛ける。`main` と違い ±1 には収めない（混ぜた後で収めるため）。
+    ///
+    /// 何のためにあるか：ゲーム全体のミキサーが、曲の一部を別のバスへ出すため。出口を持たない曲・出口に
+    /// つないでいない曲では [`Player::render`] と同じ音になる。
+    pub fn render_outs(&mut self, main: &mut [[f32; 2]], outs: &mut [[f32; 2]]) -> usize {
+        let stride = self.song.outs.len().min(MAX_OUTS);
+        self.render_split(main, outs, stride)
+    }
+
+    fn render_split(
+        &mut self,
+        out: &mut [[f32; 2]],
+        outs: &mut [[f32; 2]],
+        stride: usize,
+    ) -> usize {
         if self.sfx.is_empty() {
             let mut none: [Option<(usize, SfxSeq<'_>)>; MAX_SFX] = [None, None, None, None];
-            return self.render_frames(out, &mut none);
+            return self.render_frames(out, outs, stride, &mut none);
         }
         // 効果音のシーケンサーに、このブロックの間だけ曲データを付ける（確保しない）
         let sfx = std::mem::take(&mut self.sfx);
@@ -102,7 +125,7 @@ impl Player {
                     .map(|s| (e, s));
             }
         }
-        let produced = self.render_frames(out, &mut bound);
+        let produced = self.render_frames(out, outs, stride, &mut bound);
         for (e, seq) in bound.into_iter().flatten() {
             seqs[e] = Some(seq.unbind());
         }
@@ -118,127 +141,151 @@ impl Player {
     pub(super) fn render_frames(
         &mut self,
         out: &mut [[f32; 2]],
+        outs: &mut [[f32; 2]],
+        stride: usize,
         sfx: &mut [Option<(usize, SfxSeq<'_>)>; MAX_SFX],
     ) -> usize {
         if self.preroll > 0 && matches!(self.state, State::Playing) {
             let mut scratch = [[0.0f32; 2]; 256];
             while self.preroll > 0 {
                 let n = (self.preroll as usize).min(scratch.len());
-                self.render_frames_inner(&mut scratch[..n], sfx);
+                self.render_frames_inner(&mut scratch[..n], &mut [], 0, sfx);
                 self.preroll -= n as u32;
             }
         }
-        self.render_frames_inner(out, sfx)
+        self.render_frames_inner(out, outs, stride, sfx)
     }
 
+    /// `out` を埋める。`outs` は曲の出口（[`Song::outs`]）の音を書く所で、フレームごとに出口の数（`stride`）ずつ
+    /// 並べる（`outs[フレーム × stride + 出口]`）。`stride` が 0 なら出口の音は書かない（つないだ出口の音は捨てる）。
     fn render_frames_inner(
         &mut self,
         out: &mut [[f32; 2]],
+        outs: &mut [[f32; 2]],
+        stride: usize,
         sfx: &mut [Option<(usize, SfxSeq<'_>)>; MAX_SFX],
     ) -> usize {
         let mut produced = 0;
         // テンポは 1/1000 BPM なので、分母も 1000 倍する（整数の比のまま、誤差なし）
         let denom = 60 * self.sample_rate as u64 * SCALE_ONE * 1000;
-        for frame in out.iter_mut() {
-            match self.state {
-                State::Paused => {
+        for (i, frame) in out.iter_mut().enumerate() {
+            self.last_outs = [[0.0; 2]; MAX_OUTS];
+            if self.render_frame(frame, sfx, denom) {
+                produced += 1;
+            }
+            if let Some(dst) = outs.get_mut(i * stride..(i + 1) * stride) {
+                dst.copy_from_slice(&self.last_outs[..stride]);
+            }
+        }
+        produced
+    }
+
+    /// 1 フレームを作る。曲（と余韻・効果音）が鳴っている間のフレームなら `true`。
+    fn render_frame(
+        &mut self,
+        frame: &mut [f32; 2],
+        sfx: &mut [Option<(usize, SfxSeq<'_>)>; MAX_SFX],
+        denom: u64,
+    ) -> bool {
+        let mut produced = false;
+        match self.state {
+            State::Paused => {
+                *frame = [0.0, 0.0];
+                return produced;
+            }
+            State::Finished => {
+                // BGM は終わっても、効果音とショットは鳴らす
+                if self.sfx_active() || self.shots_active() {
+                    self.step_sfx(sfx);
+                    *frame = self.mix();
+                    produced = true;
+                } else {
                     *frame = [0.0, 0.0];
-                    continue;
                 }
-                State::Finished => {
-                    // BGM は終わっても、効果音とショットは鳴らす
+                return produced;
+            }
+            State::Tail => {
+                self.step_sfx(sfx);
+                *frame = self.mix();
+                produced = true;
+                self.tail_left = self.tail_left.saturating_sub(1);
+                if self.tail_left == 0 {
+                    self.state = State::Finished;
+                }
+                return produced;
+            }
+            State::Playing => {}
+        }
+        if let Some((m, JumpAt::Beat | JumpAt::Bar, due)) = self.pending_jump {
+            if self.tick >= due {
+                self.jump(m);
+            }
+        }
+        self.process_events();
+        self.pass_points();
+        if self.tick >= self.end_tick() {
+            let may_loop = self.looping && self.loop_limit.is_none_or(|n| self.loops_done < n);
+            if let Some((m, _, _)) = self.pending_jump {
+                // 待っている移動は、曲の終わりで（ループや終わりの代わりに）
+                self.jump(m);
+                self.state = State::Playing;
+                self.process_events();
+                self.pass_points();
+            } else if may_loop {
+                self.loops_done = self.loops_done.saturating_add(1);
+                let to = self.song.loop_tick.unwrap_or(self.range_start);
+                self.seek(to);
+                self.state = State::Playing;
+                self.notices.push(Notice::Looped(self.loops_done));
+                self.process_events();
+                self.pass_points();
+            } else {
+                for ch in 0..self.synth.channels() {
+                    self.synth.note_off(ch);
+                }
+                self.env.fill(EnvChannel::with_frame_hz(self.song.frame_hz));
+                self.duty
+                    .fill(DutyChannel::with_frame_hz(self.song.frame_hz));
+                self.pitch
+                    .fill(PitchChannel::with_frame_hz(self.song.frame_hz));
+                self.sounding.fill(None);
+                self.rebuild_sounding();
+                self.notices.push(Notice::Finished);
+                self.tail_left = self.synth.tail_frames();
+                if self.tail_left == 0 {
+                    self.state = State::Finished;
                     if self.sfx_active() || self.shots_active() {
                         self.step_sfx(sfx);
                         *frame = self.mix();
-                        produced += 1;
+                        produced = true;
                     } else {
                         *frame = [0.0, 0.0];
                     }
-                    continue;
+                    return produced;
                 }
-                State::Tail => {
-                    self.step_sfx(sfx);
-                    *frame = self.mix();
-                    produced += 1;
-                    self.tail_left = self.tail_left.saturating_sub(1);
-                    if self.tail_left == 0 {
-                        self.state = State::Finished;
-                    }
-                    continue;
+                // 余韻を鳴らす（このフレームから）
+                self.state = State::Tail;
+                self.step_sfx(sfx);
+                *frame = self.mix();
+                produced = true;
+                self.tail_left -= 1;
+                if self.tail_left == 0 {
+                    self.state = State::Finished;
                 }
-                State::Playing => {}
+                return produced;
             }
-            if let Some((m, JumpAt::Beat | JumpAt::Bar, due)) = self.pending_jump {
-                if self.tick >= due {
-                    self.jump(m);
-                }
-            }
-            self.process_events();
-            self.pass_points();
-            if self.tick >= self.end_tick() {
-                let may_loop = self.looping && self.loop_limit.is_none_or(|n| self.loops_done < n);
-                if let Some((m, _, _)) = self.pending_jump {
-                    // 待っている移動は、曲の終わりで（ループや終わりの代わりに）
-                    self.jump(m);
-                    self.state = State::Playing;
-                    self.process_events();
-                    self.pass_points();
-                } else if may_loop {
-                    self.loops_done = self.loops_done.saturating_add(1);
-                    let to = self.song.loop_tick.unwrap_or(self.range_start);
-                    self.seek(to);
-                    self.state = State::Playing;
-                    self.notices.push(Notice::Looped(self.loops_done));
-                    self.process_events();
-                    self.pass_points();
-                } else {
-                    for ch in 0..self.synth.channels() {
-                        self.synth.note_off(ch);
-                    }
-                    self.env.fill(EnvChannel::with_frame_hz(self.song.frame_hz));
-                    self.duty
-                        .fill(DutyChannel::with_frame_hz(self.song.frame_hz));
-                    self.pitch
-                        .fill(PitchChannel::with_frame_hz(self.song.frame_hz));
-                    self.sounding.fill(None);
-                    self.rebuild_sounding();
-                    self.notices.push(Notice::Finished);
-                    self.tail_left = self.synth.tail_frames();
-                    if self.tail_left == 0 {
-                        self.state = State::Finished;
-                        if self.sfx_active() || self.shots_active() {
-                            self.step_sfx(sfx);
-                            *frame = self.mix();
-                            produced += 1;
-                        } else {
-                            *frame = [0.0, 0.0];
-                        }
-                        continue;
-                    }
-                    // 余韻を鳴らす（このフレームから）
-                    self.state = State::Tail;
-                    self.step_sfx(sfx);
-                    *frame = self.mix();
-                    produced += 1;
-                    self.tail_left -= 1;
-                    if self.tail_left == 0 {
-                        self.state = State::Finished;
-                    }
-                    continue;
-                }
-            }
-            self.tick_envelopes();
-            self.tick_duty();
-            self.tick_pitch();
-            self.step_sfx(sfx);
-            *frame = self.mix();
-            produced += 1;
+        }
+        self.tick_envelopes();
+        self.tick_duty();
+        self.tick_pitch();
+        self.step_sfx(sfx);
+        *frame = self.mix();
+        produced = true;
 
-            self.acc += self.tempo as u64 * self.song.ppq as u64 * self.tempo_scale;
-            if self.acc >= denom {
-                self.tick += self.acc / denom;
-                self.acc %= denom;
-            }
+        self.acc += self.tempo as u64 * self.song.ppq as u64 * self.tempo_scale;
+        if self.acc >= denom {
+            self.tick += self.acc / denom;
+            self.acc %= denom;
         }
         produced
     }
@@ -258,6 +305,13 @@ impl Player {
         if let Some([sl, sr]) = shots {
             l += sl;
             r += sr;
+        }
+        if self.outs_routed != 0 {
+            // 出口へ分けた音（つないだ出口だけ。全体の音量は掛け、±1 には収めない）
+            let v = self.volume;
+            for (dst, src) in self.last_outs.iter_mut().zip(self.synth.outs()) {
+                *dst = [src[0] * v, src[1] * v];
+            }
         }
         [
             (l * self.volume).clamp(-1.0, 1.0),

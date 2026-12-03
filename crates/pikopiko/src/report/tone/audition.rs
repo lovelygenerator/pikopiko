@@ -70,6 +70,15 @@ pub struct ToneReport {
     /// 範囲の端で止まったときは、書き込んでも目安に届かない。音源に `%gain` がないときは `None`。
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub gain: Option<u32>,
+    /// 層（`@layer2 名前`・`@layer3 名前`）のある音色で、層ごとの目安にそろえる `%gain` の値。
+    ///
+    /// トラックの `%gain`（[`ToneReport::gain`]）は層 1 にだけ効き、層は自分の `%gain` で音量が
+    /// 決まる。音色全体の音量を目安にそろえるには、層の `%gain` にも同じ倍率（`gain_factor`）を掛ける
+    /// 必要があるので、その値を層ごとに返す（`gain` と同じく、層に書いた `%gain`（書いていなければ
+    /// 既定値）に倍率を掛けて範囲に収めた整数）。層がない・音源に `%gain` がないときは空で、JSON には
+    /// 出さない。
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub layer_gains: Vec<LayerGain>,
     /// 同じ種類の既存の音色のうち近いもの（距離の近い順。[`similar`]）。[`report`] は空で返し、
     /// 比べる相手を持つ使う側（`synth::tones::compare` など）が埋める。
     pub similar: Vec<Similar>,
@@ -84,6 +93,17 @@ pub struct ToneReport {
     /// 書き出した波形のサンプルレート（Hz）。
     #[cfg_attr(feature = "serde", serde(skip))]
     pub sample_rate: u32,
+}
+
+/// 層の目安にそろえる `%gain` の値（[`ToneReport::layer_gains`]）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
+pub struct LayerGain {
+    /// 層の番号（`@layer2` なら 2、`@layer3` なら 3）。
+    pub layer: u8,
+    /// その層の定義に書き込む `%gain` の値。
+    pub gain: u32,
 }
 
 /// 試聴で測るときの設定（[`audition_with`]・[`report_with`]）。既定（`Default`）は [`audition`]・
@@ -177,6 +197,14 @@ pub fn report_with(
         category.fundamental_hz(),
         &edges,
     );
+    if let Some(held) = first_note_held(song) {
+        // 立ち上がりは、最初の音を最後まで伸ばした曲で測る（旋律では、短い音で途中までしか
+        // 上がらないことや、ポリフォニックで前の音の余韻が次の音に重なって包絡が下がらないことで、
+        // 音色の立ち上がりと違う値になるため）
+        let samples = crate::synth::render(&held, sample_rate, 0);
+        metrics.attack_ms =
+            measure(&samples, sample_rate, release, category.fundamental_hz()).attack_ms;
+    }
     if options.alias {
         let (alias_db, rate_diff) = alias(song, &samples, sample_rate);
         metrics.alias_db = Some(alias_db);
@@ -185,18 +213,33 @@ pub fn report_with(
     let mut deviations = category.check(&metrics);
     let gain_param = crate::synth::find(crate::synth::ALL, &song.synth.name)
         .and_then(|spec| Some((spec.param_index(GAIN_PARAM)?, spec)));
+    let mut layer_gains = Vec::new();
     let (gain_db, gain_factor, gain) = match gain_param {
         Some((idx, spec)) => {
             let db = round(f64::from(category.target_loud_db() - metrics.loud_db), 10.0);
             let factor = 10f64.powf(db / 20.0);
             let info = &spec.params[idx];
-            let current = first_param(song, idx).unwrap_or(info.default);
-            let suggested =
-                ((f64::from(current) * factor).round() as u32).clamp(info.min, info.max);
+            let scaled = |track: usize| {
+                let current = first_param(song, track, idx).unwrap_or(info.default);
+                ((f64::from(current) * factor).round() as u32).clamp(info.min, info.max)
+            };
+            // 層はトラック A の後ろに `A:2`・`A:3` の名前で置かれる（`Song::layer_parent`）
+            for track in 1..song.tracks.len() {
+                if song.layer_parent(track) == Some(0) {
+                    let layer = song.tracks[track]
+                        .rsplit_once(':')
+                        .and_then(|(_, n)| n.parse().ok())
+                        .unwrap_or(0);
+                    layer_gains.push(LayerGain {
+                        layer,
+                        gain: scaled(track),
+                    });
+                }
+            }
             (
                 Some(db as f32),
                 Some(round(factor, 100.0) as f32),
-                Some(suggested),
+                Some(scaled(0)),
             )
         }
         None => {
@@ -211,6 +254,7 @@ pub fn report_with(
         gain_db,
         gain_factor,
         gain,
+        layer_gains,
         similar: Vec::new(),
         mml,
         samples,
@@ -221,6 +265,32 @@ pub fn report_with(
 
 /// 試聴フレーズの各音の頭（`NoteOn`・和音）と終わり（`NoteOff`）のフレーム。試聴フレーズは
 /// t120 の一定のテンポ（[`audition_mml`]）なので、tick をそのまま秒に直す。
+/// 最初の音（単音か和音）だけを、最後の音を離すところまで伸ばした曲（立ち上がりを測るため）。
+/// 2 つ目から先の音と、最後のもの以外の `NoteOff` を除く（音色を決めるイベントは残す）。
+/// 音が 1 つもなければ `None`。
+fn first_note_held(song: &crate::Song) -> Option<crate::Song> {
+    use crate::EventKind;
+    let is_note = |k: &EventKind| matches!(k, EventKind::NoteOn { .. } | EventKind::Chord { .. });
+    let first = song.events.iter().position(|e| is_note(&e.kind))?;
+    let last_off = song
+        .events
+        .iter()
+        .rposition(|e| matches!(e.kind, EventKind::NoteOff));
+    let mut held = song.clone();
+    held.events = song
+        .events
+        .iter()
+        .enumerate()
+        .filter(|(i, e)| match e.kind {
+            EventKind::NoteOn { .. } | EventKind::Chord { .. } => *i == first,
+            EventKind::NoteOff => Some(*i) == last_off,
+            _ => true,
+        })
+        .map(|(_, e)| *e)
+        .collect();
+    Some(held)
+}
+
 fn note_edges(song: &crate::Song, sample_rate: u32) -> Vec<usize> {
     use crate::EventKind;
     let frames_per_tick = f64::from(sample_rate) * 0.5 / f64::from(crate::PPQ);
@@ -278,18 +348,18 @@ fn alias(song: &crate::Song, samples: &[[f32; 2]], sample_rate: u32) -> (f32, Op
     (round(alias_db, 10.0) as f32, rate_diff)
 }
 
-/// トラック A の最初の音より前（同じ位置を含む）に書いた、パラメータ `idx` の最後の値。
-fn first_param(song: &crate::Song, idx: usize) -> Option<u32> {
+/// トラック `track` の最初の音より前（同じ位置を含む）に書いた、パラメータ `idx` の最後の値。
+fn first_param(song: &crate::Song, track: usize, idx: usize) -> Option<u32> {
     use crate::EventKind;
     let first_note = song
         .events
         .iter()
-        .filter(|e| e.track == 0)
+        .filter(|e| usize::from(e.track) == track)
         .find(|e| matches!(e.kind, EventKind::NoteOn { .. } | EventKind::Chord { .. }))
         .map_or(u64::MAX, |e| e.tick);
     song.events
         .iter()
-        .filter(|e| e.track == 0 && e.tick <= first_note)
+        .filter(|e| usize::from(e.track) == track && e.tick <= first_note)
         .filter_map(|e| match e.kind {
             EventKind::Param { id, value } if usize::from(id) == idx => Some(value),
             _ => None,

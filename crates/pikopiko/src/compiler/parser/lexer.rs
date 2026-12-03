@@ -38,8 +38,11 @@ pub(super) enum T {
     Percent,
     /// `,`：加速・減速 `t140,2` の音長の前。
     Comma,
+    /// `:`：ロール `e1:32` の分割の前。
+    Colon,
     Macro(String),
-    Param(String, u32),
+    /// `%名前=値`。値が名前（`%bus=drums`）なら 3 つ目に入れ、2 つ目は 0。
+    Param(String, u32, Option<String>),
     Env(String),
     Vib(String),
     Detune(String),
@@ -48,8 +51,12 @@ pub(super) enum T {
     Duty(String),
     /// `@wave 名前`（波形メモリに波形を書く）。
     Wave(String),
+    /// `@wavetable 名前`（定義したウェーブテーブルを鳴らす）。
+    Wavetable(String),
     /// `@mark 名前`（マーカー）。
     Mark(String),
+    /// `@layer2 名前` / `@layer3 名前`（層を選ぶ。`None` は `off`）。1 つ目は層の番号（2 か 3）。
+    Layer(u8, Option<String>),
     /// `@bar` / `@bar 9`（小節の頭の確認）。番号がなければ「どこかの小節の頭」。
     BarCheck(Option<u32>),
     /// `@swing 8 62`（`None` は `@swing off`）。
@@ -98,7 +105,10 @@ pub(super) fn shorthand(chars: &[char], i: usize) -> Option<(Fx, bool, usize)> {
 
 /// `@` の後ろに書けるコマンドの語。
 pub(super) fn is_at_word(w: &str) -> bool {
-    matches!(w, "env" | "vib" | "detune" | "arp" | "duty" | "wave")
+    matches!(
+        w,
+        "env" | "vib" | "detune" | "arp" | "duty" | "wave" | "wavetable"
+    )
 }
 
 /// 1行の `from` 文字目以降をトークンに分ける。
@@ -182,6 +192,7 @@ pub(super) fn lex(
             }
             '|' => one(T::Bar),
             ',' => one(T::Comma),
+            ':' => one(T::Colon),
             '*' => one(T::Star),
             '0'..='9' => lex_number(chars, i, line, diags),
             '$' => lex_macro_ref(chars, i, line, diags),
@@ -373,6 +384,9 @@ fn lex_at_command(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnosti
                 (None, m - i)
             }
         }
+    } else if word == "layer" {
+        // `@layer2 名前` / `@layer3 名前` / `@layer2 off`：このトラックに重ねる層を選ぶ（層 1 はトラック自身）
+        lex_layer(chars, j, i, line, col, diags)
     } else if word == "swing" {
         // `@swing 8 62` / `@swing off`：このトラックのスウィングを変える
         lex_swing(chars, j, i, line, col, diags)
@@ -418,6 +432,7 @@ fn lex_at_command(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnosti
                 "arp" => T::Arp(name),
                 "duty" => T::Duty(name),
                 "wave" => T::Wave(name),
+                "wavetable" => T::Wavetable(name),
                 _ => T::Detune(name),
             };
             (Some(t), m - i)
@@ -431,6 +446,46 @@ fn lex_at_command(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnosti
         ));
         (None, len)
     }
+}
+
+/// `@layer2 名前` の `layer` より後ろ（`j` は `layer` の直後）を読む。層の番号（2 か 3）は空白をはさまずに書く。
+fn lex_layer(
+    chars: &[char],
+    j: usize,
+    i: usize,
+    line: u32,
+    col: u32,
+    diags: &mut Vec<Diagnostic>,
+) -> Lexed {
+    let slot = chars.get(j).and_then(|c| c.to_digit(10));
+    let digit_end = if slot.is_some() { j + 1 } else { j };
+    if !matches!(slot, Some(2 | 3)) || chars.get(digit_end).is_some_and(|c| c.is_ascii_digit()) {
+        let mut e = digit_end;
+        while e < chars.len() && chars[e].is_ascii_digit() {
+            e += 1;
+        }
+        let len = e - i;
+        diags.push(Diagnostic::error(
+            codes::BAD_LAYER,
+            Span::new(line, col, len as u32),
+            msg!("E0232-slot"),
+        ));
+        return (None, len);
+    }
+    let slot = slot.unwrap_or(2) as u8;
+    let (k, m) = name_after(chars, digit_end);
+    if m == k || !chars[k].is_ascii_lowercase() {
+        let len = m.max(digit_end) - i;
+        diags.push(Diagnostic::error(
+            codes::BAD_LAYER,
+            Span::new(line, col, len as u32),
+            msg!("E0232-name-missing", slot = slot),
+        ));
+        return (None, len);
+    }
+    let name: String = chars[k..m].iter().collect();
+    let name = (name != "off").then_some(name);
+    (Some(T::Layer(slot, name)), m - i)
 }
 
 /// `!名前`：ショットを鳴らす。
@@ -524,29 +579,54 @@ fn lex_tilde(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnostic>) -
     }
 }
 
-/// `%名前=値`：音源のパラメータ。誤りのときは語の終わりまで読み飛ばし、続く誤りを出さない。
+/// `%名前=値`：音源のパラメータ。名前は小文字・数字・`_` と、トラックのミキサーの値を選ぶ `mix.` の `.`。
+/// 値は数か、名前（小文字で始まり小文字・数字・`_`。`%bus=drums` のバスの名前。どのパラメータに書けるかは展開で確かめる）。
+/// 誤りのときは語の終わりまで読み飛ばし、続く誤りを出さない。
 fn lex_param(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnostic>) -> Lexed {
     let mut j = i + 1;
     while j < chars.len()
-        && (chars[j].is_ascii_lowercase() || chars[j].is_ascii_digit() || chars[j] == '_')
+        && (chars[j].is_ascii_lowercase()
+            || chars[j].is_ascii_digit()
+            || chars[j] == '_'
+            || chars[j] == '.')
     {
         j += 1;
     }
     let name: String = chars[i + 1..j].iter().collect();
     let mut value: Option<u64> = None;
+    let mut word: Option<String> = None;
     if j < chars.len() && chars[j] == '=' {
         let mut k = j + 1;
-        let mut v: u64 = 0;
-        while k < chars.len() && chars[k].is_ascii_digit() {
-            v = (v * 10 + chars[k].to_digit(10).unwrap_or(0) as u64).min(u32::MAX as u64 + 1);
-            k += 1;
-        }
-        if k > j + 1 {
-            value = Some(v);
+        if chars.get(k).is_some_and(|c| c.is_ascii_lowercase()) {
+            while k < chars.len()
+                && (chars[k].is_ascii_lowercase() || chars[k].is_ascii_digit() || chars[k] == '_')
+            {
+                k += 1;
+            }
+            word = Some(chars[j + 1..k].iter().collect());
+            value = Some(0);
+        } else {
+            let mut v: u64 = 0;
+            while k < chars.len() && chars[k].is_ascii_digit() {
+                v = (v * 10 + chars[k].to_digit(10).unwrap_or(0) as u64).min(u32::MAX as u64 + 1);
+                k += 1;
+            }
+            if k > j + 1 {
+                value = Some(v);
+            }
         }
         j = k;
     }
-    let ok_name = name.chars().next().is_some_and(|c| c.is_ascii_lowercase());
+    // 名前は小文字で始まり、`.` は `mix.` の後ろに 1 つだけ（`mix.pan`）
+    let ok_name = name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        && match name.split_once('.') {
+            None => true,
+            Some((head, rest)) => {
+                head == "mix"
+                    && rest.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+                    && !rest.contains('.')
+            }
+        };
     if value.is_none() || !ok_name {
         // 誤りのときは語の終わりまで読み飛ばし、続く誤りを出さない
         while j < chars.len() && !chars[j].is_whitespace() {
@@ -555,7 +635,7 @@ fn lex_param(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnostic>) -
     }
     let len = j - i;
     match value {
-        Some(v) if ok_name && v <= u32::MAX as u64 => (Some(T::Param(name, v as u32)), len),
+        Some(v) if ok_name && v <= u32::MAX as u64 => (Some(T::Param(name, v as u32, word)), len),
         _ => {
             diags.push(
                 Diagnostic::error(

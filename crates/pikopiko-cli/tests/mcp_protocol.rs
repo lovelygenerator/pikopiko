@@ -1003,6 +1003,33 @@ fn measure_tone_suggests_gain_for_va() {
     assert_eq!(c.finish(), Some(0));
 }
 
+/// 層のある音色（定義の行ごと渡す）では、層ごとの `%gain` の提案（`layer_gains`）も返す。
+/// 層のない音色では出さない。
+#[cfg(feature = "va")]
+#[test]
+fn measure_tone_suggests_gain_of_layers() {
+    let mut c = Client::start(&temp_dir("tone_layers"));
+    c.initialize("2025-06-18");
+    let r = c.call(
+        "measure_tone",
+        json!({ "category": "pad", "timbre": "@layer warm = @3 %attack=40 %release=60 %gain=40\n@1 %attack=40 %release=60 %gain=30 @layer2 warm" }),
+    );
+    assert_eq!(r["isError"], false, "{r}");
+    let v = structured(&r);
+    let layers = v["tone"]["layer_gains"].as_array().expect("layer_gains");
+    assert_eq!(layers.len(), 1, "{v}");
+    assert_eq!(layers[0]["layer"], 2, "{v}");
+    let factor = v["tone"]["gain_factor"].as_f64().unwrap();
+    let gain = layers[0]["gain"].as_u64().unwrap();
+    assert!(gain.abs_diff((40.0 * factor).round() as u64) <= 1, "{v}");
+    let r = c.call(
+        "measure_tone",
+        json!({ "category": "pad", "timbre": "@1 %attack=40 %release=60" }),
+    );
+    assert!(structured(&r)["tone"].get("layer_gains").is_none(), "{r}");
+    assert_eq!(c.finish(), Some(0));
+}
+
 /// `list_synths` の `only` で 1 つの音源だけを返す。知らない名前は、名前の一覧を添えたエラー。
 #[test]
 fn list_synths_only_one_synth() {

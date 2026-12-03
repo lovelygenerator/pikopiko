@@ -20,6 +20,8 @@ Choose the synth to play with `#synth` at the top of the song. If nothing is wri
 
 For the details of each synth's tones, parameters and options, see [chapter 8 of spec.md](../spec.md#8-synths), or check with `pikopiko synths`.
 
+The chip synths (`basic`, `ay-3-8912`, `ym2149`, `buzzer`, `sn76489`, `2a03`, `scc`, `dmg`) band-limit the steps of their square waves and wave memories (so high notes do not get the aliasing grit that the real hardware output does not have; the sound comes out one sample later). The fine steps of triangle waves and noise are left as they are. For the rougher sound of older emulators, write `%alias=1` on any track (it applies to the whole synth). `sfx` has the same `%alias` (it stops computing the oscillator 4 times per sample and averaging).
+
 A sample song made with `basic` alone is `crates/pikopiko/songs/basic/demo_hard_bounce.mml` (155 BPM, a 32-bar 8-bit hard bounce). It uses a kick made by dropping a triangle wave's pitch sharply, noise claps and hi-hats, arpeggio, and a riser with portamento and detune. A version of the same song remade with `va`, and a version with only the tones swapped to `va`, are in the list of demo songs in [The `va` extension synth](06-va.md).
 
 ### Using it from the library
@@ -82,6 +84,24 @@ D $noise_hat v9 o1 l8 [a]8
 - Every synth here is monophonic, so there are no kinds that play as chords (pad, chord, keys).
 - The list is in `pikopiko library` (`--json`), the MCP `list_synths` (`library`) and `get_tones`, and from the library, `pikopiko::composer::library::tones(&pikopiko::synth::BASIC)`.
 - They can also be measured with the tone-measuring tools (`pikopiko tone`, the MCP `measure_tone`). Definition lines such as `@env` can be placed before the tone, and a library tone needs only its name, like `$pulse_pluck` (even in a YM2149 song, `$ay_lead` alone loads `@ay/…`). These two synths have no `%gain`, so volume, peak and band shares are not compared with the targets, and no volume fix is given ([Measuring a tone with numbers](06-va.md#measuring-a-tone-with-numbers)).
+
+### Using the mixer with the chip synths (PC)
+
+When played on a PC, the chip synths (`basic`, `ay-3-8912`, `ym2149`, `2a03`, `dmg`, `scc`, `sn76489`) can also use the same track mixer values as `va` (`%fader`, `%comp`, `%rev` and so on), buses in the song (`#bus`) and outputs (`#out`) (section 3.20 of the grammar).
+
+```text
+#synth ay
+#bus glue %comp=60
+A t140 %bus=glue o4 l8 c e g e
+B %bus=glue %mix.pan=4 %rev=25 o3 l4 c g
+C @1 %dly=20 l16 [c r]4
+```
+
+- `%pan` is still the synth's own pan (the real hardware's routing). The mixer's pan is `%mix.pan` (the synth's list shows it as `mix.pan`).
+- Only a song that writes mixer values, buses or outputs passes each channel through the mixer. Other songs sound the same as before.
+- Buses can go beyond the synth's channels (you can add buses to the 3 tracks of the AY; up to 32 in total).
+- No limiter is applied (as before). Played through the game-wide mixer, its limiter applies once at the end.
+- In the binary for microcontrollers (`build`), mixer values and buses are not used; the synth mixes the channels itself.
 
 ## AY-3-8912 / YM2149
 
@@ -158,6 +178,7 @@ D t150 %noise_mode=1 %noise_period=9 l8 [c r c c]4
 - The pulse pitch is an 11-bit timer (clock ÷ 16 ÷ (timer + 1)), and the triangle has half that frequency. A pulse with a timer below 8 does not sound, as on real hardware. The triangle cannot change volume, only two levels: `v0`, or `v1` and above. As on real hardware, when a triangle note is stopped it stops at the height in the middle of the wave, and the next note continues from there (no pop at the break between notes).
 - Noise (track D) has no pitch. `%noise_period` (0–15, the index of the real hardware's period table) decides the speed, and `%noise_mode` (0 = long period, 1 = short period, a metallic sound) decides the kind.
 - Sweep (`%sweep_shift`, `%sweep_period`, `%sweep_neg`) works on pulses. It runs at 120 Hz, `%sweep_neg=0` is the direction where the pitch falls (the real hardware's addition) and `1` is the direction where it rises. When the target exceeds the range, it stops sounding. **The directions of 0 and 1 are opposite to `dmg`** (both as in the real hardware's registers), so check the direction when copying MML from other synths or tools. Even if you move the pitch with vibrato or portamento, the amount moved by the sweep is kept. Real hardware does not sound pulses lower than about 109 Hz even when the sweep is not used (`%sweep_shift=0`), but here it does (so that low pulses do not silently disappear).
+- The mixer uses the real chip's nonlinear formula. The more notes overlap, the slightly quieter each one gets, and the triangle and noise come out relatively louder than the pulses (the same balance as real hardware with no DPCM).
 - Change the clock with `clock=` (NTSC = 1789773 (default), PAL = 1662607). Left-right placement is not in real hardware, so it is held with `%pan` (0–16).
 - The implementation is `synth::apu2a03::Apu2a03Synth` of `pikopiko-runtime` (the `apu2a03` feature, `no_std`, heap-free). With `write_timer`, `write_volume`, `write_duty` and `write_noise` you can write register-equivalent values directly.
 
@@ -347,9 +368,10 @@ static MY_SYNTH: SynthSpec = SynthSpec {
     }],
     options: &[],
     presets: &[],
-    knobs: &[],         // rough knobs (brightness and so on). Empty if none
-    tone_files: &[],    // built-in tone libraries (read with `#include "@synth/name"`). Empty if none
-    check_sample: None, // the hook that checks a `#sample` recording. `None` if none
+    knobs: &[],            // rough knobs (brightness and so on). Empty if none
+    tone_files: &[],       // built-in tone libraries (read with `#include "@synth/name"`). Empty if none
+    check_sample: None,    // the hook that checks a `#sample` recording. `None` if none
+    check_wavetable: None, // the hook that checks a `#wavetable` table. `None` if none
     key_range: |_| (24, 108),
     create: |_cfg: &SynthConfig, sample_rate, channels| {
         let mut s = MySynth {
@@ -386,7 +408,7 @@ All methods of `Synth` are called on the audio thread. Do not allocate memory, l
 - For the event-sequence binary ([Playing on microcontrollers and Wasm](08-embedded.md)) too, if you implement `pikopiko-runtime`'s `Synth` in `no_std`, the same synth can be played with `Sequencer` (`SynthSpec` is used only for checking and conversion on the PC).
 - The CLI (`pikopiko`) and the MCP server (`pikopiko-mcp`) use only the fixed list of synths (`synth::ALL`). Synths cannot be added from outside.
 - `set_tempo` is called when the `Player` is built, on a seek, and when the tempo (`t`) or the tempo scale (`Command::SetTempoScale`) changes. It is used by synths that align delays and LFOs to the beat.
-- `chord_on` is called when a chord `'c e g'4` is played. `keys` is 2 to `polyphony` notes, in the order written. `legato` is `true` when it continues without a gap and without releasing the previous note (the `note_off` before it does not come). The default implementation is "if `legato`, `note_off`, then `note_on` for the first note", and chords do not reach a synth whose `polyphony` is 1 (the check gives E0506). Chords cannot be made into an event-sequence binary.
+- `chord_on` is called when a chord `'c e g'4` is played. `keys` is 2 to `polyphony` notes, in the order written. `legato` is `true` when the song joins the chord to the previous note with `&` before it (the `note_off` before it does not come). Without `&`, even a chord that follows with no gap gets a `note_off` first and `legato` is `false`. The default implementation is "if `legato`, `note_off`, then `note_on` for the first note", and chords do not reach a synth whose `polyphony` is 1 (the check gives E0506). Chords cannot be made into an event-sequence binary.
 - `tail_frames` is queried once, after `note_off` has been called on all channels at the end of the song. It calls `next` that many times to play the tail, and then `is_finished()` becomes `true`. The tail is included in the length of pre-rendering (`render_to_vec_with` and so on) too. It is not used when a loop playback returns to the loop point.
 
 ## Editing a tone by hand (knobs and rewriting)

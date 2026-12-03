@@ -63,13 +63,13 @@ The loop setting is ignored, and it writes out to the end of the song once. To m
 
 `Player` is `Send`, so after building it you can move it to the audio thread. `Player::new()` itself allocates memory, so build it outside the callback.
 
-### Playing with the mixer (cpal feature)
+### Playing with the mixer (output feature)
 
-`pikopiko::player::mixer` of the `cpal` feature opens the default output device and runs a mixer that mixes several songs and sound effects. The handling of the audio thread (the promises in [Thread layout](#thread-layout)) is taken care of inside the crate. It also has buses, clips, lookahead and song switching for playing a game's BGM and sound effects on a single output ([Game BGM and sound effects](#game-bgm-and-sound-effects)). If the default output device changes (headphones plugged or unplugged, say), it reopens and keeps playing.
+`pikopiko::mixer` of the `output` feature opens the default output device and runs a mixer that mixes several songs and sound effects. The handling of the audio thread (the promises in [Thread layout](#thread-layout)) is taken care of inside the crate. It also has buses, clips, lookahead and song switching for playing a game's BGM and sound effects on a single output ([Game BGM and sound effects](#game-bgm-and-sound-effects)). If the default output device changes (headphones plugged or unplugged, say), it reopens and keeps playing.
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.1", features = ["cpal"] }
+pikopiko = { version = "0.2", features = ["output"] }
 ```
 
 On Linux you need the ALSA development files (on Debian / Ubuntu, `sudo apt install libasound2-dev`).
@@ -78,7 +78,7 @@ On Linux you need the ALSA development files (on Debian / Ubuntu, `sudo apt inst
 use std::sync::Arc;
 use pikopiko::Command;
 
-let mut out = pikopiko::player::mixer::Output::open_default()?;   // open the default device
+let mut out = pikopiko::output::Output::open_default()?;   // open the default device
 
 // Build the songs at load time
 let bgm = Arc::new(pikopiko::compile(include_str!("bgm.mml")).unwrap());
@@ -113,20 +113,23 @@ out.fade_to(stage_id, 0.5, Duration::from_millis(500))?;                    // h
 | `switch(from, player, SwitchOptions { fade, at, lookahead })` | Crossfade from one song to another. With `at: SwitchAt::NextBar`, from the start of the next bar |
 | `set_lookahead(id, d)` / `lookahead(id)` / `lookahead_underruns(id)` | Change the lookahead length / the length buffered now (the delay until a control is heard) / the number of times the buffered sound ran out |
 | `send(id, command)` | Send a `Command` to a song that is playing |
+| `route_out(id, "name", Some(bus))` | Send an output of the song (`#out name` in MML) to a bus. `None` returns it to the song's master ([Sending song outputs to buses](#sending-song-outputs-to-buses)) |
 | `stop(id)` / `stop_all()` | Stop and remove |
 | `fade_to(id, volume, duration)` | Change a song's own volume linearly over `duration` (immediately for `Duration::ZERO`). It multiplies with, and is separate from, `Command::SetVolume` |
 | `fade_out_and_stop(id, duration)` | Lower to silence, then stop and remove (end of BGM, switching songs) |
 | `play_looped_with_fade_in(song, duration)` / `play_player_with_fade_in(player, duration)` | Start playing while rising from silence |
 | `set_master_volume(v)` | Overall volume |
+| `set_master_limiter(on)` | Whether to apply the final limiter (on by default; see the note below) |
 | `set_output_eq(settings)` | Output EQ ([Output EQ](#output-eq)) |
 | `is_playing(id)` / `active_count()` | Whether it is playing / the number playing |
 | `sample_rate()` / `channels()` | The device's settings |
 
-- Up to 32 songs can play at once (`pikopiko::player::mixer::MAX_SOUNDS`). Beyond that, `MixerError::TooManySounds`. Clips are separate, up to 64 (`MAX_CLIPS`).
+- Up to 32 songs can play at once (`pikopiko::mixer::MAX_SOUNDS`). Beyond that, `MixerError::TooManySounds`. Clips are separate, up to 64 (`MAX_CLIPS`).
 - `play` and `play_looped` play with the synth the song chose (including synths added by features such as `va`).
 - No method blocks. If the command queue is full, `MixerError::QueueFull` is returned.
 - Build the `Player` you pass to `play_player` with `out.sample_rate()`.
 - A fade changes the volume linearly one frame at a time for each song (no allocation on the audio thread). If another fade is sent in the middle of a fade, it starts again from the volume at that moment.
+- After all songs and clips are mixed, a look-ahead limiter (ceiling 0.95) is applied once. The songs' own limiters are removed (lowering each song and then adding them would exceed the ceiling again, and the look-ahead delays would add up). The sound comes out late by the limiter's look-ahead (`pikopiko::mixer::limiter_latency_frames`, 2 ms at 48 kHz). If the destination (a game engine, say) has its own limiter, turn it off with `set_master_limiter(false)` (it then only fits the sound within ±1). A `Player` that plays a single song, rendering, and kira still apply the song's limiter as before.
 
 ### Game BGM and sound effects
 
@@ -134,7 +137,8 @@ In a game, BGM (an MML song) and sound effects are mixed in the same mixer and t
 
 ```rust
 use std::time::Duration;
-use pikopiko::player::mixer::{BusId, Clip, ClipOptions, Output, PlayOptions, SwitchAt, SwitchOptions};
+use pikopiko::mixer::{BusId, Clip, ClipOptions, PlayOptions, SwitchAt, SwitchOptions};
+use pikopiko::output::Output;
 
 // Give meaning to the bus numbers (8 buses, 0 is the default)
 const MUSIC: BusId = BusId(1);
@@ -168,7 +172,7 @@ let boss_id = out.switch(bgm, boss_p, SwitchOptions {
 })?;
 ```
 
-A **clip** (`Clip`) is a prepared stereo sound. Make it from an MML song with `Clip::render(&song, rate)`, or from your own sound with `Clip::new(frames, rate)`. Playing does not generate sound; it only applies volume, playback speed (pitch changes too) and placement (the same balance method as `%pan`) and adds it, so it is light. The delay is only the output buffer. A copy does not copy the content (`Arc`). Up to 64 sound at once, and when full, playing one fades the oldest clip of the same bus out in 2 ms and replaces it.
+A **clip** (`Clip`) is a prepared stereo sound. Make it from an MML song with `Clip::render(&song, rate)`, or from your own sound with `Clip::new(frames, rate)`. Playing does not generate sound; it only applies volume, playback speed (pitch changes too) and placement (equal power like `%pan` of `va`; the width is panned with the balance method) and adds it, so it is light. The delay is only the output buffer. A copy does not copy the content (`Arc`). Up to 64 sound at once, and when full, playing one fades the oldest clip of the same bus out in 2 ms and replaces it.
 
 You can also **play a sound effect as MML** (when you want to change the tone on the spot). If you play it with `play_with` without lookahead, the delay is the same as a clip's and a `Command` takes effect at once. The load of making the sound depends on the synth, so it suits `sfx`, `sfx-hd` and the built-in synths. Layering several songs on a heavy synth can make processing fall behind, so make frequently played sounds into clips. The song slots (32) are shared with the BGM.
 
@@ -183,7 +187,33 @@ There are 8 **buses** (`MAX_BUSES`). For both songs and clips, you choose one bu
 - If the buffered sound runs out, only that song is silent for that time. The count can be read with `lookahead_underruns(id)`, so lengthen it if it grows.
 - A lookahead thread is started in the mixer the first time a song with lookahead is played.
 
-- A working example: `cargo run -p pikopiko --release --example mixer_game --features cpal,va` (plays a `va` BGM with lookahead, and lets you try sound-effect clips, ducking, pause, switching at the next bar and tempo changes interactively. If you switch the default output device while it plays, it reopens and keeps playing).
+- A working example: `cargo run -p pikopiko --release --example mixer_game --features output,va` (plays a `va` BGM with lookahead, and lets you try sound-effect clips, ducking, pause, switching at the next bar and tempo changes interactively. If you switch the default output device while it plays, it reopens and keeps playing).
+
+#### Sending song outputs to buses
+
+To handle part of a song (only the drums, only the voice and so on) on a game-side bus, write an **output** (`#out name`) in the song and connect it to a bus with `route_out` on the playing side. The song only names the output; the game decides which bus it goes to.
+
+```text
+#synth va
+#out drums %comp=60
+A t140 @5 %out=drums o2 l4 c c c c
+B t140 @6 %out=drums r4 c r4 c
+C t140 @1 o4 l2 e g
+```
+
+```rust
+const DRUMS: BusId = BusId(3);
+let id = out.play_looped(song.clone())?;
+out.route_out(id, "drums", Some(DRUMS))?;          // right after starting: plays on DRUMS from the first sound
+out.pause_bus(DRUMS, Duration::from_millis(100))?; // stop only the drums (the song keeps going)
+out.route_out(id, "drums", None)?;                 // back to the song's master
+```
+
+- An output is written like `#bus`, and tracks send to it with `%out=name` (section 3.20 of the grammar). When it is not connected, it sounds the same as `#bus`.
+- The sound of a connected output goes to the bus without the song's final stage (the master effects). The song's master volume (`%master`) and the per-song volume (`fade_to`) still apply. Sends to reverb and the like play on the song's bus.
+- An output sent to a paused bus is silent, but the song keeps going on its own bus (stopping only the output does not shift the song's position).
+- For a song with lookahead, the output splits off only after the buffered time (until then it plays on the song's bus). Connecting right after starting avoids the delay.
+- A song can have up to 8 outputs. A name the song does not have is `MixerError::NoSuchOut`. To use only a `Player` without the mixer, use `Player::route_out(index, true)` and `Player::render_outs(main, outs)` (the index comes from `Song::out_index("name")`).
 
 **Song switching** (`switch`) crossfades from the song that is playing to the next one. The next song plays on the same bus as the previous song. With `SwitchAt::NextBar`, it starts playing at the start of the next bar of the previous song (by the meter `#meter`, counted from the start of the song). The decision is made on the audio thread, so it is not affected by game frame delays. The end of a song and the position where a loop returns are also regarded as boundaries. Between songs with lookahead, it may be off by about 512 frames.
 
@@ -192,7 +222,7 @@ There are 8 **buses** (`MAX_BUSES`). For both songs and clips, you choose one bu
 When the game engine has its own audio output, use just the mixer, which opens no device (with `default-features = false` it does not depend on cpal either).
 
 ```rust
-let (mut handle, mut mixer) = pikopiko::player::mixer::mixer(48_000);
+let (mut handle, mut mixer) = pikopiko::mixer::mixer(48_000);
 // handle: kept on the game thread. play / send / stop are the same as Output
 // mixer:  moved to the audio thread and called in the callback
 mixer.process_interleaved(out_buffer, channels);  // or process_stereo(&mut [[f32; 2]])
@@ -202,7 +232,7 @@ mixer.process_interleaved(out_buffer, channels);  // or process_stereo(&mut [[f3
 
 ### Output EQ
 
-Without changing the song (MML), it adjusts the sound's frequency bands to the device it plays on. It corresponds to the tone controls (bass and treble) of a playback device. It is applied after all songs are mixed, in the order "mix the songs → EQ → overall volume → fit within ±1". The default does nothing.
+Without changing the song (MML), it adjusts the sound's frequency bands to the device it plays on. It corresponds to the tone controls (bass and treble) of a playback device. It is applied after all songs are mixed, in the order "mix the songs → EQ → overall volume → limiter → fit within ±1". The default does nothing.
 
 ```rust
 use pikopiko::runtime::output::{profile, Band, EqSettings};
@@ -245,7 +275,7 @@ out.set_output_eq(EqSettings::flat(out.sample_rate()))?;
 - If the coefficients change greatly when swapped, a small pop may be heard. Swap at an inconspicuous point such as a break between songs.
 - With `EqSettings::gain_db_at(hz)` you can check the shape of a setting (the change at that frequency) without playing.
 - When playing with kira, use `PikoSoundData::set_output_eq` and `PikoSoundHandle::set_output_eq` ([Playing with kira](#playing-with-kira-kira-feature)).
-- When you handle output yourself, such as playing a `Player` directly, enable the `output-eq` feature and put `pikopiko::runtime::output::OutputEq` at the end of your output (used the same way as [Playing on microcontrollers and Wasm](08-embedded.md#output-eq-runtime)). The `mixer`, `cpal` and `kira` features enable `output-eq` themselves.
+- When you handle output yourself, such as playing a `Player` directly, enable the `output-eq` feature and put `pikopiko::runtime::output::OutputEq` at the end of your output (used the same way as [Playing on microcontrollers and Wasm](08-embedded.md#output-eq-runtime)). The `mixer`, `output` and `kira` features enable `output-eq` themselves.
 - To check the sound after correction in an exported WAV, use the CLI's `render --eq` or the `eq` of the MCP `render_mml` ([CLI](09-cli.md)).
 
 ### BGM loops
@@ -268,7 +298,7 @@ If your game already uses [kira](https://crates.io/crates/kira), you can play a 
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.1", features = ["kira"] }
+pikopiko = { version = "0.2", features = ["kira"] }
 kira = "0.12"   # the same version as pikopiko's kira feature (also usable as pikopiko::player::kira::kira)
 ```
 
@@ -315,15 +345,15 @@ handle.stop(Tween { duration: std::time::Duration::from_secs(2), ..Tween::defaul
 
 - pikopiko's controls (`send` and its shortcuts) are sent through a queue of length 64. If it is full, `Err(Command)` is returned.
 - When the song plays to the end or the fade of `stop` finishes, kira removes the sound. During loop playback it does not end.
-- When the rate of the `Player` differs from that of kira's output, it is matched by linear interpolation. When they are the same there is no interpolation, and the sound is the same as the mixer (`pikopiko::player::mixer`) and `render_to_vec`.
+- When the rate of the `Player` differs from that of kira's output, it is matched by linear interpolation. When they are the same there is no interpolation, and the sound is the same as the mixer (`pikopiko::mixer`) and `render_to_vec`.
 - It allocates no memory inside `process`. Operations on the handle do not block either.
 - The output EQ is applied to the `Player`'s output (at the `Player`'s rate), before interpolation, volume and panning. It uses the same coefficients as the mixer and runtime, so the prepared corrections (such as `FAMICOM`) sound the same. A setting built at a rate different from the `Player`'s is not accepted (it returns `false`). Because it looks 2 frames ahead for interpolation, a swap takes effect 2 frames late. You may also adjust with a kira track's EQ (`EqFilterBuilder`).
 - The source positions during playback (`sounding_spans`), starting at a kira clock time (`StartTime`) and `playback_rate` are not supported. Change the speed with `set_tempo_scale`.
-- A working example: `cargo run -p pikopiko --example kira_play --features kira,cpal` (BGM, sound effects, tempo change, mute, pause and fade-out).
+- A working example: `cargo run -p pikopiko --example kira_play --features kira,output` (BGM, sound effects, tempo change, mute, pause and fade-out).
 
 | Which to use | |
 | --- | --- |
-| The `cpal` feature (`pikopiko::player::mixer`) | You want the fewest dependencies. You want to mix BGM and sound effects with pikopiko alone. You want the source positions during playback (an editor, say) |
+| The `output` feature (`pikopiko::mixer`, `pikopiko::output`) | You want the fewest dependencies. You want to mix BGM and sound effects with pikopiko alone. You want the source positions during playback (an editor, say) |
 | The `kira` feature (`pikopiko::player::kira`) | You already use kira. You want to handle fades, tracks, effects and spatial audio with kira |
 
 ### Using it on smartphones and Bevy
@@ -331,24 +361,24 @@ handle.stop(Tween { duration: std::time::Duration::from_secs(2), ..Tween::defaul
 A sound effect should sound the moment a button is pressed, so keep the audio delay small. The delay is roughly "output buffer size ÷ sample rate".
 
 ```rust
-use pikopiko::player::mixer::{Output, OutputOptions};
+use pikopiko::output::{Output, OutputOptions};
 
 // Ask for 256 frames (about 5 ms at 48 kHz). The same as OutputOptions::LOW_LATENCY
 let mut out = Output::open(&OutputOptions { buffer_frames: Some(256), ..Default::default() })?;
 println!("{:?}", out.buffer_frames()); // Some(256). If outside the device's range, the value clamped to the range
 ```
 
-- `None` (the default) is the OS's default size, which can be large (tens of ms) on Android and others. If it is too small, processing cannot keep up and the sound breaks up, so choose, between 128 and 512 frames, a value that does not break up on the real device. If the device reports the range it accepts, the request is clamped into it (`pikopiko::player::mixer::buffer_size`). The OS may also choose a different size.
+- `None` (the default) is the OS's default size, which can be large (tens of ms) on Android and others. If it is too small, processing cannot keep up and the sound breaks up, so choose, between 128 and 512 frames, a value that does not break up on the real device. If the device reports the range it accepts, the request is clamped into it (`pikopiko::output::buffer_size`). The OS may also choose a different size.
 - You can also try it in the CLI with `pikopiko play song.mml --buffer 256`.
 - On Android and iOS, cpal plays through each OS's audio API (AAudio on Android). Follow cpal's documentation for how to build. Check the delay, load and how it sounds on a real device (CI does not check them).
 - For sound effects, `compile` them at load time and keep an `Arc<Song>`, and when playing just call `out.play(sfx.clone())` (do not parse on the spot). For sound effects with the `sfx` and `sfx-hd` synths, see [Sound-effect synths (sfx and sfx-hd)](07-sfx.md).
 
-**Using it with Bevy**: do not use Bevy's audio (`bevy_audio`); hold a `pikopiko::player::mixer::Output` (the `cpal` feature) as a resource. `Output` cannot be touched from several threads at once (it is not `Sync`), so make it a `NonSend` resource.
+**Using it with Bevy**: do not use Bevy's audio (`bevy_audio`); hold a `pikopiko::output::Output` (the `output` feature) as a resource. `Output` cannot be touched from several threads at once (it is not `Sync`), so make it a `NonSend` resource.
 
 ```rust
 use std::sync::Arc;
 use bevy::prelude::*;
-use pikopiko::player::mixer::{Output, OutputOptions};
+use pikopiko::output::{Output, OutputOptions};
 
 #[derive(Resource)]
 struct Sounds { jump: Arc<pikopiko::Song>, bgm: Arc<pikopiko::Song> }
@@ -418,7 +448,7 @@ player.play_sfx(boom, SfxChannels::new(&[1]), 5, false).unwrap(); // borrows B
 - While paused, sound effects stop too. Sound effects keep sounding even after the BGM ends, and while they sound `is_finished()` is `false`. If the BGM seeks or loops while a sound effect sounds, the sound effect is not interrupted.
 - Mute, solo and tempo scale affect only the BGM. A sound effect plays at the tempo of its own song.
 - A sound effect is turned into an event-sequence binary internally and played. A song that cannot be made into a binary, such as one with chords, cannot be registered (`SfxError::Encode`). A song for a different synth cannot be registered either (`SfxError::SynthMismatch`).
-- If you only want to layer a sound effect over the BGM separately (on a PC, with no need for the channel-count limit), just play it as a separate song with the mixer ([Playing with the mixer (cpal feature)](#playing-with-the-mixer-cpal-feature)) or kira ([Playing with kira (kira feature)](#playing-with-kira-kira-feature)).
+- If you only want to layer a sound effect over the BGM separately (on a PC, with no need for the channel-count limit), just play it as a separate song with the mixer ([Playing with the mixer (output feature)](#playing-with-the-mixer-output-feature)) or kira ([Playing with kira (kira feature)](#playing-with-kira-kira-feature)).
 
 ### Markers and meter
 
@@ -475,7 +505,7 @@ while let Some(n) = player.poll_notice() {
 
 - A pending jump can be cancelled with `Command::CancelJump`. Sending it again replaces it with the new one. A jump is kept within the playback range (`SetRange`).
 - Notices go into a queue of 64 inside the `Player`, and when it overflows the oldest are dropped. They carry no sample-accurate time (only the order they happened in within that block).
-- **Mixer** (`pikopiko::player::mixer`): register a sound effect with `Player::register_sfx` before `play_player`, and play it with `handle.play_sfx(id, sfx, SfxChannels::AUTO, priority)`. Notices are read with `handle.poll_notice()` (with the song's number, `(SoundId, Notice)`).
+- **Mixer** (`pikopiko::mixer`): register a sound effect with `Player::register_sfx` before `play_player`, and play it with `handle.play_sfx(id, sfx, SfxChannels::AUTO, priority)`. Notices are read with `handle.poll_notice()` (with the song's number, `(SoundId, Notice)`).
 - **kira** (`pikopiko::player::kira`): register with `PikoSoundData::register_sfx` and play with `handle.play_sfx(sfx, channels, priority)`. Notices are read with `handle.poll_notice()`.
 
 For the same interrupts on the microcontroller / Wasm runtime, see [Sound-effect interrupts (runtime)](08-embedded.md#sound-effect-interrupts-runtime).

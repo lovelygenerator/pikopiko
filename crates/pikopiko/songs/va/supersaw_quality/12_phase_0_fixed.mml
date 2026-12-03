@@ -1,0 +1,8 @@
+; 試聴：phase_mode 0（固定）（約 4 秒・1 トラック）
+; 毎回同じ頭。同じ強さの音が機械的に並ぶ。短いプラックを 10 回鳴らし、頭の強さの違いで聴く。
+; 比べる相手：同じ番号の組のもう一方のファイル（README.md の表）
+; 書き出し: cargo run -p pikopiko-cli --features cli,va -- render crates/pikopiko/songs/va/supersaw_quality/12_phase_0_fixed.mml -o 12_phase_0_fixed.wav --rate 48000
+#synth va
+#title 12_phase_0_fixed
+$sq_pluck = @1 %voices=9 %detune=70 %width=90 %cutoff=127 %release=2 %attack=0 %decay=4 %sustain=0 %gain=250
+D t140 $sq_pluck v12 o5 %phase_mode=0 l8 [c r]10

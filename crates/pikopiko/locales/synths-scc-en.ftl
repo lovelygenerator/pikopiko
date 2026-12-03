@@ -13,4 +13,5 @@ synth-scc-tone-6 = Organ (the first three harmonics)
 synth-scc-tone-7 = Odd harmonics (a bright, reed-like tone)
 synth-scc-param-share = 0 = the five channels have independent waveforms (default). 1 = like the real chip, track E uses the waveform of track D
 synth-scc-param-pan = Pan position of this track. 0 = left, 8 = center, 16 = right. Not on the real chip (the SCC output is mono). Changing it can cause a click
+synth-scc-param-alias = 1 = turn off band-limiting and use the previous sound that samples the waveform at each sample point (high notes get aliasing grit). 0 (default) band-limits the waveform steps for a cleaner sound closer to the real hardware output
 synth-scc-option-clock = Clock frequency (Hz). The MSX CPU clock, 3579545 (NTSC), is the default

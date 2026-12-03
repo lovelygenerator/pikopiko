@@ -20,8 +20,18 @@
 //! - パルス 1・2 のスイープ（`%sweep_shift`・`%sweep_period`・`%sweep_neg`）。120Hz で動き、
 //!   パルス 1 は引くときに 1 余分に引く（実機の違い）。目標が 0x7FF を超えるか T < 8 になると鳴り止む。
 //!
-//! 合わせていないもの：出力回路のアナログの癖（フィルター・直流のずれ）、ミキサーの非線形性
-//! （チャンネルごとの係数の線形近似で足す）。直流成分は [`DcBlocker`] で除く。
+//! - ミキサーは実機の非線形の式（パルスの組と、三角波・ノイズの組。nesdev の式）。音が重なるほど
+//!   1 音あたりの音量が少し下がる。DPCM がない（実機で DPCM の値が 0 の）ときの釣り合いなので、
+//!   三角波とノイズはパルスに比べて直線の近似より大きい（実機と同じ）。左右へは、組の出力を
+//!   チャンネルの寄与の割合で分けて振る（`%pan` のため）。
+//!
+//! 合わせていないもの：出力回路のアナログの癖（フィルター・直流のずれ）。直流成分は
+//! [`DcBlocker`] で除く。
+//!
+//! 帯域制限：実機の出力には折り返しのざらつきがないので、パルスの段差は既定で [`Blep`] で補う
+//! （段差の時刻はカウンタの残りから求める。出す音は 1 サンプル遅れる）。三角波（細かい段）と
+//! ノイズは補わないが、遅れをそろえるため同じ部品に通す。`%alias=1` で前の音（サンプルの時点で
+//! 拾うだけ）に戻す。
 //! スイープを使わない（`%sweep_shift=0`）ときの消音：実機は、スイープを使わなくても目標
 //! （T + T >> 0 = 2T）が 0x7FF を超える低い音（T ≥ 0x400、約 109Hz 未満）を鳴らさない。ここでは
 //! `%sweep_shift` が 0 なら目標を求めず、低い音も鳴らす（MML で低いパルスを書いたとき黙って消えない
@@ -33,6 +43,7 @@
 #![forbid(unsafe_code)]
 
 use super::common::{pan_gains, PAN_CENTER, PAN_MAX};
+use crate::kit::Blep;
 use crate::pitch::pitch_ratio;
 use crate::{key_to_hz, round_u32, DcBlocker, Synth};
 
@@ -59,6 +70,9 @@ pub mod param {
     pub const SWEEP_NEG: u8 = 4;
     /// `%pan`：0〜16（0 = 左、8 = 中央、16 = 右）。実機にはない拡張。
     pub const PAN: u8 = 5;
+    /// `%alias`：0〜1。1 で帯域制限をやめ、波形をサンプルの時点で拾うだけの前の音にする。
+    /// 既定 0 はパルスの段差を帯域制限する（[`Blep`](crate::kit::Blep)）。
+    pub const ALIAS: u8 = 6;
 }
 
 /// 音色番号（`@n`）はパルスのデューティ（0 = 12.5%、1 = 25%、2 = 50%、3 = 75%）。
@@ -88,12 +102,16 @@ const TRI_SEQ: [u8; 32] = [
 /// 三角波を初めに置く段（高さ 0）。曲の頭で直流の段差（プチノイズ）を出さないため。
 const TRI_REST_STEP: u8 = 16;
 
-/// チャンネルごとのミキサーの係数（nesdev の線形近似）。出力は 0〜約 0.43。
-const PULSE_GAIN: f32 = 0.007_52;
-const TRI_GAIN: f32 = 0.008_51;
-const NOISE_GAIN: f32 = 0.004_94;
-/// 全体の大きさ（ほかの音源と同じくらいの音量にそろえる）。
-const MASTER_GAIN: f32 = 1.6;
+/// 実機のミキサーの式（nesdev）の定数。パルスの組 = `95.88 / (8128 / (p1 + p2) + 100)`、
+/// 三角波・ノイズの組 = `159.79 / (1 / (t / 8227 + n / 12241) + 100)`（値は 0〜15 の DAC の段）。
+const PULSE_NUM: f32 = 95.88;
+const PULSE_DEN: f32 = 8128.0;
+const TND_NUM: f32 = 159.79;
+const TND_TRI: f32 = 8227.0;
+const TND_NOISE: f32 = 12241.0;
+/// 全体の大きさ。パルス 1 つを音量 15 で鳴らしたときが、直線で足していたころ（係数 0.00752 × 1.6）
+/// と同じ大きさになる値（ほかの音源と同じくらいの音量）。
+const MASTER_GAIN: f32 = 0.007_52 * 1.6 * (PULSE_DEN + 100.0 * 15.0) / PULSE_NUM;
 
 /// 生成時の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +138,8 @@ struct Channel {
     /// 4 ビットの音量（0〜15）。
     vol: u8,
     dc: DcBlocker,
+    /// 段差の帯域制限（`%alias` 0 のとき。値は DAC の段）。
+    blep: Blep,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -155,6 +175,8 @@ pub struct Apu2a03Synth {
     ch: [Channel; 4],
     lfsr: u16,
     noise_counter: u64,
+    /// 帯域制限をやめるか（`%alias`）。
+    alias: bool,
 }
 
 impl Apu2a03Synth {
@@ -168,6 +190,7 @@ impl Apu2a03Synth {
             pitch_q8: 0,
             vol: 0,
             dc: DcBlocker::new(sample_rate),
+            blep: Blep::NEW,
         };
         let mut synth = Apu2a03Synth {
             clock: config.clock_hz.max(1) as u64,
@@ -190,6 +213,7 @@ impl Apu2a03Synth {
             ch: [ch; 4],
             lfsr: 1,
             noise_counter: 0,
+            alias: false,
         };
         synth.reset();
         synth
@@ -340,6 +364,111 @@ impl Apu2a03Synth {
     }
 }
 
+impl Apu2a03Synth {
+    /// 1 フレーム進め、チャンネルごとの音（パンと全体の倍率の前。鳴らさないチャンネルは 0）を返す。
+    /// [`Synth::next`]（混ぜた音）と [`Synth::next_tracks`]（チャンネルごとの音）が共有する。
+    fn channel_out(&mut self, audible: u32) -> [f32; 4] {
+        let clock = self.clock;
+        let sr = self.sr;
+
+        // ハーフフレーム（120Hz）：スイープ
+        self.half_frame += clock;
+        let hf = (clock / 120).max(1) * sr;
+        while self.half_frame >= hf {
+            self.half_frame -= hf;
+            self.clock_sweep(0);
+            self.clock_sweep(1);
+        }
+
+        // パルス・三角波：タイマーが 1 周するたびに段を進める
+        for i in 0..3 {
+            if i == TRIANGLE_CH && !self.triangle_running() {
+                // 止まった三角波は段を進めない（止まった高さを保つ）
+                continue;
+            }
+            let period = self.step_clocks(i) * sr;
+            let size = if i == TRIANGLE_CH { 32 } else { 8 };
+            // パルスの段差を補う（三角波の細かい段は補わない）
+            let level = if i != TRIANGLE_CH && self.pulse_audible(i) {
+                self.ch[i].vol as f32
+            } else {
+                0.0
+            };
+            let duty = DUTY_SEQ[self.duty.get(i).copied().unwrap_or(0) as usize];
+            let band_limit = !self.alias && level > 0.0;
+            let c = &mut self.ch[i];
+            c.blep.advance(
+                &mut c.counter,
+                period,
+                clock,
+                &mut c.step,
+                size,
+                band_limit,
+                |st| duty[st as usize] as f32 * level,
+            );
+        }
+
+        // ノイズ：周期の表のクロック数ごとにシフトレジスタを進める
+        self.noise_counter += clock;
+        let nth = NOISE_PERIODS[self.noise_period as usize] as u64 * sr;
+        while self.noise_counter >= nth {
+            self.noise_counter -= nth;
+            self.step_lfsr();
+        }
+
+        // 各チャンネルの DAC の段（0〜15）。帯域制限するときは部品に通す（1 サンプル遅れる）
+        let mut dac = [0.0f32; 4];
+        for (i, d) in dac.iter_mut().enumerate().take(self.used) {
+            let c = &self.ch[i];
+            let raw = match i {
+                0 | 1 => {
+                    if self.pulse_audible(i)
+                        && DUTY_SEQ[self.duty[i] as usize][c.step as usize] != 0
+                    {
+                        c.vol as f32
+                    } else {
+                        0.0
+                    }
+                }
+                // 止まっていても、止まった段の高さを出す
+                TRIANGLE_CH => TRI_SEQ[c.step as usize] as f32,
+                _ => {
+                    if self.lfsr & 1 == 0 {
+                        c.vol as f32
+                    } else {
+                        0.0
+                    }
+                }
+            };
+            *d = if self.alias {
+                raw
+            } else {
+                self.ch[i].blep.process(raw)
+            };
+        }
+
+        // 実機の非線形のミキサー（鳴らすチャンネルだけを組に足す）。組の出力をチャンネルの寄与の
+        // 割合で分ける：パルスは p_i × 95.88 / (8128 + 100 (p1 + p2))、三角波・ノイズは
+        // 寄与 x_i（t / 8227・n / 12241）× 159.79 / (1 + 100 Σx)。どちらも元の式と同じ和になる。
+        let on = |i: usize| audible & (1 << i) != 0;
+        let heard = |i: usize| if on(i) { dac[i].max(0.0) } else { 0.0 };
+        let pulse_k = PULSE_NUM / (PULSE_DEN + 100.0 * (heard(0) + heard(1)));
+        let x_tri = heard(TRIANGLE_CH) / TND_TRI;
+        let x_noise = heard(3) / TND_NOISE;
+        let tnd_k = TND_NUM / (1.0 + 100.0 * (x_tri + x_noise));
+        let gains = [pulse_k, pulse_k, tnd_k / TND_TRI, tnd_k / TND_NOISE];
+
+        let mut out = [0.0f32; 4];
+        for (i, o) in out.iter_mut().enumerate().take(self.used) {
+            let s = self.ch[i].dc.process(dac[i] * gains[i]);
+            if on(i) {
+                *o = s;
+            }
+        }
+        out
+    }
+}
+
 impl Synth for Apu2a03Synth {
     fn channels(&self) -> usize {
         self.used
@@ -365,7 +494,9 @@ impl Synth for Apu2a03Synth {
             c.vol = 0;
             c.pitch_q8 = 0;
             c.dc.reset();
+            c.blep = Blep::NEW;
         }
+        self.alias = false;
         self.ch[TRIANGLE_CH].step = TRI_REST_STEP;
         self.half_frame = 0;
         self.lfsr = 1;
@@ -419,6 +550,7 @@ impl Synth for Apu2a03Synth {
                 }
             }
             param::PAN => self.set_pan(ch, value.min(PAN_MAX as u32) as u8),
+            param::ALIAS => self.alias = value != 0,
             _ => {}
         }
     }
@@ -431,6 +563,7 @@ impl Synth for Apu2a03Synth {
             param::SWEEP_PERIOD => self.sweep_period.get(ch).map(|&v| v as u32).or(Some(0)),
             param::SWEEP_NEG => self.sweep_neg.get(ch).map(|&v| v as u32).or(Some(0)),
             param::PAN => (ch < CHANNELS).then(|| self.pan(ch) as u32),
+            param::ALIAS => Some(self.alias as u32),
             _ => None,
         }
     }
@@ -487,73 +620,7 @@ impl Synth for Apu2a03Synth {
     }
 
     fn next(&mut self, audible: u32) -> [f32; 2] {
-        let clock = self.clock;
-        let sr = self.sr;
-
-        // ハーフフレーム（120Hz）：スイープ
-        self.half_frame += clock;
-        let hf = (clock / 120).max(1) * sr;
-        while self.half_frame >= hf {
-            self.half_frame -= hf;
-            self.clock_sweep(0);
-            self.clock_sweep(1);
-        }
-
-        // パルス・三角波：タイマーが 1 周するたびに段を進める
-        for i in 0..3 {
-            if i == TRIANGLE_CH && !self.triangle_running() {
-                // 止まった三角波は段を進めない（止まった高さを保つ）
-                continue;
-            }
-            let period = self.step_clocks(i) * sr;
-            let size = if i == TRIANGLE_CH { 32 } else { 8 };
-            let c = &mut self.ch[i];
-            c.counter += clock;
-            if c.counter >= period {
-                // 何段進むかを割り算で一度に求める（1 段ずつ進めたときと同じ結果）
-                let steps = c.counter / period;
-                c.counter -= steps * period;
-                c.step = ((c.step as u64 + steps) % size as u64) as u8;
-            }
-        }
-
-        // ノイズ：周期の表のクロック数ごとにシフトレジスタを進める
-        self.noise_counter += clock;
-        let nth = NOISE_PERIODS[self.noise_period as usize] as u64 * sr;
-        while self.noise_counter >= nth {
-            self.noise_counter -= nth;
-            self.step_lfsr();
-        }
-
-        let mut out = [0.0f32; 4];
-        for (i, o) in out.iter_mut().enumerate().take(self.used) {
-            let c = &self.ch[i];
-            let raw = match i {
-                0 | 1 => {
-                    if self.pulse_audible(i)
-                        && DUTY_SEQ[self.duty[i] as usize][c.step as usize] != 0
-                    {
-                        c.vol as f32 * PULSE_GAIN
-                    } else {
-                        0.0
-                    }
-                }
-                // 止まっていても、止まった段の高さを出す
-                TRIANGLE_CH => TRI_SEQ[c.step as usize] as f32 * TRI_GAIN,
-                _ => {
-                    if self.lfsr & 1 == 0 {
-                        c.vol as f32 * NOISE_GAIN
-                    } else {
-                        0.0
-                    }
-                }
-            };
-            let s = self.ch[i].dc.process(raw);
-            if audible & (1 << i) != 0 {
-                *o = s;
-            }
-        }
-
+        let out = self.channel_out(audible);
         let mut l = 0.0f32;
         let mut r = 0.0f32;
         for (i, s) in out.iter().enumerate() {
@@ -563,6 +630,16 @@ impl Synth for Apu2a03Synth {
         }
         [l, r]
     }
+
+    fn next_tracks(&mut self, audible: u32, dst: &mut [[f32; 2]]) -> bool {
+        // `next` と同じ音を、パンを掛けたまま混ぜずにチャンネルごとに出す
+        let out = self.channel_out(audible);
+        for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(self.pans.iter()) {
+            let (gl, gr) = pan_gains(*pan);
+            *d = [s * MASTER_GAIN * gl, s * MASTER_GAIN * gr];
+        }
+        true
+    }
 }
 
 #[cfg(test)]
@@ -571,6 +648,44 @@ mod tests {
 
     fn synth() -> Apu2a03Synth {
         Apu2a03Synth::new(Apu2a03Config::default(), 48_000, 4)
+    }
+
+    /// 帯域制限（`%alias` 0、既定）は、高い音の折り返しを減らす（9 倍音の折り返しの成分で比べる）。
+    #[test]
+    fn band_limiting_reduces_aliasing() {
+        let alias_energy = |alias: u32| {
+            let mut c = Apu2a03Synth::new(Apu2a03Config::default(), 48_000, 1);
+            c.set_param(0, param::ALIAS, alias);
+            c.note_on(0, 105, 15);
+            let mut x = [0.0f32; 48_000];
+            for s in x.iter_mut() {
+                *s = c.next(u32::MAX)[0];
+            }
+            let f0 = c.clock as f32 / (16.0 * (c.timer[0] as f32 + 1.0));
+            let a = (9.0 * f0) % 48_000.0;
+            let alias_hz = if a > 24_000.0 { 48_000.0 - a } else { a };
+            crate::kit::blep::tone_at(&x[4_800..], alias_hz, 48_000.0)
+        };
+        let (raw, clean) = (alias_energy(1), alias_energy(0));
+        assert!(clean * 3.0 < raw, "{raw} → {clean}");
+    }
+
+    /// ミキサーは非線形：2 つのパルスを重ねた大きさは、1 つの 2 倍より小さい。
+    #[test]
+    fn mixer_compresses_overlapping_pulses() {
+        let peak = |chans: &[usize]| {
+            let mut c = synth();
+            c.set_param(0, param::ALIAS, 1);
+            for &ch in chans {
+                c.note_on(ch, 60, 15);
+            }
+            (0..4_800)
+                .map(|_| c.next(u32::MAX)[0].abs())
+                .fold(0.0f32, f32::max)
+        };
+        let one = peak(&[0]);
+        let two = peak(&[0, 1]);
+        assert!(two < one * 1.95 && two > one * 1.6, "{one} {two}");
     }
 
     #[test]

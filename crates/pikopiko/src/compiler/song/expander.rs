@@ -32,8 +32,10 @@ pub(super) struct State {
     pub(super) transpose: i32,
     /// 鳴らし始めてまだ確定していない音：(開始tick, 長さ, key, span)
     pub(super) pending: Option<Pending>,
-    /// 直前が `&` で、次の音符につなぐ。
+    /// 直前が `&` で、次の音符（か和音）につなぐ。
     pub(super) tie_open: Option<Span>,
+    /// 開いている `&` が和音の後に書かれたか（次は和音でなければならない）。
+    pub(super) tie_from_chord: bool,
     /// `^` が付けられる直前の要素（音符か休符）があるか。
     pub(super) last_extendable: Extendable,
     /// `*` の (tick, 位置)。
@@ -91,6 +93,7 @@ impl State {
             transpose: 0,
             pending: None,
             tie_open: None,
+            tie_from_chord: false,
             last_extendable: Extendable::None,
             loop_point: None,
         }
@@ -121,6 +124,18 @@ pub(super) struct Expander<'a> {
     /// 波形メモリの波形（`@wave`）。曲の中の番号は使われた順。
     pub(super) waves: Vec<[i8; pikopiko_runtime::WAVE_LEN]>,
     pub(super) wave_map: Vec<Option<u8>>,
+    /// `@wavetable` の定義の添字 → 置いたスロット（使われたものだけ）。
+    pub(super) wavetable_map: Vec<Option<u8>>,
+    /// `@wavetable` で作った表（置いた順。展開の後で音源の設定の `wavetables` に足す）。
+    pub(super) wavetable_assets: Vec<crate::synth::WavetableAsset>,
+    /// 取り込んだ表が使うメモリの合計（`#wavetable` の分から始める）。
+    pub(super) wavetable_bytes: usize,
+    /// `@wavetable` の定義を曲の中で使ったか（置けなかったときも。使っていない警告に使う）。
+    pub(super) wavetable_used: Vec<bool>,
+    /// `@wave` の定義のうち、使った `@wavetable` に並べたもの（使っていない警告を出さない）。
+    pub(super) waves_in_tables: Vec<bool>,
+    /// ウェーブテーブルを持たない音源で `@wavetable` を使った警告を出したか（曲で 1 回だけ）。
+    pub(super) wavetable_warned: bool,
     /// ポルタメントのイベント：(`events` の添字, 始まりの tick, かける tick 数)。
     /// フレーム数は全トラックのテンポが出そろってから決める。
     pub(super) glides: Vec<(usize, u64, u64)>,
@@ -142,6 +157,19 @@ pub(super) struct Expander<'a> {
     pub(super) shot_order: Vec<usize>,
     /// ショットの中身を展開している（中ではショットを鳴らせない）。
     pub(super) in_shot: bool,
+    /// トラックの中で層を選んだ所（`@layer2 名前` など。書いた順）。
+    pub(super) layer_sels: Vec<LayerSel>,
+    /// 層の定義を使ったか（定義の添字）。
+    pub(super) layer_used: Vec<bool>,
+    /// ロール（`e1:32`）の 1 打を展開している間の、1 打の長さ（内部の tick）。`Some` の間は
+    /// [`Expander::ticks`] が音符の音長の代わりにこれを返す（`roll.rs`）。
+    pub(super) roll_stroke: Option<u64>,
+    /// 層の定義を音色のイベントにしたもの（定義の順。誤りのあった定義は `None`）。
+    pub(super) layer_timbres: Vec<Option<LayerTimbre>>,
+    /// `#bus` の定義を確かめたもの（バスがない・音源がミキサーを使わない・誤りがあれば `None`。`buses.rs`）。
+    pub(super) bus_plan: Option<BusPlan>,
+    /// ミキサーを使わない音源で `%mix.名前` を書いた警告を出したか（曲で 1 回だけ）。
+    pub(super) mix_warned: bool,
 }
 
 /// 1曲で使えるエンベロープの数の上限（イベント列バイナリで1バイトの番号にするため）。
@@ -174,11 +202,14 @@ pub(crate) fn node_span(n: &Node) -> Span {
         | Node::Arp { span, .. }
         | Node::Duty { span, .. }
         | Node::Wave { span, .. }
+        | Node::Wavetable { span, .. }
+        | Node::Layer { span, .. }
         | Node::Mark { span, .. }
         | Node::Swing { span, .. }
         | Node::BarCheck { span, .. }
         | Node::Portamento { span, .. }
         | Node::Chord { span, .. }
+        | Node::Roll { span, .. }
         | Node::Shot { span, .. }
         | Node::Error { span } => *span,
     }
@@ -211,6 +242,7 @@ impl<'a> Expander<'a> {
 
     /// 保留中の音を閉じる（NoteOff を置く）。
     pub(super) fn flush(&mut self, st: &mut State) {
+        st.tie_from_chord = false;
         if let Some(tie) = st.tie_open.take() {
             self.diags.push(Diagnostic::error(
                 codes::BAD_TIE,
@@ -226,6 +258,9 @@ impl<'a> Expander<'a> {
     }
 
     pub(super) fn ticks(&mut self, len: &Length, default: u32, span: Span) -> u64 {
+        if let Some(stroke) = self.roll_stroke {
+            return stroke;
+        }
         if let Some(t) = len.ticks {
             // tick で書いた音長（表記上の tick）
             return t as u64 * NOTATION_SCALE as u64;
@@ -269,6 +304,10 @@ impl<'a> Expander<'a> {
 
     /// 和音（`'c e g'4`）。中の `>` `<` は和音の後に残さない。
     pub(super) fn chord(&mut self, notes: &[ChordNote], len: &Length, span: Span, st: &mut State) {
+        // `&` でつないだ和音は、前の音を離さずに音源へ渡す（`legato`）。`&` がなければ、隙間がなくても
+        // 前の音を離してから新しい音として鳴らす（単音と同じ。音源はエンベロープを頭から鳴らす）
+        let tied = st.tie_open.take().is_some();
+        st.tie_from_chord = false;
         let dur = self.ticks(len, st.len_ticks, span);
         let mut keys = [0u8; MAX_CHORD_NOTES];
         let mut ok = true;
@@ -335,11 +374,7 @@ impl<'a> Expander<'a> {
             st.last_extendable = Extendable::Chord;
             return;
         };
-        // 前の音が和音の始まりちょうどで終わる（隙間がない）なら、離さずにつなぐ
-        let legato = st
-            .pending
-            .as_ref()
-            .is_some_and(|p| p.seg_start + p.gated() == st.tick);
+        let legato = tied && st.pending.is_some();
         if legato {
             st.pending = None;
         } else {

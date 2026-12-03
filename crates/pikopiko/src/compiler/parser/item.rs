@@ -18,14 +18,15 @@ impl<'a> Parser<'a> {
                 if lend != end {
                     end = lend;
                 }
-                Some(Node::Note {
+                let note = Node::Note {
                     pitch: Pitch {
                         letter: *letter,
                         accidental,
                     },
                     len,
                     span: span.to(end),
-                })
+                };
+                Some(self.roll_suffix(note))
             }
             T::Rest => {
                 let (len, end) = self.length(span);
@@ -280,7 +281,11 @@ impl<'a> Parser<'a> {
                 })
             }
             T::LCurly => Some(self.portamento(span)),
-            T::Quote => Some(self.chord(span)),
+            T::Quote => {
+                let chord = self.chord(span);
+                Some(self.roll_suffix(chord))
+            }
+            T::Colon => Some(self.stray_colon(span)),
             T::RCurly => {
                 self.err(codes::BAD_PORTAMENTO, span, msg!("E0225-unopened"));
                 Some(Node::Error { span })
@@ -289,7 +294,7 @@ impl<'a> Parser<'a> {
                 name: name.clone(),
                 span,
             }),
-            T::Param(name, value) => {
+            T::Param(name, value, word) => {
                 // `%名前=値,音長`：パラメータを時間で動かす
                 let mut ramp = None;
                 let mut end = span;
@@ -318,6 +323,7 @@ impl<'a> Parser<'a> {
                 Some(Node::Param {
                     name: name.clone(),
                     value: *value,
+                    word: word.clone(),
                     ramp,
                     span: span.to(end),
                 })
@@ -343,6 +349,15 @@ impl<'a> Parser<'a> {
                 span,
             }),
             T::Wave(name) => Some(Node::Wave {
+                name: name.clone(),
+                span,
+            }),
+            T::Wavetable(name) => Some(Node::Wavetable {
+                name: name.clone(),
+                span,
+            }),
+            T::Layer(slot, name) => Some(Node::Layer {
+                slot: *slot,
                 name: name.clone(),
                 span,
             }),

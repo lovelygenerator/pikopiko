@@ -263,7 +263,7 @@ impl PikoServer {
     }
 
     pub fn do_build(&self, args: &BuildArgs) -> CallToolResult {
-        let (song, check) = match self.compile_song(
+        let (song, mut check) = match self.compile_song(
             &args.mml,
             args.dialect.as_deref(),
             args.includes.as_ref(),
@@ -272,6 +272,14 @@ impl PikoServer {
             Ok(v) => v,
             Err(e) => return e,
         };
+        // マイコンでは使われないミキサーの値・バス・出口があれば、診断に足す（変換は続ける）
+        if let Some(w) = pikopiko::export::binary::ignored_mixer(&song, pikopiko::synth::all()) {
+            let mut diags = check.diagnostics.clone();
+            diags.push(w);
+            check = pikopiko::report::CheckReport::new(diags)
+                .in_lang(self.i18n.lang())
+                .with_messages(|d| self.i18n.diagnostic(d));
+        }
         let (bytes, stats) = match pikopiko::export::binary::encode_with_stats(&song) {
             Ok(r) => r,
             Err(e) => {

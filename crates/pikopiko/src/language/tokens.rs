@@ -263,6 +263,17 @@ fn code_tokens(out: &mut Raw, code: &[u8], base: usize) {
             b'}' => (length(code, i + 1) - i, Some(TokenKind::Command)),
             // 和音 `'c e g'4`：閉じる `'` に音長が付く（開く `'` の後ろは音符なので 1 文字）
             b'\'' => (length(code, i + 1) - i, Some(TokenKind::Command)),
+            // ロール `e1:32,15`：`:` に打つ長さと `,目標` が付く
+            b':' => {
+                let mut j = length(code, i + 1);
+                if j + 1 < code.len() && code[j] == b',' && code[j + 1].is_ascii_digit() {
+                    j += 1;
+                    while j < code.len() && code[j].is_ascii_digit() {
+                        j += 1;
+                    }
+                }
+                (j - i, Some(TokenKind::Command))
+            }
             b'^' | b'&' => (1, Some(TokenKind::Tie)),
             b'[' | b'|' | b'*' => (1, Some(TokenKind::Loop)),
             b']' => {

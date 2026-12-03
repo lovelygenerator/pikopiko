@@ -19,12 +19,13 @@ pub(super) struct DirectiveState<'a> {
     pub(super) frame: &'a mut Option<(u8, Span)>,
     pub(super) meter: &'a mut Option<((u8, u8), Span)>,
     pub(super) swing: &'a mut Option<(crate::compiler::ast::Swing, Span)>,
+    pub(super) buses: &'a mut Vec<crate::compiler::ast::BusDef>,
     pub(super) diags: &'a mut Vec<Diagnostic>,
 }
 
 /// 指令の名前の一覧（診断の文に使う）。
 pub(super) const DIRECTIVES: &str =
-    "#dialect, #synth, #frame, #meter, #swing, #include, #title, #composer, #copyright, #artist, #comment";
+    "#dialect, #synth, #frame, #meter, #swing, #bus, #include, #title, #composer, #copyright, #artist, #comment";
 
 /// 空白で区切った語と、その位置（列は 1 始まり）。
 type Words = Vec<(String, Span)>;
@@ -42,8 +43,10 @@ pub(super) fn directive(chars: &[char], start: usize, line: u32, st: &mut Direct
         }
     }
     let name = name.as_str();
-    let known = matches!(name, "dialect" | "synth" | "frame" | "meter" | "swing")
-        || crate::compiler::song::SongMeta::NAMES.contains(&name);
+    let known = matches!(
+        name,
+        "dialect" | "synth" | "frame" | "meter" | "swing" | "bus" | "out"
+    ) || crate::compiler::song::SongMeta::NAMES.contains(&name);
     if st.body_started && known {
         st.diags.push(Diagnostic::error(
             codes::DIRECTIVE_NOT_AT_TOP,
@@ -58,6 +61,8 @@ pub(super) fn directive(chars: &[char], start: usize, line: u32, st: &mut Direct
         "meter" => st.meter(head_span, &words),
         "frame" => st.frame(head_span, &words),
         "swing" => st.swing(head_span, &words),
+        "bus" => st.bus(head_span, &words, false),
+        "out" => st.bus(head_span, &words, true),
         _ if crate::compiler::song::SongMeta::NAMES.contains(&name) => {
             st.meta(chars, name, head_span)
         }
@@ -235,6 +240,71 @@ impl DirectiveState<'_> {
         }
     }
 
+    /// `#bus 名前 %値…`：曲の中のバス（音を鳴らさず、`%bus=名前` で送られた音にエフェクトを掛ける）。
+    /// `#out 名前 %値…`（`out` が真）は曲の出口：書き方はバスと同じで、使う側（ゲーム全体のミキサー）が
+    /// つなげば曲の全体の仕上げ（マスターのエフェクト・リミッター）を通さずに外へ出る。バスと出口は同じ名前の並びを使う（同じ名前は E0234）。
+    /// 名前の形・同じ名前・値の形をここで確かめる（値の名前と範囲は、音源が決まる展開で確かめる）。
+    fn bus(&mut self, head_span: Span, words: &Words, out: bool) {
+        let Some((name, name_span)) = words.first() else {
+            let (key, example) = if out {
+                (msg!("E0234-out-missing"), "#out drums %comp=60")
+            } else {
+                (msg!("E0234-missing"), "#bus drums %comp=60")
+            };
+            self.diags
+                .push(Diagnostic::error(codes::BAD_BUS, head_span, key).with_suggestion(example));
+            return;
+        };
+        let ok = name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+        if !ok {
+            self.diags.push(Diagnostic::error(
+                codes::BAD_BUS,
+                *name_span,
+                msg!("E0234-name", name = name),
+            ));
+            return;
+        }
+        if let Some(prev) = self.buses.iter().find(|b| &b.name == name) {
+            self.diags.push(Diagnostic::error(
+                codes::BAD_BUS,
+                *name_span,
+                msg!("E0234-duplicate", name = name, line = prev.span.line),
+            ));
+            return;
+        }
+        let mut params = Vec::new();
+        for (w, span) in &words[1..] {
+            match parse_bus_param(w) {
+                Some((pname, value, word)) => params.push(crate::compiler::ast::BusParam {
+                    name: pname,
+                    value,
+                    word,
+                    span: *span,
+                }),
+                None => {
+                    let key = if out {
+                        msg!("E0234-out-value", word = w)
+                    } else {
+                        msg!("E0234-value", word = w)
+                    };
+                    self.diags.push(
+                        Diagnostic::error(codes::BAD_BUS, *span, key).with_suggestion("%comp=60"),
+                    );
+                    return;
+                }
+            }
+        }
+        self.buses.push(crate::compiler::ast::BusDef {
+            name: name.clone(),
+            params,
+            out,
+            span: head_span.to(words.last().map(|(_, s)| *s).unwrap_or(head_span)),
+        });
+    }
+
     /// `#frame 50`：エンベロープなどの 1 フレームの長さ（1 秒あたりのフレーム数）。
     fn frame(&mut self, head_span: Span, words: &Words) {
         if let Some((_, prev)) = self.frame {
@@ -324,4 +394,25 @@ impl DirectiveState<'_> {
             ));
         }
     }
+}
+
+/// `#bus` の値の語（`%名前=数` か `%名前=名前`）を読む。読めなければ `None`。
+fn parse_bus_param(w: &str) -> Option<(String, u32, Option<String>)> {
+    let rest = w.strip_prefix('%')?;
+    let (name, value) = rest.split_once('=')?;
+    let name_ok = name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.');
+    if !name_ok || value.is_empty() {
+        return None;
+    }
+    if value.chars().all(|c| c.is_ascii_digit()) {
+        return Some((name.to_string(), value.parse().ok()?, None));
+    }
+    let word_ok = value.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        && value
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    word_ok.then(|| (name.to_string(), 0, Some(value.to_string())))
 }

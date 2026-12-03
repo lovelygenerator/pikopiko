@@ -50,8 +50,12 @@ pub struct OptionInfo {
 
 /// 音源の音色のプリセット。独自の記法は持たず、本体のマクロ `$名前 = 中身` で使う。
 ///
-/// 中身は音色 `@n` と `%` パラメータの並び。曲の先頭に [`SynthPreset::macro_line`] を書き、
-/// トラックで `$名前` と呼ぶ。呼んだ後に `%` を書けば値を上書きできる。
+/// 中身は音色 `@n` と `%` パラメータの並び。曲の先頭に [`SynthPreset::lines`]（使う定義の行と
+/// マクロの行）を書き、トラックで `$名前` と呼ぶ。呼んだ後に `%` を書けば値を上書きできる。
+///
+/// 中身が `@wavetable 名前` などの定義を使う音色は、その定義の行を [`defs`](Self::defs) に持つ
+/// （音色集では同じファイルに書いてあり、`#include` で読むときはそちらが使われる。プリセットとして
+/// 1 つだけ曲に書くときに要る）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SynthPreset {
     /// マクロの名前（`$` の後ろ）。英小文字・数字・`_`。
@@ -60,6 +64,9 @@ pub struct SynthPreset {
     pub kind: &'static str,
     /// 中身（音色と `%` パラメータ）。
     pub body: &'static str,
+    /// 中身が使う定義の行（`@wave 名前 = …`・`@wavetable 名前 = …`・`@layer 名前 = …`）。曲に書く順（参照される側が
+    /// 先）。ほとんどの音色は空。
+    pub defs: &'static [&'static str],
 }
 
 impl SynthPreset {
@@ -67,10 +74,24 @@ impl SynthPreset {
     pub fn macro_line(&self) -> String {
         format!("${} = {}", self.name, self.body)
     }
+
+    /// 曲の先頭に書く行：使う定義の行（[`defs`](Self::defs)）と、マクロの定義の行。
+    pub fn lines(&self) -> Vec<String> {
+        self.defs
+            .iter()
+            .map(|d| d.to_string())
+            .chain(core::iter::once(self.macro_line()))
+            .collect()
+    }
 }
 
 /// `SynthSpec::check_sample` の型：曲に書いたパスと録音のバイト列を受け取り、読めなければ理由の文を返す。
 pub type CheckSample = fn(&str, &[u8]) -> Result<(), crate::compiler::diagnostic::Message>;
+
+/// `SynthSpec::check_wavetable` の型：`#wavetable` の中身を調べ、表にできれば表が使うメモリのバイト数、
+/// できなければ理由の文を返す。
+pub type CheckWavetable =
+    fn(&super::WavetableAsset) -> Result<usize, crate::compiler::diagnostic::Message>;
 
 /// 音源の静的な説明。
 pub struct SynthSpec {
@@ -109,6 +130,9 @@ pub struct SynthSpec {
     /// `#sample` で読み込んだ録音の中身を調べる（なければ `None` で、調べない）。読めなければ理由の文（E0604）。
     /// 第 1 引数は曲に書いたパス、第 2 引数は録音のバイト列。
     pub check_sample: Option<CheckSample>,
+    /// `#wavetable` で読み込んだ表の中身を調べる（なければ `None` で、取り込んだ表を持たない音源）。
+    /// 表にできなければ理由の文（E0605）。曲の合計のメモリが上限を超えたときの診断にも使う。
+    pub check_wavetable: Option<CheckWavetable>,
     /// 正しい高さで出せる音域（MIDIノート番号、両端を含む）。外れると警告 W0501。
     pub key_range: fn(&SynthConfig) -> (u8, u8),
     /// 音を作る実体を作る。`channels` は曲のトラック数。
@@ -125,11 +149,33 @@ impl core::fmt::Debug for SynthSpec {
 
 impl SynthSpec {
     /// 説明の表から `key` の文を `lang` で引く（なければ基準の英語、それもなければ空）。
+    ///
+    /// パラメータの説明（`synth-<音源>-param-<名前>`）が音源の表になく、名前がトラックのミキサーの
+    /// パラメータなら、ミキサーの説明（`mixer-param-<名前>`）を引く。ミキサーを使う音源
+    /// （`va`・`sfx-hd`）が同じ説明を 1 組だけ持つため。
     pub fn text(&self, key: &str, lang: &str) -> &'static str {
         match crate::text::find(self.texts, lang, key) {
             Some([crate::text::Seg::Lit(t)]) => t,
-            _ => "",
+            Some(_) => "",
+            None => self.mixer_text(key, lang),
         }
+    }
+
+    /// [`SynthSpec::text`] の、トラックのミキサーの説明への引き直し。
+    #[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+    fn mixer_text(&self, key: &str, lang: &str) -> &'static str {
+        let Some(name) = key
+            .strip_prefix(&text_key::param(self.name, ""))
+            .filter(|n| self.params.iter().any(|p| p.name == *n))
+        else {
+            return "";
+        };
+        crate::mixer::param_text(name, lang)
+    }
+
+    #[cfg(not(any(feature = "va", feature = "sfx", feature = "sfx-hd")))]
+    fn mixer_text(&self, _key: &str, _lang: &str) -> &'static str {
+        ""
     }
 
     /// 音源の説明。
@@ -224,7 +270,31 @@ impl SynthSpec {
         self.params.iter().position(|p| p.name == name)
     }
 
+    /// トラックのミキサーの値 `name`（`%mix.名前`・`#bus` の値）の、パラメータの番号。音源が同じ名前を自分でも
+    /// 持つとき（チップの音源の `pan`）は、一覧の後ろに `mix.名前` で並べたミキサーのほうを選ぶ。
+    /// 解析・補完・ホバーが同じ引き方をするための口。
+    pub(crate) fn mixer_param_index(&self, name: &str) -> Option<usize> {
+        let mut prefixed = String::with_capacity(name.len() + 4);
+        prefixed.push_str("mix.");
+        prefixed.push_str(name);
+        self.param_index(&prefixed)
+            .or_else(|| self.param_index(name))
+    }
+
     pub fn matches(&self, name: &str) -> bool {
         self.name == name || self.aliases.contains(&name)
+    }
+}
+
+/// `name`（`mix.` を外した名前）がトラックのミキサーの値か。ミキサーを組み込まないビルドでは偽。
+pub(crate) fn is_mixer_param(name: &str) -> bool {
+    #[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+    {
+        crate::mixer::param::INFO.iter().any(|p| p.name == name)
+    }
+    #[cfg(not(any(feature = "va", feature = "sfx", feature = "sfx-hd")))]
+    {
+        let _ = name;
+        false
     }
 }

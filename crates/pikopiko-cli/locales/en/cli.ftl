@@ -53,7 +53,7 @@ cli-play-arg-looping = Loop forever (Ctrl-C to stop)
 cli-play-arg-loops = Loop N times (1 to 1000)
 cli-play-arg-buffer = Output buffer size in frames (16 to 16384)
 
-cli-tone-arg-category = Timbre category (lead, pluck, pad, chord, bell, keys, vocal, strings, guitar, bass, kick, snare, hat, crash, tom, fx)
+cli-tone-arg-category = Timbre category (lead, pluck, pad, chord, bell, keys, vocal, strings, guitar, bass, kick, snare, hat, crash, tom, fx, perc, brass)
 cli-tone-arg-file = File with the timbre (the last line is @n %... or a macro line $name = ...; definitions such as @env and #include lines can come before it; a tone of the tone library only needs $name; - for standard input)
 cli-tone-arg-synth = Synth to play it with (default va)
 cli-tone-arg-output = Also write the audition as a WAV file (MP3 if the name ends in .mp3)
@@ -157,6 +157,7 @@ cli-tone-ok = Within the targets
 cli-tone-out = Outside the target: { $metric } = { $value } (target { $range })
 cli-tone-gain = { $db } dB to the target loudness (%gain={ $gain }: the current %gain multiplied by { $factor })
 cli-tone-gain-none = This synth has no %gain (the song sets the loudness with v). Loudness, peak and band shares are not compared with the targets
+cli-tone-layer-gain = Layer { $layer }: %gain={ $gain } (the %gain of the layer multiplied by the same factor)
 cli-tone-similar = Close timbre: { $name } (distance { $distance })
 cli-tone-too-close = Too close: { $name } (distance { $distance }; move further away to make a different timbre)
 cli-tone-wrote = Wrote the audition to { $path }

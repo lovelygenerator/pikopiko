@@ -23,6 +23,11 @@
 //! 合わせていないもの：出力回路のアナログの癖（DC のずれ・フィルター）。直流成分は
 //! [`DcBlocker`] で除く。
 //!
+//! 帯域制限：実機の出力には折り返しのざらつきがないので、パルスと波形メモリの段差は既定で
+//! [`Blep`] で補う（段差の時刻はカウンタの残りから求める。出す音は 1 サンプル遅れる）。ノイズは
+//! 補わないが、遅れをそろえるため同じ部品に通す。`%alias=1` で前の音（サンプルの時点で拾うだけ）
+//! に戻す。
+//!
 //! 時間はすべて整数で進める。
 
 #![forbid(unsafe_code)]
@@ -30,6 +35,7 @@
 use super::common::{
     builtin_wave, load_wave, pan_gains, BUILTIN_WAVES, PAN_CENTER, PAN_MAX, WAVE_LEN,
 };
+use crate::kit::Blep;
 use crate::pitch::pitch_ratio;
 use crate::{key_to_hz, round_u32, DcBlocker, Synth};
 
@@ -60,6 +66,9 @@ pub mod param {
     pub const SWEEP_NEG: u8 = 5;
     /// `%pan`：0〜16（0 = 左、8 = 中央、16 = 右）。実機のステレオの振り分けとは別の拡張。
     pub const PAN: u8 = 6;
+    /// `%alias`：0〜1。1 で帯域制限をやめ、波形をサンプルの時点で拾うだけの前の音にする。
+    /// 既定 0 はパルスと波形メモリの段差を帯域制限する（[`Blep`](crate::kit::Blep)）。
+    pub const ALIAS: u8 = 7;
 }
 
 /// パルスの音色番号（`@n`）はデューティ（0 = 12.5%、1 = 25%、2 = 50%、3 = 75%）。
@@ -90,6 +99,8 @@ struct Channel {
     pitch_q8: i32,
     vol: u8,
     dc: DcBlocker,
+    /// 段差の帯域制限（`%alias` 0 のとき。値は 0〜1 の大きさ）。
+    blep: Blep,
 }
 
 /// 生成時の設定。
@@ -134,6 +145,8 @@ pub struct DmgSynth {
     ch: [Channel; 4],
     lfsr: u16,
     noise_counter: u64,
+    /// 帯域制限をやめるか（`%alias`）。
+    alias: bool,
 }
 
 /// 内蔵波形（符号つき 8 ビット）を 4 ビット（0〜15）にする。
@@ -152,6 +165,7 @@ impl DmgSynth {
             pitch_q8: 0,
             vol: 0,
             dc: DcBlocker::new(sample_rate),
+            blep: Blep::NEW,
         };
         let mut synth = DmgSynth {
             clock: config.clock_hz.max(1) as u64,
@@ -174,6 +188,7 @@ impl DmgSynth {
             ch: [ch; 4],
             lfsr: 0x7FFF,
             noise_counter: 0,
+            alias: false,
         };
         synth.reset();
         synth
@@ -311,6 +326,93 @@ impl DmgSynth {
     }
 }
 
+impl DmgSynth {
+    /// 1 フレーム進め、チャンネルごとの音（パンと全体の倍率の前。鳴らさないチャンネルは 0）を返す。
+    /// [`Synth::next`]（混ぜた音）と [`Synth::next_tracks`]（チャンネルごとの音）が共有する。
+    fn channel_out(&mut self, audible: u32) -> [f32; 4] {
+        let clock = self.clock;
+        let sr = self.sr;
+
+        // 128Hz：パルス 1 のスイープ
+        self.half_frame += clock;
+        let hf = (clock / 128).max(1) * sr;
+        while self.half_frame >= hf {
+            self.half_frame -= hf;
+            self.clock_sweep();
+        }
+
+        for i in 0..3 {
+            let period = self.step_clocks(i) * sr;
+            let size = if i == WAVE_CH { WAVE_LEN as u8 } else { 8 };
+            // 段の値（0〜1 の大きさ）。段が変わるたびに段差を補う
+            let (seq, scale): (&[u8], f32) = if i == WAVE_CH {
+                (&self.wave, Self::wave_level(self.ch[i].vol) / 15.0)
+            } else if i == 0 && self.sweep_muted {
+                (&DUTY_SEQ[0], 0.0)
+            } else {
+                (
+                    &DUTY_SEQ[self.duty[i] as usize],
+                    self.ch[i].vol as f32 / 15.0,
+                )
+            };
+            let band_limit = !self.alias && scale > 0.0;
+            let c = &mut self.ch[i];
+            c.blep.advance(
+                &mut c.counter,
+                period,
+                clock,
+                &mut c.step,
+                size,
+                band_limit,
+                |st| seq[st as usize] as f32 * scale,
+            );
+        }
+        // シフト 14・15 はシフトレジスタにクロックが届かない（実機と同じく、ノイズは止まる）
+        if self.noise_shift < NOISE_SHIFT_STOP {
+            self.noise_counter += clock;
+            let nth = self.noise_clocks() * sr;
+            while self.noise_counter >= nth {
+                self.noise_counter -= nth;
+                self.step_lfsr();
+            }
+        }
+
+        let mut out = [0.0f32; 4];
+        for (i, o) in out.iter_mut().enumerate().take(self.used) {
+            let c = &self.ch[i];
+            let raw = match i {
+                0 | 1 => {
+                    let muted = i == 0 && self.sweep_muted;
+                    if !muted && DUTY_SEQ[self.duty[i] as usize][c.step as usize] != 0 {
+                        c.vol as f32 / 15.0
+                    } else {
+                        0.0
+                    }
+                }
+                WAVE_CH => self.wave[c.step as usize] as f32 / 15.0 * Self::wave_level(c.vol),
+                _ => {
+                    if self.lfsr & 1 == 0 {
+                        c.vol as f32 / 15.0
+                    } else {
+                        0.0
+                    }
+                }
+            };
+            // 段差を補った値（1 サンプル遅れる。ノイズは遅れだけ）
+            let raw = if self.alias {
+                raw
+            } else {
+                self.ch[i].blep.process(raw)
+            };
+            let s = self.ch[i].dc.process(raw);
+            if audible & (1 << i) != 0 {
+                *o = s;
+            }
+        }
+        out
+    }
+}
+
 impl Synth for DmgSynth {
     fn channels(&self) -> usize {
         self.used
@@ -339,7 +441,9 @@ impl Synth for DmgSynth {
             c.vol = 0;
             c.pitch_q8 = 0;
             c.dc.reset();
+            c.blep = Blep::NEW;
         }
+        self.alias = false;
         self.lfsr = 0x7FFF;
         self.noise_counter = 0;
         self.pans = [PAN_CENTER; 4];
@@ -399,6 +503,7 @@ impl Synth for DmgSynth {
             param::SWEEP_PERIOD => self.sweep_period = value.min(7) as u8,
             param::SWEEP_NEG => self.sweep_neg = (value != 0) as u8,
             param::PAN => self.set_pan(ch, value.min(PAN_MAX as u32) as u8),
+            param::ALIAS => self.alias = value != 0,
             _ => {}
         }
     }
@@ -412,6 +517,7 @@ impl Synth for DmgSynth {
             param::SWEEP_PERIOD => Some(self.sweep_period as u32),
             param::SWEEP_NEG => Some(self.sweep_neg as u32),
             param::PAN => (ch < CHANNELS).then(|| self.pan(ch) as u32),
+            param::ALIAS => Some(self.alias as u32),
             _ => None,
         }
     }
@@ -462,66 +568,7 @@ impl Synth for DmgSynth {
     }
 
     fn next(&mut self, audible: u32) -> [f32; 2] {
-        let clock = self.clock;
-        let sr = self.sr;
-
-        // 128Hz：パルス 1 のスイープ
-        self.half_frame += clock;
-        let hf = (clock / 128).max(1) * sr;
-        while self.half_frame >= hf {
-            self.half_frame -= hf;
-            self.clock_sweep();
-        }
-
-        for i in 0..3 {
-            let period = self.step_clocks(i) * sr;
-            let size = if i == WAVE_CH { WAVE_LEN as u8 } else { 8 };
-            let c = &mut self.ch[i];
-            c.counter += clock;
-            if c.counter >= period {
-                // 何段進むかを割り算で一度に求める（1 段ずつ進めたときと同じ結果）
-                let steps = c.counter / period;
-                c.counter -= steps * period;
-                c.step = ((c.step as u64 + steps) % size as u64) as u8;
-            }
-        }
-        // シフト 14・15 はシフトレジスタにクロックが届かない（実機と同じく、ノイズは止まる）
-        if self.noise_shift < NOISE_SHIFT_STOP {
-            self.noise_counter += clock;
-            let nth = self.noise_clocks() * sr;
-            while self.noise_counter >= nth {
-                self.noise_counter -= nth;
-                self.step_lfsr();
-            }
-        }
-
-        let mut out = [0.0f32; 4];
-        for (i, o) in out.iter_mut().enumerate().take(self.used) {
-            let c = &self.ch[i];
-            let raw = match i {
-                0 | 1 => {
-                    let muted = i == 0 && self.sweep_muted;
-                    if !muted && DUTY_SEQ[self.duty[i] as usize][c.step as usize] != 0 {
-                        c.vol as f32 / 15.0
-                    } else {
-                        0.0
-                    }
-                }
-                WAVE_CH => self.wave[c.step as usize] as f32 / 15.0 * Self::wave_level(c.vol),
-                _ => {
-                    if self.lfsr & 1 == 0 {
-                        c.vol as f32 / 15.0
-                    } else {
-                        0.0
-                    }
-                }
-            };
-            let s = self.ch[i].dc.process(raw);
-            if audible & (1 << i) != 0 {
-                *o = s;
-            }
-        }
-
+        let out = self.channel_out(audible);
         let mut l = 0.0f32;
         let mut r = 0.0f32;
         for (i, s) in out.iter().enumerate() {
@@ -531,6 +578,16 @@ impl Synth for DmgSynth {
         }
         [l, r]
     }
+
+    fn next_tracks(&mut self, audible: u32, dst: &mut [[f32; 2]]) -> bool {
+        // `next` と同じ音を、パンを掛けたまま混ぜずにチャンネルごとに出す
+        let out = self.channel_out(audible);
+        for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(self.pans.iter()) {
+            let (gl, gr) = pan_gains(*pan);
+            *d = [s * CHANNEL_GAIN * gl, s * CHANNEL_GAIN * gr];
+        }
+        true
+    }
 }
 
 #[cfg(test)]
@@ -539,6 +596,31 @@ mod tests {
 
     fn synth() -> DmgSynth {
         DmgSynth::new(DmgConfig::default(), 48_000, 4)
+    }
+
+    /// 帯域制限（`%alias` 0、既定）は、高い音の折り返しを減らす（9 倍音の折り返しの成分で比べる）。
+    #[test]
+    fn band_limiting_reduces_aliasing() {
+        for ch in [0, WAVE_CH] {
+            let alias_energy = |alias: u32| {
+                let mut c = synth();
+                c.set_param(ch, param::ALIAS, alias);
+                // 波形メモリは矩形波（前半 15・後半 0）にする
+                c.wave = core::array::from_fn(|k| if k < WAVE_LEN / 2 { 15 } else { 0 });
+                c.note_on(ch, 105, 15);
+                let mut x = [0.0f32; 48_000];
+                for s in x.iter_mut() {
+                    *s = c.next(u32::MAX)[0];
+                }
+                let n = 2048.0 - c.x[ch] as f32;
+                let f0 = if ch == WAVE_CH { 65_536.0 } else { 131_072.0 } / n;
+                let a = (9.0 * f0) % 48_000.0;
+                let alias_hz = if a > 24_000.0 { 48_000.0 - a } else { a };
+                crate::kit::blep::tone_at(&x[4_800..], alias_hz, 48_000.0)
+            };
+            let (raw, clean) = (alias_energy(1), alias_energy(0));
+            assert!(clean * 3.0 < raw, "ch {ch}: {raw} → {clean}");
+        }
     }
 
     #[test]

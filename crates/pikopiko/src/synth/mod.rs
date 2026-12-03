@@ -11,7 +11,7 @@
 //! ファイルの分け方（公開のパスはこのモジュールの直下にそろえてある）：
 //!
 //! - `spec`：[`SynthSpec`] と、その部品（[`ToneInfo`]・[`ParamInfo`]・[`OptionInfo`]・[`SynthPreset`]）。
-//! - `config`：曲が使う音源の設定（[`SynthConfig`]・[`SampleAsset`]）。
+//! - `config`：曲が使う音源の設定（[`SynthConfig`]・[`SampleAsset`]・[`WavetableAsset`]・[`WavetableSource`]）。
 //! - `knob`：音色を大まかに寄せるつまみ（[`Knob`]）。
 //! - `text_key`：説明の文のキー。
 //! - [`derived`]：定義から作る音源（既存の音源の上にチャンネル数・音色・パラメータの範囲を絞った型紙）。
@@ -19,14 +19,50 @@
 //! - [`tones`]：音色集（[`ToneFile`]、音色の一覧と探し方、測る口、利用者の音色集）。
 //! - 音源の実体：`ay`・`basic`・`buzzer`（内蔵）と、機能で入る `sn76489`・`apu2a03`・`scc`・`dmg`・`sfx`・`sfx_hd`・`va`。
 
+/// チップの音源の `SynthSpec::params`：ミキサーを組み込むビルドでは、音源の一覧の後ろにトラックのミキサーの
+/// パラメータを並べる（`chipmix`）。組み込まないビルドでは音源の一覧のまま。
+#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+macro_rules! chip_params {
+    ($own:ident) => {{
+        const ALL: [crate::synth::ParamInfo; $own.len() + crate::synth::chipmix::EXTRA] =
+            crate::synth::chipmix::params($own);
+        &ALL
+    }};
+}
+#[cfg(not(any(feature = "va", feature = "sfx", feature = "sfx-hd")))]
+macro_rules! chip_params {
+    ($own:ident) => {
+        $own
+    };
+}
+
+/// チップの音源を作る：ミキサーを組み込むビルドでは `chipmix` で包む（`$own` は音源の自分のパラメータの数、
+/// `$n` は曲のトラックの数（隠れたトラックを含む））。
+#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+macro_rules! chip_create {
+    ($inner:expr, $own:expr, $n:expr, $sr:expr) => {
+        crate::synth::chipmix::wrap($inner, $own, $n, $sr)
+    };
+}
+#[cfg(not(any(feature = "va", feature = "sfx", feature = "sfx-hd")))]
+macro_rules! chip_create {
+    ($inner:expr, $own:expr, $n:expr, $sr:expr) => {{
+        let _ = ($own, $n, $sr);
+        $inner
+    }};
+}
+
 mod ay;
 mod basic;
 mod buzzer;
+#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+pub(crate) mod chipmix;
 mod config;
 pub mod derived;
 mod knob;
 mod registry;
 mod spec;
+pub(crate) use spec::is_mixer_param;
 pub mod text_key;
 pub mod tones;
 // 音源 `sn76489`（TI SN76489）
@@ -60,13 +96,17 @@ pub use pikopiko_runtime::synth::buzzer::{BuzzerConfig, BuzzerSynth, Duty, Tone}
 /// 音を作る実体。定義はランタイム層の `pikopiko-runtime` にある（`no_std` でも使えるように）。
 pub use pikopiko_runtime::Synth;
 
-pub use config::{SampleAsset, SynthConfig, SAMPLE_SLOTS};
+pub use config::{
+    SampleAsset, SynthConfig, WavetableAsset, WavetableSource, SAMPLE_SLOTS, WAVETABLE_EXTRACT_MAX,
+    WAVETABLE_MEMORY_LIMIT, WAVETABLE_SLOTS,
+};
 pub use knob::{Knob, KNOB_STEPS};
 pub use registry::{
     all, compile, create, create_builtin, find, options, player, render, ALL, BUILTIN,
 };
 pub use spec::{
-    CheckSample, OptionInfo, OptionKind, ParamInfo, Scope, SynthPreset, SynthSpec, ToneInfo,
+    CheckSample, CheckWavetable, OptionInfo, OptionKind, ParamInfo, Scope, SynthPreset, SynthSpec,
+    ToneInfo,
 };
 
 /// 周波数から MIDI ノート番号（小数）を求める。

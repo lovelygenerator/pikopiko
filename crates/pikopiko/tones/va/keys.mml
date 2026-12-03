@@ -1,5 +1,15 @@
 ; va の音色集：鍵盤（#include "@va/keys"）。和音と単音で使う
-$e_piano = @12 %fm_ratio=100 %fm_index=12 %fm_env=30 %fm_decay=15 %decay=80 %sustain=30 %release=40 %cho=30 %rev=20 %gain=112
-$soft_keys = @12 %fm_ratio=100 %fm_index=8 %fm_env=25 %fm_decay=20 %decay=100 %sustain=40 %release=40 %cho=20 %rev=20 %gain=107
-$fmx_epiano = @15 %fmx_ops=4 %fmx_algo=4 %fmx1_ratio=100 %fmx1_level=100 %fmx2_ratio=100 %fmx2_level=15 %fmx2_env=20 %fmx2_decay=40 %fmx3_ratio=100 %fmx3_level=60 %fmx3_det=102 %fmx4_ratio=1400 %fmx4_level=12 %fmx4_env=40 %fmx4_decay=8 %decay=80 %sustain=30 %release=40 %cho=30 %rev=20 %gain=108
-$grand_piano = @16 %add_n=32 %add_tilt=11 %add_fund=6 %add_inh=8 %add_hammer=12 %attack=1 %decay=255 %sustain=100 %release=40 %poly=1 %cutoff=100 %res=0 %add_decay=12 %add_dtilt=20 %add_after=35 %add_even=6 %add_lev=50 %add_tilt_key=60 %add_inh_key=62 %fm_uni=3 %fm_det=4 %width=40 %add_body=60 %add_strike=60 %add_beat=40 %add_thump=30 %add_thump_var=80 %add_click=25 %add_vel=50 %rev=40 %gain=78
+$e_piano = @12 %fm_ratio=100 %fm_index=12 %fm_env=30 %fm_decay=15 %decay=80 %sustain=30 %release=40 %cho=30 %rev=20 %gain=105
+$soft_keys = @12 %fm_ratio=100 %fm_index=8 %fm_env=25 %fm_decay=20 %decay=100 %sustain=40 %release=40 %cho=20 %rev=20 %gain=99
+$fmx_epiano = @15 %fmx_ops=4 %fmx_algo=4 %fmx1_ratio=100 %fmx1_level=100 %fmx2_ratio=100 %fmx2_level=15 %fmx2_env=20 %fmx2_decay=40 %fmx3_ratio=100 %fmx3_level=60 %fmx3_det=102 %fmx4_ratio=1400 %fmx4_level=12 %fmx4_env=40 %fmx4_decay=8 %decay=80 %sustain=30 %release=40 %cho=30 %rev=20 %gain=100
+$grand_piano = @16 %add_n=32 %add_tilt=11 %add_fund=6 %add_inh=8 %add_hammer=12 %attack=1 %decay=255 %sustain=100 %release=40 %poly=1 %cutoff=100 %res=0 %add_decay=12 %add_dtilt=20 %add_after=35 %add_even=6 %add_lev=50 %add_tilt_key=60 %add_inh_key=62 %fm_uni=3 %fm_det=4 %width=40 %add_body=60 %add_strike=60 %add_beat=40 %add_thump=30 %add_thump_var=80 %add_click=25 %add_vel=50 %rev=40 %gain=73
+@wave wm_keys_sq = 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100
+@wave wm_keys_p25 = 110 110 110 110 110 110 110 110 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60 -60
+@wave wm_keys_tri = -113 -98 -83 -68 -53 -38 -23 -8 8 23 38 53 68 83 98 113 113 98 83 68 53 38 23 8 -8 -23 -38 -53 -68 -83 -98 -113
+@wave wm_keys_form = 50 87 84 58 39 40 55 63 55 43 48 75 109 120 87 19 -50 -87 -84 -58 -39 -40 -55 -63 -55 -43 -48 -75 -109 -120 -87 -19
+@wavetable wm_keys lofi = wm_keys_sq wm_keys_p25 wm_keys_tri wm_keys_form
+$wm_time_keys = @13 @wavetable wm_keys %wt_pos=0 %step_n=4 %step_rate=2 %stp1=0 %stp2=33 %stp3=67 %stp4=100 %mod1_src=11 %mod1_dst=9 %mod1_amt=200 %mod2_src=11 %mod2_dst=9 %mod2_amt=200 %voices=1 %decay=80 %sustain=50 %release=30 %cutoff=110 %rev=20 %gain=113
+; 3 層：FM の鍵盤＋サインのボディ＋強く弾いたときだけ鳴る 1 オクターブ上のベル（v9 から）
+@layer lay_keys_body = @3 %attack=2 %decay=120 %sustain=50 %release=40 %lay_level=75 %gain=73
+@layer lay_keys_bell = @12 %fm_ratio=350 %fm_index=20 %fm_env=50 %fm_decay=10 %decay=40 %sustain=0 %release=30 %lay_semi=60 %lay_vel_lo=9 %lay_fade=60 %lay_level=55 %gain=73
+$lay_tine_keys = @12 %fm_ratio=100 %fm_index=12 %fm_env=30 %fm_decay=15 %decay=80 %sustain=30 %release=40 %cho=30 %rev=20 %gain=80 @layer2 lay_keys_body @layer3 lay_keys_bell

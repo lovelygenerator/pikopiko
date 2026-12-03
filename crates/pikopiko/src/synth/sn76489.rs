@@ -42,6 +42,13 @@ const PARAMS: &[ParamInfo] = &[
         default: 8,
         scope: Scope::Track,
     },
+    ParamInfo {
+        name: "alias",
+        min: 0,
+        max: 1,
+        default: 0,
+        scope: Scope::Synth,
+    },
 ];
 
 const OPTIONS: &[OptionInfo] = &[OptionInfo {
@@ -72,14 +79,22 @@ pub const SN76489: SynthSpec = SynthSpec {
     unpitched_tones: &[],
     duty_tones: false,
     wave_memory: false,
-    params: PARAMS,
+    params: chip_params!(PARAMS),
     options: OPTIONS,
     presets: &[],
     knobs: &[],
     tone_files: &[],
     check_sample: None,
+    check_wavetable: None,
     key_range,
-    create: |cfg, sr, n| Box::new(Sn76489Synth::new(sn76489_config(cfg), sr, n)),
+    create: |cfg, sr, n| {
+        chip_create!(
+            Box::new(Sn76489Synth::new(sn76489_config(cfg), sr, n)),
+            PARAMS.len(),
+            n,
+            sr
+        )
+    },
 };
 
 /// `#synth` の設定を `pikopiko_runtime::synth::sn76489` の設定に直す。

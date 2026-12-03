@@ -26,9 +26,9 @@ pikopiko-lsp [--stdio] [--lang <言語>] [--tones <フォルダー>]... [--synth
 | --- | --- |
 | 診断（`textDocument/publishDiagnostics`） | 開いた・変えたときの検査の結果。`#include` で読み込んだファイルの中の診断は、文書の頭にファイルの位置を添えて出す |
 | セマンティックトークン（`textDocument/semanticTokens/full`） | 色付け（下の表） |
-| 補完（`textDocument/completion`） | `@` のコマンド、定義済みの名前、`#include` の音色集とファイル、`!` のショットなど |
-| ホバー（`textDocument/hover`） | コマンド・パラメータ・マクロ・音色・指令の説明と値の範囲、定義の場所、音符なら鳴る位置 |
-| 定義へ移動（`textDocument/definition`） | `$マクロ`・`@env` などの名前・省略記法・`!ショット`・`@mark` の定義。`#include "…"` の行では読み込む先のファイル |
+| 補完（`textDocument/completion`） | `@` のコマンド、定義済みの名前、`#include` の音色集とファイル、`!` のショット、`%` のパラメータ（`%mix.` の後と `#bus`・`#out` の行ではミキサーの値）、`%bus=` の後のバス・出口の名前など |
+| ホバー（`textDocument/hover`） | コマンド・パラメータ（`%mix.名前` と `#bus`・`#out` の行の値はミキサーの値）・マクロ・音色・指令（`#bus`・`#out` も）の説明と値の範囲、定義の場所、音符なら鳴る位置 |
+| 定義へ移動（`textDocument/definition`） | `$マクロ`・`@env` などの名前・省略記法・`!ショット`・`@mark`・`%bus=名前`（`#bus`・`#out` の行）の定義。`#include "…"` の行では読み込む先のファイル |
 | `pikopiko/notesAt`（独自） | 引数 `{ textDocument, position }`。その位置の音が鳴る `[{ track, trackName, tick, end, range }]`（マクロやループの中の音は鳴るたびに 1 つずつ） |
 | `pikopiko/soundingAt`（独自） | 引数 `{ textDocument, tick }`。その tick に鳴っている音と、それを生んだ本文の範囲 `range` |
 
@@ -48,7 +48,7 @@ pikopiko-lsp [--stdio] [--lang <言語>] [--tones <フォルダー>]... [--synth
 | コマンド | `o` `l` `t` `v` `q` `k` `@`（値まで）、`<` `>`、ポルタメントの `{` `}`・和音の `'`、`@bar`・`@swing` など | `function` | — |
 | パラメータ | `%名前=値` と、指令の `キー=値` | `property` | — |
 | マクロ | `$名前` | `macro` | — |
-| エンベロープ | `@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@mark` とその名前、省略記法 `mp` `ep` `en` | `type` | `envelope` |
+| エンベロープ | `@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@wavetable` `@mark` とその名前、省略記法 `mp` `ep` `en` | `type` | `envelope` |
 | ループ | `[` `]n` `\|` `*` | `operator` | `loop` |
 | タイ | `^` `&` | `operator` | `tie` |
 | 数 | エンベロープの値・tick の音長など、ほかの数字 | `number` | — |

@@ -1,8 +1,18 @@
 ; va の音色集：ベース（#include "@va/bass"）。o2 前後で使う
-$sub_bass = @3 %duck=70 %release=6 %gain=150
-$rolling_bass = @0 %cutoff=55 %fenv=40 %fdecay=10 %res=20 %decay=12 %sustain=40 %release=5 %sub=60 %duck=80 %drive=20 %gain=230
-$reese_bass = @0 %osc2=1 %osc2_fine=62 %osc2_mix=100 %cutoff=60 %res=10 %sub=65 %drive=30 %lfo_dest=1 %lfo_depth=15 %lfo_rate=3 %gain=138
-$wobble_bass = @0 %osc2=2 %osc2_oct=1 %osc2_mix=60 %cutoff=40 %res=60 %lfo_dest=1 %lfo_depth=70 %lfo_sync=2 %drive=40 %sub=40 %gain=160
-$fb_bass = @0 %osc2=1 %osc2_fine=58 %osc2_mix=80 %cutoff=60 %fenv=30 %fdecay=15 %sub=60 %drive=25 %duck=85 %release=6 %gain=136
-$pluck_bass = @0 %cutoff=50 %fenv=50 %fdecay=8 %res=20 %decay=15 %sustain=55 %release=5 %sub=80 %drive=20 %gain=195
-$square_bass = @2 %pw=40 %cutoff=60 %fenv=25 %fdecay=10 %sustain=60 %release=5 %sub=40 %gain=178
+$sub_bass = @3 %poly=0 %duck=70 %release=6 %gain=150
+$rolling_bass = @0 %poly=0 %cutoff=55 %fenv=40 %fdecay=10 %res=20 %decay=12 %sustain=40 %release=5 %sub=60 %duck=80 %drive=20 %gain=230
+$reese_bass = @0 %poly=0 %osc2=1 %osc2_fine=62 %osc2_mix=100 %cutoff=60 %res=10 %sub=65 %drive=30 %lfo_dest=1 %lfo_depth=15 %lfo_rate=3 %gain=138
+$wobble_bass = @0 %poly=0 %osc2=2 %osc2_oct=1 %osc2_mix=60 %cutoff=40 %res=60 %lfo_dest=1 %lfo_depth=70 %lfo_sync=2 %drive=40 %sub=40 %gain=160
+$fb_bass = @0 %poly=0 %osc2=1 %osc2_fine=58 %osc2_mix=80 %cutoff=60 %fenv=30 %fdecay=15 %sub=60 %drive=25 %duck=85 %release=6 %gain=136
+$pluck_bass = @0 %poly=0 %cutoff=50 %fenv=50 %fdecay=8 %res=20 %decay=15 %sustain=55 %release=5 %sub=80 %drive=20 %gain=195
+$square_bass = @2 %poly=0 %pw=40 %cutoff=60 %fenv=25 %fdecay=10 %sustain=60 %release=5 %sub=40 %gain=178
+$superpulse_bass = @20 %poly=0 %pw=45 %voices=3 %detune=10 %width=0 %cutoff=52 %fenv=25 %fdecay=12 %res=10 %sustain=60 %release=5 %sub=75 %duck=60 %gain=185
+@wave wm_bass_sq = 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100 -100
+@wave wm_bass_saw = -124 -116 -108 -100 -92 -84 -76 -68 -60 -52 -44 -36 -28 -20 -12 -4 4 12 20 28 36 44 52 60 68 76 84 92 100 108 116 124
+@wavetable wm_bass lofi = wm_bass_sq wm_bass_saw
+$wm_lofi_bass = @13 %poly=0 @wavetable wm_bass %wt_pos=30 %voices=1 %cutoff=70 %res=10 %release=15 %gain=275
+; 3 層：鋸歯状波の中域＋サインのサブ＋ノイズの頭
+@layer lay_bass_sub = @3 %release=6 %lay_level=80 %gain=160
+@layer lay_bass_click = @4 %hpf=70 %cutoff=110 %decay=3 %sustain=0 %release=2 %lay_level=30 %gain=160
+$lay_split_bass = @0 %poly=0 %hpf=40 %cutoff=55 %fenv=40 %fdecay=10 %res=20 %decay=15 %sustain=45 %release=6 %drive=25 %duck=80 %gain=201 @layer2 lay_bass_sub @layer3 lay_bass_click
+$phys_finger_bass = @17 %poly=0 %str_exc=1 %str_hard=40 %str_pos=30 %str_damp=40 %str_decay=150 %str_inh=10 %str_beat=10 %release=8 %gain=85

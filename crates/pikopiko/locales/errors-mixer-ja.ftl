@@ -18,3 +18,4 @@ err-mixer-not-playing = その曲はもう鳴っていない
 err-mixer-sample-rate-mismatch = 出力の EQ の設定のサンプルレートがミキサーと違う
 err-mixer-no-such-bus = そのバスはない（バスの番号は、バスの数より小さくする）
 err-mixer-not-lookahead = この曲は先読みせずに鳴らし始めたので、先読みの長さは変えられない
+err-mixer-no-such-out = この曲にその名前の出口（`#out`）はない

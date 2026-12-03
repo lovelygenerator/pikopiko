@@ -2,6 +2,10 @@
 
 use crate::synth::va::m;
 
+/// エフェクトと共有する部品（ノイズ・状態変数フィルター・時定数・2 倍のレート）。
+/// 本体はトラックのミキサー（`crate::mixer::dsp`）にあり、`va` の中では今までどおり `dsp::…` で使う。
+pub use crate::mixer::dsp::{coef, Noise, Oversample2x, Svf, SvfOut};
+
 /// PolyBLEP の補正項。波形の段差の前後を滑らかにして、折り返しノイズを減らす。
 pub fn poly_blep(t: f32, dt: f32) -> f32 {
     if t < dt {
@@ -37,93 +41,17 @@ pub fn advance(phase: &mut f32, dt: f32) {
     }
 }
 
-/// 決定的なノイズ(xorshift32)。
-#[derive(Clone, Copy)]
-pub struct Noise(u32);
-
-impl Noise {
-    pub const fn new(seed: u32) -> Self {
-        Noise(if seed == 0 { 0x9E37_79B9 } else { seed })
-    }
-
-    pub fn next(&mut self) -> f32 {
-        let mut x = self.0;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        self.0 = x;
-        (x as f32 / u32::MAX as f32) * 2.0 - 1.0
-    }
-}
-
-/// ステートバリアブルフィルター(TPT 方式)。音源共通の部品。
-pub use pikopiko_runtime::kit::dsp::{Svf, SvfOut};
-
-/// 時定数 `secs` 秒の指数的な変化の、1サンプルあたりの係数。
-pub fn coef(secs: f32, sample_rate: f32) -> f32 {
-    if secs <= 0.0 {
-        1.0
-    } else {
-        1.0 - m::exp(-1.0 / (secs * sample_rate))
-    }
-}
-
-/// 遅延線(リングバッファ)。
-pub struct DelayLine {
-    buf: Vec<f32>,
-    pos: usize,
-}
-
-impl DelayLine {
-    pub fn new(len: usize) -> Self {
-        DelayLine {
-            buf: vec![0.0; len.max(1)],
-            pos: 0,
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        self.buf.len()
-    }
-
-    /// `delay` サンプル前の値。
-    pub fn tap(&self, delay: usize) -> f32 {
-        let n = self.buf.len();
-        let d = delay.min(n - 1);
-        self.buf[(self.pos + n - d) % n]
-    }
-
-    /// `delay` サンプル前の値を、間の値で補う(端数のある遅れ。コーラス用)。
-    pub fn tap_frac(&self, delay: f32) -> f32 {
-        let d = delay.max(0.0);
-        let i = d as usize;
-        let frac = d - i as f32;
-        let a = self.tap(i);
-        let b = self.tap(i + 1);
-        a + (b - a) * frac
-    }
-
-    pub fn push(&mut self, x: f32) {
-        self.pos = (self.pos + 1) % self.buf.len();
-        self.buf[self.pos] = x;
-    }
-
-    pub fn clear(&mut self) {
-        self.buf.fill(0.0);
-    }
-
-    /// 中の値すべて（読み出しだけ。尾が聞こえないほど小さくなったかを走査するのに使う）。
-    pub(crate) fn raw(&self) -> &[f32] {
-        &self.buf
-    }
-}
-
 /// LFO(ゆっくり周期的に揺れる値、-1〜1)。位相は 0〜1。
-#[derive(Clone)]
+///
+/// 値は「位相 + 始める位置（`offset`、0〜1）」で読む（`lfo_phase`）。1 回だけの形（`once`）では、
+/// 頭から 1 周したところで止まり、その値を保つ（エンベロープのように使う）。
+#[derive(Clone, Copy)]
 pub struct Lfo {
     phase: f32,
     held: f32,
     rand: Noise,
+    /// 1 回だけの形で、頭から進んだ量（周）。1 に届いたら止まる。
+    run: f32,
 }
 
 /// LFO の波形。
@@ -142,27 +70,33 @@ impl Lfo {
             phase: 0.0,
             held: 0.0,
             rand: Noise::new(seed),
+            run: 0.0,
         }
     }
 
     /// 位相を頭に戻す(音ごとにそろえるとき)。
     pub fn restart(&mut self, wave: u32) {
         self.phase = 0.0;
+        self.run = 0.0;
         if wave == lfo_wave::RANDOM {
             self.held = self.rand.next();
         }
     }
 
-    /// 今の値を返し、`hz` の速さで 1 サンプル進める。
-    pub fn next(&mut self, wave: u32, hz: f32, sample_rate: f32) -> f32 {
-        let v = self.value(wave);
-        self.advance(wave, hz, sample_rate);
+    /// 今の値を返し、`hz` の速さで 1 サンプル進める。`offset` は始める位置（0〜1）、`once` は
+    /// 1 回だけの形。
+    pub fn next(&mut self, wave: u32, hz: f32, sample_rate: f32, offset: f32, once: bool) -> f32 {
+        let v = self.value(wave, offset);
+        self.advance(wave, hz, sample_rate, once);
         v
     }
 
     /// 今の位相での値（-1〜1）。状態は変えない。
-    fn value(&self, wave: u32) -> f32 {
-        let p = self.phase;
+    fn value(&self, wave: u32, offset: f32) -> f32 {
+        let mut p = self.phase + offset;
+        if p >= 1.0 {
+            p -= 1.0;
+        }
         match wave {
             lfo_wave::TRIANGLE => {
                 if p < 0.25 {
@@ -190,8 +124,26 @@ impl Lfo {
 
     /// 値を求めずに、`hz` の速さで 1 サンプル進める（[`Lfo::next`] と同じ位相・保持値になる）。
     /// 値が使われないあいだ、位相だけを進めて、正弦波の計算などを省くのに使う。
-    pub fn advance(&mut self, wave: u32, hz: f32, sample_rate: f32) {
-        self.phase += (hz / sample_rate).max(0.0);
+    pub fn advance(&mut self, wave: u32, hz: f32, sample_rate: f32, once: bool) {
+        let step = (hz / sample_rate).max(0.0);
+        if once {
+            // 1 回だけ：1 周の手前で止める（止まった後は値が変わらない）
+            if self.run >= 1.0 {
+                return;
+            }
+            let room = (1.0 - self.run - 1e-6).max(0.0);
+            let step = step.min(room);
+            self.run += step;
+            self.phase += step;
+            if self.phase >= 1.0 {
+                self.phase -= self.phase.floor();
+            }
+            if self.run >= 1.0 - 1e-6 {
+                self.run = 1.0;
+            }
+            return;
+        }
+        self.phase += step;
         if self.phase >= 1.0 {
             self.phase -= self.phase.floor();
             if wave == lfo_wave::RANDOM {
@@ -219,16 +171,41 @@ mod lfo_tests {
             for i in 0..200_000u32 {
                 // 速さも途中で変える（同期の切り替え・テンポの変化）
                 let hz = 0.3 + (i / 1_000 % 40) as f32 * 0.5;
-                let v = a.next(wave, hz, 44_100.0);
-                b.advance(wave, hz, 44_100.0);
+                let v = a.next(wave, hz, 44_100.0, 0.0, false);
+                b.advance(wave, hz, 44_100.0, false);
                 assert_eq!(a.phase.to_bits(), b.phase.to_bits(), "{wave} {i}");
                 assert_eq!(a.held.to_bits(), b.held.to_bits(), "{wave} {i}");
                 // 次のサンプルで値を求めれば、同じ値になる
                 if i % 997 == 0 {
-                    assert_eq!(a.value(wave).to_bits(), b.value(wave).to_bits());
+                    assert_eq!(a.value(wave, 0.0).to_bits(), b.value(wave, 0.0).to_bits());
                     let _ = v;
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod lfo_shape_tests {
+    use super::*;
+
+    /// 始める位置：のこぎり波を 0.5 から読むと 0 から始まる。1 回だけ：1 周で止まり、終わりの値
+    /// （のこぎり波なら -1 の近く）を保つ。
+    #[test]
+    fn phase_offset_and_one_shot() {
+        let mut l = Lfo::new(1);
+        l.restart(lfo_wave::SAW_DOWN);
+        assert!(l.value(lfo_wave::SAW_DOWN, 0.5).abs() < 1e-6);
+        let mut last = 0.0;
+        for _ in 0..30_000 {
+            last = l.next(lfo_wave::SAW_DOWN, 2.0, 48_000.0, 0.0, true);
+        }
+        // 2Hz なので 0.5 秒（24000 サンプル）で 1 周し、その後は止まる
+        assert!(last < -0.999, "{last}");
+        let held = l.next(lfo_wave::SAW_DOWN, 2.0, 48_000.0, 0.0, true);
+        assert_eq!(held, last);
+        // 頭から始め直すと、また動く
+        l.restart(lfo_wave::SAW_DOWN);
+        assert!(l.next(lfo_wave::SAW_DOWN, 2.0, 48_000.0, 0.0, true) > 0.999);
     }
 }

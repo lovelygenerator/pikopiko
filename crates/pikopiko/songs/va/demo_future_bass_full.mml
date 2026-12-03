@@ -24,7 +24,7 @@ $song_mallet = @12 %fm_ratio=400 %fm_index=5 %fm_env=60 %fm_decay=5 %decay=30 %s
 $song_fm_bell = @12 %fm_ratio=140 %fm_index=15 %fm_env=50 %fm_decay=40 %decay=150 %sustain=0 %release=150 %rev=45
 $song_kawaii_pluck = @2 %pw=30 %penv=60 %pdecay=2 %cutoff=70 %fenv=50 %fdecay=12 %decay=20 %sustain=0 %release=10 %dly=30 %rev=25 %duck=40
 $song_vocal_chop = @2 %pw=40 %formant=100 %vowel=100 %formant_shift=19 %penv=55 %pdecay=2 %decay=18 %sustain=0 %release=8 %rev=30 %dly=30
-$vocal_lead = @1 %voices=3 %detune=15 %formant=100 %vowel=0 %formant_shift=17 %lfo_dest=7 %lfo_depth=40 %lfo_sync=8 %penv=52 %pdecay=4 %release=20 %rev=35 %dly=25 %gain=90
+$vocal_lead = @1 %voices=3 %detune=15 %formant=100 %vowel=0 %formant_shift=17 %lfo_dest=7 %lfo_depth=40 %lfo_sync=8 %penv=52 %pdecay=4 %release=20 %rev=35 %dly=25 %gain=79
 $song_pitch_drop_lead = @1 %voices=7 %detune=30 %width=80 %penv=60 %pdecay=25 %cutoff=110 %osc2=2 %osc2_oct=3 %osc2_mix=30 %release=20 %rev=35 %dly=30 %gain=85
 $song_noise_riser = @4 %ftype=2 %cutoff=30 %res=40 %rev=40 %gain=70
 $song_arp_square = @2 %pw=25 %cutoff=70 %fenv=50 %fdecay=12 %decay=15 %sustain=20 %release=8 %dly=40 %rev=20

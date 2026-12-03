@@ -1,0 +1,8 @@
+; 試聴：uni_drift 0（従来）（約 4 秒・1 トラック）
+; 伸ばした和音。声の音程は動かない。
+; 比べる相手：同じ番号の組のもう一方のファイル（README.md の表）
+; 書き出し: cargo run -p pikopiko-cli --features cli,va -- render crates/pikopiko/songs/va/supersaw_quality/06_drift_0.mml -o 06_drift_0.wav --rate 48000
+#synth va
+#title 06_drift_0
+$sq_chord = @1 %voices=9 %detune=70 %width=90 %cutoff=110 %release=2 %gain=75
+D t140 $sq_chord v12 l2 o4 %uni_drift=0 l1 'a > c e' 'a > c e'

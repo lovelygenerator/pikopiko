@@ -815,3 +815,29 @@ fn compress(tokens: &[Token]) -> Vec<u8> {
     }
     out
 }
+
+/// 曲をイベント列バイナリにするときに使われないもの（トラックのミキサーの値・`#bus`・`#out`）があれば、その警告
+/// （W0122。最初に見つけた値の位置）。
+///
+/// 何のためにあるか：PC のチップの音源はミキサーの値でチャンネルごとの音を作り変えるが、マイコンの音源
+/// （`pikopiko_runtime`）はミキサーを持たず、知らないパラメータを読み飛ばす。変換そのものは止めずに、
+/// マイコンでは PC と違う音になることを知らせる。`synths` は曲の音源を探す一覧（解析に使ったもの）。
+pub fn ignored_mixer(
+    song: &Song,
+    synths: &[&crate::synth::SynthSpec],
+) -> Option<crate::Diagnostic> {
+    use crate::compiler::diagnostic::{codes, Diagnostic};
+    use crate::msg;
+    let spec = crate::synth::find(synths, &song.synth.name)?;
+    // チップの音源では、ミキサーの値は音源の一覧の後ろ（`mix.pan` から）に並ぶ
+    let start = spec.param_index("mix.pan")?;
+    let e = song
+        .events
+        .iter()
+        .find(|e| matches!(e.kind, EventKind::Param { id, .. } if usize::from(id) >= start))?;
+    Some(Diagnostic::warning(
+        codes::BINARY_NO_MIXER,
+        e.span,
+        msg!("W0122-binary", synth = spec.name),
+    ))
+}

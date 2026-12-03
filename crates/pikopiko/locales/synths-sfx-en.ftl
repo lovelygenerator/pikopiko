@@ -36,6 +36,7 @@ synth-sfx-param-flange = Flanger delay (layers a slightly delayed copy) (0.1 ms 
 synth-sfx-param-flange_sweep = Flanger delay sweep. 100 = none; (difference from 100) × 0.05 ms/second
 synth-sfx-param-vol = Volume (%)
 synth-sfx-param-pan = Pan position (when played by the synth). 0 = left, 8 = center, 16 = right
+synth-sfx-param-alias = 1 = stop computing the oscillator 4 times per sample and averaging, and use the previous sound that samples it at each sample point (high notes get aliasing grit). 0 (default) gives a cleaner sound with less aliasing
 synth-sfx-library-coin = Coin (tone @0 as is)
 synth-sfx-library-coin_double = A coin that jumps up twice (an octave up)
 synth-sfx-library-item_get = Item pickup. A soft triangle wave rising a fifth

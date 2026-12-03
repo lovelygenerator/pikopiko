@@ -1,4 +1,4 @@
 ; va の音色集：キック（#include "@va/kick"）
 $kick = @5 %decay=60 %gain=264
-$kick_808 = @11 %decay=160 %drive=20 %gain=184
+$kick_808 = @11 %decay=160 %drive=20 %gain=182
 $deep_kick = @11 %decay=110 %drive=30 %gain=232

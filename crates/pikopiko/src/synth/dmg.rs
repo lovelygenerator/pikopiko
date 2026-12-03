@@ -71,6 +71,13 @@ const PARAMS: &[ParamInfo] = &[
         default: 8,
         scope: Scope::Track,
     },
+    ParamInfo {
+        name: "alias",
+        min: 0,
+        max: 1,
+        default: 0,
+        scope: Scope::Synth,
+    },
 ];
 
 const OPTIONS: &[OptionInfo] = &[OptionInfo {
@@ -110,14 +117,22 @@ pub const DMG: SynthSpec = SynthSpec {
     unpitched_tones: &[],
     duty_tones: true,
     wave_memory: true,
-    params: PARAMS,
+    params: chip_params!(PARAMS),
     options: OPTIONS,
     presets: &[],
     knobs: &[],
     tone_files: &[],
     check_sample: None,
+    check_wavetable: None,
     key_range,
-    create: |cfg, sr, n| Box::new(DmgSynth::new(dmg_config(cfg), sr, n)),
+    create: |cfg, sr, n| {
+        chip_create!(
+            Box::new(DmgSynth::new(dmg_config(cfg), sr, n)),
+            PARAMS.len(),
+            n,
+            sr
+        )
+    },
 };
 
 /// `#synth` の設定を `pikopiko_runtime::synth::dmg` の設定に直す。

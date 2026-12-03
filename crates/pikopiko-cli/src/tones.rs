@@ -65,9 +65,20 @@ fn descriptions(v: Option<&toml::Value>) -> Vec<(String, String)> {
 
 /// フォルダー `dir` の音色集を読む。
 pub fn load_dir(dir: &Path) -> Result<UserLibrary, TonesError> {
+    load_with(dir, |p| std::fs::read_to_string(p))
+}
+
+/// 音色集を、ファイルを読む関数 `read` を通して読む。形と誤りは [`load_dir`] と同じ。
+///
+/// 何のためにあるか：ファイルシステムを持たない使う側（ブラウザで動くエディタなど）が、手元の保存先
+/// （ブラウザの保存領域など）に置いた音色集を、CLI と同じ読み方で読むため。`read` には `dir` の下の
+/// パス（`dir/pikopiko-tones.toml`・`dir/<種類>.mml`）が渡る。
+pub fn load_with(
+    dir: &Path,
+    mut read: impl FnMut(&Path) -> std::io::Result<String>,
+) -> Result<UserLibrary, TonesError> {
     let manifest = dir.join("pikopiko-tones.toml");
-    let text =
-        std::fs::read_to_string(&manifest).map_err(|e| TonesError::Read(manifest.clone(), e))?;
+    let text = read(&manifest).map_err(|e| TonesError::Read(manifest.clone(), e))?;
     let table: toml::Table = text
         .parse()
         .map_err(|_| TonesError::BadToml(manifest.clone()))?;
@@ -94,7 +105,7 @@ pub fn load_dir(dir: &Path) -> Result<UserLibrary, TonesError> {
             return Err(TonesError::BadName(manifest, kind.clone()));
         }
         let file = dir.join(format!("{kind}.mml"));
-        let text = std::fs::read_to_string(&file).map_err(|e| TonesError::Read(file, e))?;
+        let text = read(&file).map_err(|e| TonesError::Read(file, e))?;
         kinds.push(UserKind {
             name: kind.clone(),
             description: descriptions(v.get("description")),
@@ -222,5 +233,30 @@ mod tests {
         .unwrap();
         assert!(matches!(load_dir(&d), Err(TonesError::BadName(..))));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn load_with_reads_through_the_given_function() {
+        // パスは `join` で作る（Windows でも区切りが合うように）
+        let dir = Path::new("lib");
+        let files = [
+            (
+                dir.join("pikopiko-tones.toml"),
+                "name = \"mem\"\nsynth = \"va\"\nversion = \"0.1.0\"\n[kinds.bass]\n",
+            ),
+            (dir.join("bass.mml"), "$thump = @0\n"),
+        ];
+        let read = |p: &Path| {
+            files
+                .iter()
+                .find(|(f, _)| f == p)
+                .map(|(_, s)| s.to_string())
+                .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
+        };
+        let lib = load_with(dir, read).unwrap();
+        assert_eq!((lib.name.as_str(), lib.kinds.len()), ("mem", 1));
+        assert_eq!(lib.kinds[0].text, "$thump = @0\n");
+        let missing = load_with(Path::new("none"), read).unwrap_err();
+        assert!(matches!(missing, TonesError::Read(..)));
     }
 }

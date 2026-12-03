@@ -11,7 +11,7 @@
 
 ```toml
 [dependencies]
-pikopiko-runtime = { version = "0.1", default-features = false, features = ["ay"] }
+pikopiko-runtime = { version = "0.2", default-features = false, features = ["ay"] }
 ```
 
 PC のプログラムでランタイムの部品（`envelope`・`pitch`・`binary` など）を使うときは、`pikopiko-runtime` を別に書かなくても `pikopiko::runtime` で使える（`pikopiko` と同じ版になる）。
@@ -46,6 +46,8 @@ fn main() {
     println!("cargo:rerun-if-changed=music/bgm.mml");
 }
 ```
+
+PC で鳴らすときのトラックのミキサーの値・`#bus`・`#out`（チップの音源でも書ける）は、バイナリでは使われず、音源の中で混ぜた音になる。`build` は W0122 で知らせる（ライブラリからは `export::binary::ignored_mixer`）。
 
 ## ランタイムで鳴らす
 

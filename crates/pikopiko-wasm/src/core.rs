@@ -271,11 +271,9 @@ impl CoreSequencer {
         };
         let spec = pikopiko::synth::find(pikopiko::synth::ALL, name)
             .ok_or_else(|| format!("unknown synth: {name}"))?;
-        let config = pikopiko::SynthConfig {
-            name: spec.name.to_string(),
-            options: Vec::new(),
-            samples: Vec::new(),
-        };
+        // 既定のオプションは付けない（バイナリの曲は音源の既定で鳴らす）
+        let mut config = pikopiko::SynthConfig::defaults(spec);
+        config.options.clear();
         let synth = (spec.create)(&config, sample_rate, header.tracks as usize);
         let seq = seq.unbind();
         Ok(CoreSequencer {

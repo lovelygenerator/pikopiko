@@ -11,6 +11,7 @@ synth-basic-tone-3 = Triangle wave (32 steps)
 synth-basic-tone-4 = Noise (15-bit LFSR; the pitch changes the grain)
 synth-basic-tone-5 = Wave memory (32 values, rewritten with `@wave`; a triangle at first)
 synth-basic-param-pan = Pan position of this track. 0 = left, 8 = center, 16 = right. Changing it can cause a click
+synth-basic-param-alias = 1 = turn off band-limiting and use the previous sound that samples the waveform at each sample point (high notes get aliasing grit). 0 (default) band-limits the waveform steps for a cleaner sound closer to the real hardware output
 synth-ay-3-8912 = General Instrument AY-3-8910/8912 (PSG). Three square-wave channels, shared noise, hardware envelope (16 steps)
 synth-ay-3-8912-tone-0 = Square wave (tone only, default)
 synth-ay-3-8912-tone-1 = Noise only
@@ -20,6 +21,7 @@ synth-ay-3-8912-param-env_shape = Envelope shape (register 13). 0–3 = decay th
 synth-ay-3-8912-param-env_period = Envelope period (registers 11 and 12). One period = 256 × value ÷ clock seconds
 synth-ay-3-8912-param-noise = Noise period (register 6). Smaller is higher. 0 is the same as 1
 synth-ay-3-8912-param-pan = Pan position of this channel. 0 = left, 8 = center, 16 = right. Until written, the position from the #synth pan option (8 with mono). An extension not on real hardware; changing it can cause a click
+synth-ay-3-8912-param-alias = 1 = turn off band-limiting and use the previous sound that samples the waveform at each sample point (high notes get aliasing grit). 0 (default) band-limits the waveform steps for a cleaner sound closer to the real hardware output
 synth-ay-3-8912-option-clock = Clock frequency (Hz). ZX Spectrum 128 = 1773400, MSX = 1789772, Amstrad CPC = 1000000
 synth-ay-3-8912-option-pan = Initial pan position of each channel. mono = all channels centered, abc = A left, B center, C right, acb = A left, C center, B right. Each can be changed with %pan
 synth-ym2149 = Yamaha YM2149 (compatible with the AY-3-8910). The envelope has 32 steps
@@ -31,12 +33,14 @@ synth-ym2149-param-env_shape = Envelope shape (register 13). 0–3 = decay then 
 synth-ym2149-param-env_period = Envelope period (registers 11 and 12). One period = 256 × value ÷ clock seconds
 synth-ym2149-param-noise = Noise period (register 6). Smaller is higher. 0 is the same as 1
 synth-ym2149-param-pan = Pan position of this channel. 0 = left, 8 = center, 16 = right. Until written, the position from the #synth pan option (8 with mono). An extension not on real hardware; changing it can cause a click
+synth-ym2149-param-alias = 1 = turn off band-limiting and use the previous sound that samples the waveform at each sample point (high notes get aliasing grit). 0 (default) band-limits the waveform steps for a cleaner sound closer to the real hardware output
 synth-ym2149-option-clock = Clock frequency (Hz). Atari ST = 2000000
 synth-ym2149-option-pan = Initial pan position of each channel. mono = all channels centered, abc = A left, B center, C right, acb = A left, C center, B right. Each can be changed with %pan
 synth-buzzer = Drives a piezo buzzer (passive) with a PWM square wave. Only one note sounds at a time: several tracks are mixed with a fast arpeggio, and sound effects take priority over BGM
 synth-buzzer-tone-0 = Square wave (50% duty, default)
 synth-buzzer-tone-1 = Square wave (25%). On a buzzer this changes the timbre rather than the volume
 synth-buzzer-tone-2 = Square wave (12.5%)
+synth-buzzer-param-alias = 1 = turn off band-limiting of the square wave played on a PC and use the previous sound that samples it at each sample point (high notes get aliasing grit). 0 (default) band-limits the steps for a cleaner sound closer to a real buzzer. The PWM output on a microcontroller does not change
 synth-buzzer-option-slot = How long each track plays (milliseconds) when several tracks are sounding. Shorter sounds more like a chord, longer more like an arpeggio
 
 # Tones of the built-in tone libraries (#include "@basic/..." and "@ay/..."). Keys are synth-<synth>-library-<name>

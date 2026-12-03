@@ -6,7 +6,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::sync::Arc;
 
-use pikopiko::player::mixer::mixer;
+use pikopiko::mixer::mixer;
 use pikopiko::{compile, Command};
 
 struct Counting;
@@ -52,7 +52,7 @@ fn watched(f: impl FnOnce()) -> usize {
 
 #[test]
 fn clips_buses_switching_and_lookahead_neither_allocate_nor_free() {
-    use pikopiko::player::mixer::{
+    use pikopiko::mixer::{
         BusId, Clip, ClipOptions, PlayOptions, SwitchAt, SwitchOptions, MAX_CLIPS,
     };
     use std::time::Duration;
@@ -207,6 +207,57 @@ fn process_neither_allocates_nor_frees() {
         let rd = h.read_since(cursor, &mut scope, &mut scope2);
         cursor = rd.next;
         let _ = h.track_activity(bgm_id.unwrap(), &mut acts);
+        h.collect_garbage();
+    }
+    assert_eq!(total, 0, "process の中で {total} 回メモリを確保・解放した");
+}
+
+/// 曲の出口（`#out`）をバスへつなぐ・戻す・先読みする曲の出口も、混ぜる処理で確保も解放もしない。
+#[cfg(feature = "va")]
+#[test]
+fn song_outs_neither_allocate_nor_free() {
+    use pikopiko::mixer::{BusId, PlayOptions};
+    use std::time::Duration;
+    let (mut h, mut m) = mixer(8_000);
+    let src = "#synth va\n#out drums %comp=60\n#out lead\nA t120 @5 %bus=drums o2 l8 * [c c c c]8\nB t120 @3 %bus=lead o4 l2 [e g]4";
+    let song = Arc::new(pikopiko::synth::compile(src).0.unwrap());
+    let mut out = vec![0.0f32; 512 * 2];
+    let mut total = 0;
+    let mut a = None;
+    let mut b = None;
+    for i in 0..120 {
+        match i {
+            0 => {
+                let id = h.play_looped(song.clone()).unwrap();
+                h.route_out(id, "drums", Some(BusId(1))).unwrap();
+                a = Some(id);
+            }
+            10 => {
+                let mut p = pikopiko::synth::player(song.clone(), 8_000);
+                p.handle(Command::SetLooping(true));
+                let id = h
+                    .play_with(
+                        p,
+                        PlayOptions {
+                            lookahead: Duration::from_millis(100),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                h.route_out(id, "lead", Some(BusId(2))).unwrap();
+                b = Some(id);
+            }
+            30 => h.route_out(a.unwrap(), "lead", Some(BusId(2))).unwrap(),
+            40 => h.pause_bus(BusId(1), Duration::from_millis(10)).unwrap(),
+            60 => h.route_out(a.unwrap(), "drums", None).unwrap(),
+            80 => h.route_out(b.unwrap(), "lead", None).unwrap(),
+            100 => h.stop_all().unwrap(),
+            _ => {}
+        }
+        if b.is_some() && i < 100 {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        total += watched(|| m.process_interleaved(&mut out, 2));
         h.collect_garbage();
     }
     assert_eq!(total, 0, "process の中で {total} 回メモリを確保・解放した");

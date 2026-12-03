@@ -45,12 +45,35 @@ pub(super) fn expand_impl(
     let mut diags = Vec::new();
     let (spec, mut config) = resolve_synth(ast.synth.as_ref(), synths, &mut diags);
     config.samples = ast.samples.clone();
+    config.wavetables = ast.wavetables.clone();
+    // 取り込んだ表が使うメモリの合計（`@wavetable` の表も、展開しながらここへ足す）
+    let mut wavetable_bytes = 0usize;
     if !in_shot {
         // 録音の中身を、音源に調べてもらう（ショットは同じ録音を持つので、本文のときだけ）
         if let Some(check) = spec.check_sample {
             for a in &ast.samples {
                 if let Err(m) = check(&a.path, &a.data) {
                     diags.push(Diagnostic::error(codes::BAD_SAMPLE, a.span, m));
+                }
+            }
+        }
+        // 取り込む表も音源に調べてもらう。表が使うメモリの合計が上限を超えたら、そこから先は誤り
+        if let Some(check) = spec.check_wavetable {
+            for a in &ast.wavetables {
+                match check(a) {
+                    Ok(bytes) if wavetable_bytes + bytes > crate::synth::WAVETABLE_MEMORY_LIMIT => {
+                        diags.push(Diagnostic::error(
+                            codes::BAD_WAVETABLE,
+                            a.span,
+                            msg!(
+                                "E0605-memory",
+                                path = a.label(),
+                                max = crate::synth::WAVETABLE_MEMORY_LIMIT >> 20
+                            ),
+                        ));
+                    }
+                    Ok(bytes) => wavetable_bytes += bytes,
+                    Err(m) => diags.push(Diagnostic::error(codes::BAD_WAVETABLE, a.span, m)),
                 }
             }
         }
@@ -75,11 +98,33 @@ pub(super) fn expand_impl(
         ));
     }
     let key_range = (spec.key_range)(&config);
+    let bus_plan = buses::plan(ast, spec, !in_shot, &mut diags);
     let mut ex = Expander::new(ast, spec, key_range, diags, in_shot);
+    ex.wavetable_bytes = wavetable_bytes;
+    ex.bus_plan = bus_plan;
     let tracks = expand_tracks(&mut ex);
+    config.wavetables.append(&mut ex.wavetable_assets);
+    if !in_shot && !ast.layers.is_empty() {
+        ex.layer_timbres = ex.layer_timbres();
+    }
     unused_definition_warnings(&mut ex);
     let mut shot_songs = expand_shots(&mut ex, synths);
     let loop_tick = check_loop_point(&mut ex, &tracks);
+    if let Some(plan) = &ex.bus_plan {
+        // 層の隠れたトラックと使うバスを足しても、ミキサーが送れる数に収まるか
+        let mut layer_pairs: Vec<(u8, u8)> = ex
+            .layer_sels
+            .iter()
+            .filter(|s| s.def.is_some())
+            .map(|s| (s.track, s.slot))
+            .collect();
+        layer_pairs.sort_unstable();
+        layer_pairs.dedup();
+        let tracks = song_track_names(ast).len() + layer_pairs.len();
+        let used = plan.used(&ex.events);
+        let span = ast.buses[0].span;
+        buses::check_room(plan, &used, tracks, spec, span, &mut ex.diags);
+    }
     let mut diags = std::mem::take(&mut ex.diags);
     diags.sort_by_key(|d| (d.span.source, d.span.line, d.span.col));
     // ループやマクロの中の同じ誤りは1回だけ報告する
@@ -122,6 +167,12 @@ impl<'a> Expander<'a> {
             duty_map: vec![None; ast.duties.len()],
             waves: Vec::new(),
             wave_map: vec![None; ast.waves.len()],
+            wavetable_map: vec![None; ast.wavetable_defs.len()],
+            wavetable_assets: Vec::new(),
+            wavetable_used: vec![false; ast.wavetable_defs.len()],
+            wavetable_bytes: 0,
+            waves_in_tables: vec![false; ast.waves.len()],
+            wavetable_warned: false,
             glides: Vec::new(),
             ramps: Vec::new(),
             param_ramps: Vec::new(),
@@ -132,6 +183,12 @@ impl<'a> Expander<'a> {
             shot_map: vec![None; ast.shots.len()],
             shot_order: Vec::new(),
             in_shot,
+            layer_sels: Vec::new(),
+            layer_used: vec![false; ast.layers.len()],
+            layer_timbres: Vec::new(),
+            roll_stroke: None,
+            bus_plan: None,
+            mix_warned: false,
         }
     }
 }
@@ -275,7 +332,7 @@ fn check_loop_point(ex: &mut Expander<'_>, tracks: &TrackPass) -> Option<u64> {
 /// イベントを時刻順に並べ、最後の警告（変化の打ち切り・音程を持たない音色）を `diags` に足す。
 fn build_song(
     mut ex: Expander<'_>,
-    config: SynthConfig,
+    mut config: SynthConfig,
     tracks: &TrackPass,
     loop_tick: Option<u64>,
     shot_songs: &mut [Option<Song>],
@@ -341,7 +398,27 @@ fn build_song(
     );
     events.sort_by_key(|e| (e.tick, rank(&e.kind)));
     let before = before_ramps;
-    let names = song_track_names(ast);
+    let mut names = song_track_names(ast);
+    apply_layers(
+        &mut events,
+        &mut names,
+        &ex.layer_sels,
+        &ex.layer_timbres,
+        spec,
+        diags,
+    );
+    let mut outs = Vec::new();
+    if let Some(plan) = &ex.bus_plan {
+        buses::apply(
+            plan,
+            ast,
+            &mut events,
+            &mut names,
+            &mut outs,
+            !ex.in_shot,
+            diags,
+        );
+    }
     unpitched_warnings(spec, &config, &events, names.len(), diags);
     duty_warnings(spec, &events, diags);
     wave_warnings(spec, &events, diags);
@@ -349,6 +426,8 @@ fn build_song(
     if diags.len() > before {
         diags.sort_by_key(|d| (d.span.source, d.span.line, d.span.col));
     }
+    config.track_tones = track_tones(&events, names.len(), spec.default_tone);
+    config.track_params = track_params(&events, names.len());
     Song {
         ppq: PPQ,
         events,
@@ -371,6 +450,7 @@ fn build_song(
         duties,
         waves,
         shots,
+        outs,
     }
 }
 
@@ -411,7 +491,9 @@ pub(super) fn expand_shot(
         arps: ast.arps.clone(),
         duties: ast.duties.clone(),
         waves: ast.waves.clone(),
+        wavetable_defs: ast.wavetable_defs.clone(),
         shots: Vec::new(),
+        layers: Vec::new(),
         tracks: vec![crate::compiler::ast::Track {
             name: "A".into(),
             nodes,
@@ -421,8 +503,11 @@ pub(super) fn expand_shot(
         frame: ast.frame,
         meter: None,
         swing: None,
+        // ショットの中身は別の音源で鳴らすので、曲のバスへは送らない
+        buses: Vec::new(),
         sources: ast.sources.clone(),
         samples: ast.samples.clone(),
+        wavetables: ast.wavetables.clone(),
     };
     let (song, mut diags) = expand_impl(&sub, synths, true);
     // 音源が無ければ、代わりの音源（`basic`）で検査した誤りは出さない
@@ -470,6 +555,7 @@ pub(super) struct ShotRefs {
     pub(super) arps: Vec<String>,
     pub(super) duties: Vec<String>,
     pub(super) waves: Vec<String>,
+    pub(super) wavetables: Vec<String>,
 }
 
 impl ShotRefs {
@@ -490,6 +576,13 @@ impl ShotRefs {
                 Node::Arp { name, .. } => self.arps.push(name.clone()),
                 Node::Duty { name, .. } => self.duties.push(name.clone()),
                 Node::Wave { name, .. } => self.waves.push(name.clone()),
+                Node::Wavetable { name, .. } => {
+                    self.wavetables.push(name.clone());
+                    // 表に並べた波形も、ショットの中で使ったと数える
+                    if let Some(d) = ast.wavetable_defs.iter().find(|d| &d.name == name) {
+                        self.waves.extend(d.waves.iter().map(|(w, _)| w.clone()));
+                    }
+                }
                 Node::Loop { body, .. } => self.collect(ast, body),
                 _ => {}
             }
@@ -593,4 +686,40 @@ pub(super) fn resolve_synth<'a>(
         }
     }
     (spec, config)
+}
+
+/// トラックごとに、0 でない値にするパラメータの番号（重複なし、小さい順）。音源が大きなバッファの要る
+/// エフェクトを使うトラックにだけ前もって作るために [`SynthConfig::track_params`] に入れる。
+fn track_params(events: &[Event], tracks: usize) -> Vec<Vec<u16>> {
+    let mut out = vec![Vec::new(); tracks];
+    for e in events {
+        if let (EventKind::Param { id, value }, Some(list)) =
+            (e.kind, out.get_mut(usize::from(e.track)))
+        {
+            if value != 0 && !list.contains(&id) {
+                list.push(id);
+            }
+        }
+    }
+    for list in &mut out {
+        list.sort_unstable();
+    }
+    out
+}
+
+/// トラックごとに、選ぶ音色の番号（最初の音色と `@n`。重複なし、小さい順）。音源が大きな状態を
+/// 使うトラックにだけ前もって確保するために [`SynthConfig::track_tones`] に入れる。
+fn track_tones(events: &[Event], tracks: usize, default_tone: u8) -> Vec<Vec<u8>> {
+    let mut out = vec![vec![default_tone]; tracks];
+    for e in events {
+        if let (EventKind::Tone(t), Some(list)) = (e.kind, out.get_mut(usize::from(e.track))) {
+            if !list.contains(&t) {
+                list.push(t);
+            }
+        }
+    }
+    for list in &mut out {
+        list.sort_unstable();
+    }
+    out
 }

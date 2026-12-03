@@ -1,46 +1,27 @@
 #!/bin/sh
-# コミット前の検査。有効化: git config core.hooksPath .githooks
+# コミット前の検査（書式・clippy・全部の機能でのテスト・書き出す物の禁止語）。
+# 有効化: git config core.hooksPath .githooks
+#
+# 重い検査（rustdoc・機能を外したビルドとテスト・no_std・翻訳ファイル）は push の前（pre-push）で行う。
+# コミットのときに全部を走らせるには PIKOPIKO_HOOK_FULL=1 を付ける。
+# 変えたのが、どのビルドとテストからも読まれない文書だけ（`.githooks/lib.sh` の hook_only_notes）なら、
+# ビルドとテストを飛ばして禁止語だけを確かめる。
 set -e
-echo "pre-commit: cargo fmt"
-cargo fmt --all --check
-echo "pre-commit: cargo clippy"
-cargo clippy --workspace --all-targets --all-features --quiet -- -D warnings
-echo "pre-commit: cargo test"
-cargo test --workspace --all-features --quiet
-echo "pre-commit: rustdoc のリンク切れ"
-RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --quiet
-echo "pre-commit: 機能を外したビルド（CI と同じ）"
-cargo test -p pikopiko --no-default-features --quiet
-cargo test -p pikopiko --no-default-features --features mixer --quiet
-cargo test -p pikopiko-cli --no-default-features --quiet
-cargo test -p pikopiko-cli --no-default-features --features mcp --quiet
-# リモート MCP（HTTP）：TLS の依存を入れない
-cargo test -p pikopiko-cli --no-default-features --features mcp-http --test mcp_http --quiet
-cargo test -p pikopiko-cli --no-default-features --features cli --quiet
-# 言語サーバーだけ（lsp 機能）は、コマンドライン・MCP・音の出力の部品を入れない
-cargo test -p pikopiko-cli --no-default-features --features lsp --quiet
-if cargo tree -p pikopiko-cli --no-default-features --features lsp -e normal --prefix none | grep -E '^(clap|rmcp|tokio|cpal|pikopiko-visualizer) '; then
-  echo "pre-commit: lsp 機能だけで CLI・MCP・音の出力の依存が入っている"
-  exit 1
+HOOK_NAME=pre-commit
+HOOK_BEGIN=$(date +%s)
+. "$(dirname "$0")/lib.sh"
+
+files=$(git diff --cached --name-only --diff-filter=ACMRD)
+if [ -z "${PIKOPIKO_HOOK_FULL:-}" ] && hook_only_notes "$files"; then
+  echo "$HOOK_NAME: 変えたのはビルドとテストが読まない文書だけなので、ビルドとテストを飛ばす"
+  hook_export_check
+  hook_done
+  exit 0
 fi
-cargo build -p pikopiko-runtime --no-default-features --quiet
-cargo build -p pikopiko-runtime --no-default-features --features sfx,libm --quiet
-# no_std ターゲットが入っていれば、ランタイム層をビルドして確かめる（公開リポジトリの CI では必ず行う）
-if rustup target list --installed 2>/dev/null | grep -q thumbv6m-none-eabi; then
-  echo "pre-commit: no_std（thumbv6m-none-eabi）"
-  cargo build -p pikopiko-runtime --no-default-features --features ay,buzzer,sn76489,apu2a03,scc,dmg,sfx,libm --target thumbv6m-none-eabi --quiet
+
+hook_commit_checks
+hook_export_check
+if [ -n "${PIKOPIKO_HOOK_FULL:-}" ]; then
+  hook_push_checks
 fi
-# 翻訳ファイル（.ftl）の検査。ftl-check が入っていなければ飛ばす
-# 入れ方：cargo install --locked --git https://github.com/lovelygenerator/ftl-check --tag v0.1.0
-if command -v ftl-check >/dev/null 2>&1; then
-  echo "pre-commit: ftl-check"
-  ftl-check --quiet
-else
-  echo "pre-commit: ftl-check がないので翻訳ファイルの検査を飛ばす"
-fi
-# 公開リポジトリへ書き出すファイルに、公開しない文書への参照・個人の情報が無いこと
-# （書き出しの道具は開発用のリポジトリにだけある。プライベートリポジトリでは CI を走らせないので、ここで確かめる）
-if [ -f tools/export-public.sh ]; then
-  echo "pre-commit: 書き出す物の禁止語"
-  sh tools/export-public.sh --check
-fi
+hook_done

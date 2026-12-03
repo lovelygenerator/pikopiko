@@ -1,10 +1,23 @@
 ; va の音色集：パッド（#include "@va/pad"）。和音で使う
 $supersaw_pad = @1 %voices=15 %detune=55 %width=100 %hpf=25 %cutoff=85 %attack=60 %release=120 %rev=50 %cho=40 %duck=60 %gain=104
-$pwm_pad = @2 %lfo_dest=4 %lfo_depth=60 %lfo_wave=1 %lfo_rate=4 %osc2=2 %osc2_fine=58 %osc2_mix=70 %cutoff=90 %attack=50 %release=100 %rev=40 %cho=50 %gain=37
+$pwm_pad = @2 %lfo_dest=4 %lfo_depth=60 %lfo_wave=1 %lfo_rate=4 %osc2=2 %osc2_fine=58 %osc2_mix=70 %cutoff=90 %attack=50 %release=100 %rev=40 %cho=50 %gain=39
 ; グラニュラー：コードの粒のきらめき（粒の高さをコードの音から選ぶ）
 $grain_sparkle = @1 %grain=100 %gr_chord=9 %gr_crange=12 %gr_size=40 %gr_density=120 %gr_pos=5 %gr_spread=10 %gr_ljit=60 %gr_tjit=40 %gr_width=100 %release=40 %rev=40 %gain=170
-$grain_glitter = @1 %grain=100 %gr_chord=11 %gr_crange=16 %gr_size=10 %gr_density=160 %gr_atk=25 %gr_dcy=25 %gr_pos=5 %gr_spread=10 %gr_ljit=80 %gr_tjit=60 %gr_width=100 %release=40 %rev=45 %gain=143
+$grain_glitter = @1 %grain=100 %gr_chord=11 %gr_crange=16 %gr_size=10 %gr_density=160 %gr_atk=25 %gr_dcy=25 %gr_pos=5 %gr_spread=10 %gr_ljit=80 %gr_tjit=60 %gr_width=100 %release=40 %rev=45 %gain=159
 ; グラニュラー：アンビエントの雲
 $grain_cloud = @1 %attack=60 %release=120 %grain=90 %gr_size=60 %gr_count=8 %gr_tjit=60 %gr_pos=30 %gr_spread=50 %gr_jitter=15 %gr_rev=30 %gr_width=90 %rev=50 %gain=135
-$grain_haze = @3 %attack=110 %release=150 %grain=100 %gr_size=200 %gr_count=8 %gr_tjit=80 %gr_pos=40 %gr_spread=80 %gr_jitter=25 %gr_rev=50 %gr_pitch=36 %gr_width=100 %rev=60 %gain=58
-$soft_pad = @1 %voices=7 %detune=30 %width=80 %cutoff=70 %attack=50 %release=100 %rev=45 %cho=30 %gain=143
+$grain_haze = @3 %attack=110 %release=150 %grain=100 %gr_size=200 %gr_count=8 %gr_tjit=80 %gr_pos=40 %gr_spread=80 %gr_jitter=25 %gr_rev=50 %gr_pitch=36 %gr_width=100 %rev=60 %gain=61
+$superpulse_pad = @20 %pw=45 %voices=9 %detune=30 %width=100 %hpf=25 %cutoff=100 %fenv=10 %fdecay=40 %lfo_dest=4 %lfo_depth=30 %lfo_wave=1 %lfo_rate=5 %attack=35 %release=100 %rev=40 %cho=20 %gain=79
+$soft_pad = @1 %voices=7 %detune=30 %width=80 %cutoff=70 %attack=50 %release=100 %rev=45 %cho=30 %gain=150
+@wave wm_pad_sin = 0 23 46 67 85 100 111 118 120 118 111 100 85 67 46 23 0 -23 -46 -67 -85 -100 -111 -118 -120 -118 -111 -100 -85 -67 -46 -23
+@wave wm_pad_form = 50 87 84 58 39 40 55 63 55 43 48 75 109 120 87 19 -50 -87 -84 -58 -39 -40 -55 -63 -55 -43 -48 -75 -109 -120 -87 -19
+@wavetable wm_pad = wm_pad_sin wm_pad_form
+$wm_warp_pad = @13 @wavetable wm_pad %wt_pos=50 %lfo_dest=9 %lfo_depth=100 %lfo_rate=2 %voices=7 %detune=25 %width=90 %attack=60 %sustain=90 %release=80 %cutoff=100 %rev=50 %cho=30 %gain=145
+; 3 層：スーパーソウ＋ウェーブテーブルのボディ＋高域の空気のノイズ
+@layer lay_pad_body = @13 %wt=2 %wt_pos=20 %lfo_dest=9 %lfo_depth=40 %lfo_rate=2 %voices=5 %detune=20 %width=90 %cutoff=75 %attack=70 %release=120 %lay_level=70 %gain=148
+@layer lay_pad_air = @4 %hpf=95 %cutoff=110 %attack=90 %release=120 %lay_level=25 %lay_pan=50 %gain=74
+$lay_cinema_pad = @1 %voices=9 %detune=45 %width=100 %hpf=20 %cutoff=80 %attack=60 %release=120 %rev=50 %cho=30 %gain=123 @layer2 lay_pad_body @layer3 lay_pad_air
+; 3 層のテクスチャ：揺れるウェーブテーブル＋1 オクターブ上の粒＋ゆっくり動く帯域のノイズ
+@layer lay_tex_grain = @1 %grain=100 %gr_chord=9 %gr_crange=12 %gr_size=40 %gr_density=120 %gr_pos=5 %gr_spread=10 %gr_ljit=60 %gr_tjit=40 %gr_width=100 %release=60 %lay_semi=60 %lay_level=45 %gain=254
+@layer lay_tex_noise = @4 %ftype=2 %cutoff=60 %res=50 %lfo_dest=1 %lfo_depth=40 %lfo_rate=1 %attack=80 %release=120 %lay_level=30 %gain=254
+$lay_dust_texture = @13 %wt=6 %wt_pos=30 %lfo_dest=9 %lfo_depth=60 %lfo_rate=1 %voices=5 %detune=25 %width=100 %cutoff=70 %attack=80 %release=120 %rev=60 %cho=30 %gain=254 @layer2 lay_tex_grain @layer3 lay_tex_noise

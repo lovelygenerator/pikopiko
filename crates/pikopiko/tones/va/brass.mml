@@ -1,0 +1,12 @@
+; va の音色集：金管（#include "@va/brass"）
+$trumpet = $base_trumpet %gain=84
+$horn = $base_horn %gain=93
+$trombone = $base_trombone %gain=82
+$tuba = @0 %osc2=1 %osc2_oct=1 %osc2_mix=40 %cutoff=40 %fenv=12 %fattack=6 %fsustain=80 %attack=8 %decay=70 %sustain=90 %release=20 %brass=50 %brass_lag=45 %sub=30 %rev=12 %gain=130
+$brass_section = @1 %voices=5 %detune=10 %width=60 %cutoff=58 %fenv=20 %fattack=4 %fsustain=75 %vel_cutoff=40 %attack=6 %decay=70 %sustain=85 %release=25 %brass=70 %brass_lag=35 %bow=5 %poly=1 %rev=25 %gain=117
+$mute_trumpet = @0 %osc2=1 %osc2_fine=54 %osc2_mix=50 %cutoff=70 %fenv=20 %attack=3 %decay=60 %sustain=85 %release=14 %brass=50 %bmute=3 %bmute_open=30 %lfo_dest=0 %lfo_depth=6 %lfo_rate=55 %lfo_fade=30 %rev=20 %gain=30
+$plunger_trombone = @0 %osc2=1 %osc2_fine=56 %osc2_mix=60 %cutoff=60 %attack=6 %decay=200 %sustain=100 %release=25 %brass=60 %bmute=4 %bmute_open=40 %growl=15 %rev=15 %gain=40
+$spy_brass = @1 %voices=3 %detune=8 %width=50 %cutoff=64 %fenv=30 %fattack=2 %fsustain=70 %vel_cutoff=50 %attack=3 %decay=50 %sustain=80 %release=40 %brass=95 %brass_curve=30 %brass_lag=20 %fall=18 %fall_time=25 %drive=12 %poly=1 %rev=25 %gain=100
+$trumpet_section = $base_trumpet %ens=3 %ens_time=14 %ens_pitch=7 %ens_spread=60 %gain=64
+$horn_section = $base_horn %ens=4 %ens_time=18 %ens_pitch=6 %ens_spread=70 %gain=102
+$trombone_section = $base_trombone %ens=3 %ens_time=12 %ens_pitch=6 %ens_spread=60 %gain=83

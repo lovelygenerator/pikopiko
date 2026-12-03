@@ -25,6 +25,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::kit::Blep;
 use crate::pitch::pitch_ratio;
 use crate::{key_to_hz, round_u32, DcBlocker, Synth};
 
@@ -44,6 +45,9 @@ pub mod param {
     pub const NOISE_RATE: u8 = 1;
     /// `%pan`：0〜16（0 = 左、8 = 中央、16 = 右）。実機にはない拡張（音源の外での振り分け）。
     pub const PAN: u8 = 2;
+    /// `%alias`：0〜1。1 で帯域制限をやめ、波形をサンプルの時点で拾うだけの前の音にする。
+    /// 既定 0 は矩形波の段差を帯域制限する（[`Blep`](crate::kit::Blep)）。
+    pub const ALIAS: u8 = 3;
 }
 
 /// パン位置の範囲（0〜`PAN_MAX`、中央は `PAN_CENTER`）。
@@ -107,6 +111,8 @@ struct Channel {
     /// 音程のずれ（セント × 256）。ビブラートなど。
     pitch_q8: i32,
     dc: DcBlocker,
+    /// 矩形波の段差の帯域制限（`%alias` 0 のとき）。
+    blep: Blep,
 }
 
 /// SN76489 の実体。
@@ -125,6 +131,8 @@ pub struct Sn76489Synth {
     ch: [Channel; 4],
     noise_counter: u64,
     lfsr: u16,
+    /// 帯域制限をやめるか（`%alias`）。
+    alias: bool,
 }
 
 impl Sn76489Synth {
@@ -137,6 +145,7 @@ impl Sn76489Synth {
             key: 69,
             pitch_q8: 0,
             dc: DcBlocker::new(sample_rate),
+            blep: Blep::NEW,
         };
         let mut synth = Sn76489Synth {
             clock: config.clock_hz.max(1) as u64,
@@ -149,6 +158,7 @@ impl Sn76489Synth {
             ch: [ch; 4],
             noise_counter: 0,
             lfsr: LFSR_INIT,
+            alias: false,
         };
         synth.reset();
         synth
@@ -237,6 +247,74 @@ impl Sn76489Synth {
     }
 }
 
+impl Sn76489Synth {
+    /// 1 フレーム進め、チャンネルごとの音（パンと全体の倍率の前。鳴らさないチャンネルは 0）を返す。
+    /// [`Synth::next`]（混ぜた音）と [`Synth::next_tracks`]（チャンネルごとの音）が共有する。
+    fn channel_out(&mut self, audible: u32) -> [f32; 4] {
+        let clock = self.clock;
+        let sr = self.sr;
+
+        // 矩形波：半周期 = 16 × 分周値 クロックごとに反転
+        let mut tone2_rose = false;
+        for i in 0..3 {
+            let half = self.half_period(i) * sr;
+            let level = LEVELS[self.atten[i] as usize];
+            let blep = !self.alias;
+            let c = &mut self.ch[i];
+            c.counter += clock;
+            while c.counter >= half {
+                c.counter -= half;
+                c.bit = !c.bit;
+                if i == 2 && c.bit {
+                    tone2_rose = true;
+                }
+                if blep {
+                    // 反転したのは、残ったカウンタの分（クロック数 ÷ 1 サンプルのクロック数）だけ前
+                    let h = if c.bit { level } else { -level };
+                    c.blep.step(h, c.counter as f32 / clock as f32);
+                }
+            }
+        }
+
+        // ノイズ：シフトレジスタを 512・1024・2048 クロックごとに、または矩形波 2 が立ち上がるたびに進める
+        if self.noise_rate() == 3 {
+            if tone2_rose {
+                self.step_lfsr();
+            }
+        } else {
+            self.noise_counter += clock;
+            let nth = (512u64 << self.noise_rate()) * sr;
+            while self.noise_counter >= nth {
+                self.noise_counter -= nth;
+                self.step_lfsr();
+            }
+        }
+        let noise_bit = self.lfsr & 1 == 1;
+
+        let mut out = [0.0f32; 4];
+        for (i, o) in out.iter_mut().enumerate().take(self.used) {
+            let bit = if i == NOISE_CH {
+                noise_bit
+            } else {
+                self.ch[i].bit
+            };
+            let level = LEVELS[self.atten[i] as usize];
+            let naive = if bit { level } else { 0.0 };
+            // 矩形波のチャンネルは段差を補う（ノイズはそのまま。遅れはそろえる）
+            let naive = if self.alias {
+                naive
+            } else {
+                self.ch[i].blep.process(naive)
+            };
+            let s = self.ch[i].dc.process(naive);
+            if audible & (1 << i) != 0 {
+                *o = s;
+            }
+        }
+        out
+    }
+}
+
 impl Synth for Sn76489Synth {
     fn channels(&self) -> usize {
         self.used
@@ -252,7 +330,9 @@ impl Synth for Sn76489Synth {
             c.on = false;
             c.pitch_q8 = 0;
             c.dc.reset();
+            c.blep = Blep::NEW;
         }
+        self.alias = false;
         self.noise_counter = 0;
         self.lfsr = LFSR_INIT;
         self.pans = [PAN_CENTER; 4];
@@ -291,6 +371,7 @@ impl Synth for Sn76489Synth {
                 self.write_noise(white | value.min(3) as u8);
             }
             param::PAN => self.set_pan(ch, value.min(PAN_MAX as u32) as u8),
+            param::ALIAS => self.alias = value != 0,
             _ => {}
         }
     }
@@ -300,6 +381,7 @@ impl Synth for Sn76489Synth {
             param::NOISE_MODE => Some(self.noise_mode_white() as u32),
             param::NOISE_RATE => Some(self.noise_rate() as u32),
             param::PAN => (ch < CHANNELS).then(|| self.pan(ch) as u32),
+            param::ALIAS => Some(self.alias as u32),
             _ => None,
         }
     }
@@ -344,53 +426,7 @@ impl Synth for Sn76489Synth {
     }
 
     fn next(&mut self, audible: u32) -> [f32; 2] {
-        let clock = self.clock;
-        let sr = self.sr;
-
-        // 矩形波：半周期 = 16 × 分周値 クロックごとに反転
-        let mut tone2_rose = false;
-        for i in 0..3 {
-            let half = self.half_period(i) * sr;
-            let c = &mut self.ch[i];
-            c.counter += clock;
-            while c.counter >= half {
-                c.counter -= half;
-                c.bit = !c.bit;
-                if i == 2 && c.bit {
-                    tone2_rose = true;
-                }
-            }
-        }
-
-        // ノイズ：シフトレジスタを 512・1024・2048 クロックごとに、または矩形波 2 が立ち上がるたびに進める
-        if self.noise_rate() == 3 {
-            if tone2_rose {
-                self.step_lfsr();
-            }
-        } else {
-            self.noise_counter += clock;
-            let nth = (512u64 << self.noise_rate()) * sr;
-            while self.noise_counter >= nth {
-                self.noise_counter -= nth;
-                self.step_lfsr();
-            }
-        }
-        let noise_bit = self.lfsr & 1 == 1;
-
-        let mut out = [0.0f32; 4];
-        for (i, o) in out.iter_mut().enumerate().take(self.used) {
-            let bit = if i == NOISE_CH {
-                noise_bit
-            } else {
-                self.ch[i].bit
-            };
-            let level = LEVELS[self.atten[i] as usize];
-            let s = self.ch[i].dc.process(if bit { level } else { 0.0 });
-            if audible & (1 << i) != 0 {
-                *o = s;
-            }
-        }
-
+        let out = self.channel_out(audible);
         // 各チャンネルを 0.3 倍してから、パン位置に応じて左右に振り分ける。
         let g = 0.3;
         let mut l = 0.0f32;
@@ -402,11 +438,41 @@ impl Synth for Sn76489Synth {
         }
         [l, r]
     }
+
+    fn next_tracks(&mut self, audible: u32, dst: &mut [[f32; 2]]) -> bool {
+        // `next` と同じ音を、パンを掛けたまま混ぜずにチャンネルごとに出す
+        let out = self.channel_out(audible);
+        for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(self.pans.iter()) {
+            let (gl, gr) = pan_gains(*pan);
+            *d = [s * 0.3 * gl, s * 0.3 * gr];
+        }
+        true
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 帯域制限（`%alias` 0、既定）は、高い音の折り返しを減らす（9 倍音の折り返しの成分で比べる）。
+    #[test]
+    fn band_limiting_reduces_aliasing() {
+        let alias_energy = |alias: u32| {
+            let mut c = Sn76489Synth::new(Sn76489Config::default(), 48_000, 1);
+            c.set_param(0, param::ALIAS, alias);
+            c.note_on(0, 105, 15);
+            let mut x = [0.0f32; 48_000];
+            for s in x.iter_mut() {
+                *s = c.next(u32::MAX)[0];
+            }
+            let f0 = c.clock as f32 / (2.0 * c.half_period(0) as f32);
+            let a = (9.0 * f0) % 48_000.0;
+            let alias_hz = if a > 24_000.0 { 48_000.0 - a } else { a };
+            crate::kit::blep::tone_at(&x[4_800..], alias_hz, 48_000.0)
+        };
+        let (raw, clean) = (alias_energy(1), alias_energy(0));
+        assert!(clean * 3.0 < raw, "{raw} → {clean}");
+    }
 
     #[test]
     fn registers_follow_note_events() {

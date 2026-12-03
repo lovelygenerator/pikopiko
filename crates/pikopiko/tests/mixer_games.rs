@@ -3,14 +3,22 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use pikopiko::player::mixer::{
-    mixer, BusId, Clip, ClipOptions, Mixer, MixerError, MixerHandle, PlayOptions, SoundId,
-    SwitchAt, SwitchOptions, MAX_CLIPS,
+use pikopiko::mixer::{
+    BusId, Clip, ClipOptions, Mixer, MixerError, MixerHandle, PlayOptions, SoundId, SwitchAt,
+    SwitchOptions, MAX_CLIPS,
 };
 use pikopiko::text::InLang;
 use pikopiko::{compile, render_to_vec, Command};
 
 const SR: u32 = 8_000;
+
+/// 最後のリミッターを外したミキサー。ここでは混ぜ方・時刻をサンプル単位で比べるので、リミッターの先読みの
+/// 遅れ（`limiter_latency_frames`）を入れない（リミッターは `tests/integration/mixer.rs` が見張る）。
+fn mixer(sr: u32) -> (MixerHandle, Mixer) {
+    let (mut h, m) = pikopiko::mixer::mixer(sr);
+    h.set_master_limiter(false).unwrap();
+    (h, m)
+}
 
 fn song(src: &str) -> Arc<pikopiko::Song> {
     Arc::new(compile(src).unwrap())
@@ -60,7 +68,7 @@ fn a_clip_plays_as_it_is_and_is_returned_when_done() {
 }
 
 #[test]
-fn clip_volume_and_balance_pan() {
+fn clip_volume_and_equal_power_pan() {
     let (mut h, mut m) = mixer(SR);
     let clip = dc(0.4, 10);
     h.play_clip(
@@ -73,8 +81,9 @@ fn clip_volume_and_balance_pan() {
     )
     .unwrap();
     let out = run(&mut m, 10);
+    // 等パワー：寄せきると寄せた側が √2 倍、反対側が 0
     assert!(
-        (out[0][0] - 0.2).abs() < 1e-6 && out[0][1] == 0.0,
+        (out[0][0] - 0.2 * std::f32::consts::SQRT_2).abs() < 1e-6 && out[0][1] == 0.0,
         "{:?}",
         out[0]
     );
@@ -89,8 +98,24 @@ fn clip_volume_and_balance_pan() {
     )
     .unwrap();
     let out = run(&mut m, 10);
-    // バランス方式：右へ寄せると左だけが下がる
-    assert!((out[0][0] - 0.2).abs() < 1e-6 && (out[0][1] - 0.4).abs() < 1e-6);
+    // 等パワー：右へ寄せても左右の 2 乗の和は中央と同じ（0.4² × 2）
+    let (l, r) = (out[0][0], out[0][1]);
+    assert!(l < 0.4 && r > 0.4, "{l} {r}");
+    assert!((l * l + r * r - 0.32).abs() < 1e-5, "{l} {r}");
+
+    // ステレオの広がりの成分（左右が逆の音）は、バランス方式：右へ寄せると左だけが下がる
+    let wide = Clip::new(vec![[0.4, -0.4]; 10], SR);
+    let (mut h, mut m) = mixer(SR);
+    h.play_clip(
+        &wide,
+        ClipOptions {
+            pan: 0.5,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let out = run(&mut m, 10);
+    assert!((out[0][0] - 0.2).abs() < 1e-6 && (out[0][1] + 0.4).abs() < 1e-6);
 }
 
 #[test]
@@ -543,10 +568,143 @@ fn a_lookahead_song_ends_and_is_removed() {
 
 #[test]
 fn new_errors_have_texts_in_every_language() {
-    for e in [MixerError::NoSuchBus, MixerError::NotLookahead] {
+    for e in [
+        MixerError::NoSuchBus,
+        MixerError::NotLookahead,
+        MixerError::NoSuchOut,
+    ] {
         let en = InLang(&e, "en").to_string();
         let ja = InLang(&e, "ja").to_string();
         assert!(!en.is_empty() && en.is_ascii(), "{en}");
         assert!(!ja.is_ascii(), "{ja}");
     }
+}
+
+/// 曲の出口（`#out`）のある `va` の曲。ドラムを出口 `drums` へ送る。
+#[cfg(feature = "va")]
+const OUT_SONG: &str = "#synth va\n#out drums %comp=60\nA t120 @5 %bus=drums o2 l8 c c c c c c c c\nB t120 @3 o4 l2 v12 e g";
+
+#[cfg(feature = "va")]
+fn va_song() -> Arc<pikopiko::Song> {
+    Arc::new(pikopiko::synth::compile(OUT_SONG).0.unwrap())
+}
+
+#[cfg(feature = "va")]
+fn energy(v: &[[f32; 2]]) -> f32 {
+    v.iter().map(|f| f[0] * f[0] + f[1] * f[1]).sum()
+}
+
+/// 出口をほかのバスへ出しても、バスの音量が等倍なら、つながないときと同じ音になる。出口のバスを下げると、
+/// 出口の音だけが消え、曲の全体の音（`Player::render_outs` の全体の音）が残る。
+#[cfg(feature = "va")]
+#[test]
+fn song_out_goes_to_its_own_bus() {
+    let n = 8000;
+    let (mut h, mut m) = mixer(SR);
+    h.play(va_song()).unwrap();
+    let whole = run(&mut m, n);
+
+    let (mut h, mut m) = mixer(SR);
+    let id = h.play(va_song()).unwrap();
+    h.route_out(id, "drums", Some(BusId(2))).unwrap();
+    let routed = run(&mut m, n);
+    for i in 0..n {
+        for c in 0..2 {
+            assert!((routed[i][c] - whole[i][c]).abs() < 1e-4, "frame {i}");
+        }
+    }
+
+    let (mut h, mut m) = mixer(SR);
+    let id = h.play(va_song()).unwrap();
+    h.route_out(id, "drums", Some(BusId(2))).unwrap();
+    h.set_bus_volume(BusId(2), 0.0, Duration::ZERO).unwrap();
+    let without = run(&mut m, n);
+    let mut p = pikopiko::synth::player(va_song(), SR);
+    p.set_master_limiter(false);
+    assert!(p.route_out(0, true));
+    let mut main = vec![[0.0f32; 2]; n];
+    let mut outs = vec![[0.0f32; 2]; n];
+    p.render_outs(&mut main, &mut outs);
+    for i in 0..n {
+        for c in 0..2 {
+            assert!(
+                (without[i][c] - main[i][c].clamp(-1.0, 1.0)).abs() < 1e-6,
+                "frame {i}"
+            );
+        }
+    }
+    assert!(energy(&without) < energy(&whole) * 0.9);
+}
+
+/// 一時停止したバスへ出した出口の音は鳴らず、曲（曲のバス）は進み続ける。
+#[cfg(feature = "va")]
+#[test]
+fn paused_out_bus_silences_only_the_out() {
+    let n = 8000;
+    let (mut h, mut m) = mixer(SR);
+    let id = h.play(va_song()).unwrap();
+    h.route_out(id, "drums", Some(BusId(3))).unwrap();
+    h.pause_bus(BusId(3), Duration::ZERO).unwrap();
+    let paused = run(&mut m, n);
+    let (mut h, mut m) = mixer(SR);
+    let id = h.play(va_song()).unwrap();
+    h.route_out(id, "drums", Some(BusId(3))).unwrap();
+    h.set_bus_volume(BusId(3), 0.0, Duration::ZERO).unwrap();
+    let muted = run(&mut m, n);
+    assert_eq!(paused, muted);
+    assert!(h.position(id).unwrap() > 0);
+}
+
+/// 先読みしている曲でも、出口の音は同じに分かれる（つなぐ指示は溜めた分だけ遅れるので、鳴らす前につなぐ）。
+#[cfg(feature = "va")]
+#[test]
+fn song_out_with_lookahead_sounds_the_same() {
+    let (mut h1, mut m1) = mixer(SR);
+    let (mut h2, mut m2) = mixer(SR);
+    let a = h1.play(va_song()).unwrap();
+    h1.route_out(a, "drums", Some(BusId(1))).unwrap();
+    h1.set_bus_volume(BusId(1), 0.5, Duration::ZERO).unwrap();
+    let b = h2
+        .play_with(
+            pikopiko::synth::player(va_song(), SR),
+            PlayOptions {
+                lookahead: Duration::from_millis(200),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    h2.route_out(b, "drums", Some(BusId(1))).unwrap();
+    h2.set_bus_volume(BusId(1), 0.5, Duration::ZERO).unwrap();
+    wait_buffered(&mut h2, b, 1600);
+    // 先読みのスレッドは、つなぐ指示より前に溜めた分を、つながないまま作っている。溜めた分を流してから比べる
+    let mut o1 = Vec::new();
+    let mut o2 = Vec::new();
+    for _ in 0..12 {
+        wait_buffered(&mut h2, b, 512);
+        o1.extend(run(&mut m1, 512));
+        o2.extend(run(&mut m2, 512));
+    }
+    assert_eq!(h2.lookahead_underruns(b), Some(0));
+    // 先頭の溜めた分（最大 200ms = 1600 フレーム）より後は同じ音
+    let skip = 2048;
+    for i in skip..o1.len() {
+        for c in 0..2 {
+            assert!((o1[i][c] - o2[i][c]).abs() < 1e-5, "frame {i}");
+        }
+    }
+}
+
+/// 出口の名前がない・バスの番号が範囲の外・鳴っていない曲は、誤りを返す。
+#[test]
+fn route_out_errors() {
+    let (mut h, mut m) = mixer(SR);
+    let id = h.play(song("A c")).unwrap();
+    assert_eq!(h.route_out(id, "drums", None), Err(MixerError::NoSuchOut));
+    assert_eq!(
+        h.route_out(id, "drums", Some(BusId(200))),
+        Err(MixerError::NoSuchBus)
+    );
+    h.stop(id).unwrap();
+    run(&mut m, 16);
+    assert_eq!(h.route_out(id, "drums", None), Err(MixerError::NotPlaying));
 }

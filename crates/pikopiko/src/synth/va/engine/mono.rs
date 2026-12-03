@@ -1,10 +1,14 @@
 //! 単音（とパラフォニック）の音作りの部品：変調の準備、音量のエンベロープ、録音の再生、和音の 2 音目から先。
 //! `voice.rs` の `voice_raw` が順に呼ぶ。計算の順は 1 つの関数に書いていたときと同じで、音は変わらない
-//! （`tests/va_determinism.rs` が見張る）。
+//! （`tests/va/determinism.rs` が見張る）。
 //!
 //! オーディオスレッドから毎サンプル呼ばれるので、メモリを確保しない（`tests/realtime.rs`）。
 
 use super::*;
+
+/// チョーク（`%choke`）で止めるときの減衰の時定数（秒）。5 倍の約 13ms で -43dB まで下がり、ハイハットのチョークらしく
+/// すぐ止まる。一瞬で 0 にしないのは、段差がプチノイズになるため。
+const CHOKE_SECS: f32 = 0.0025;
 
 impl VaSynth {
     /// LFO とモジュレーションのスロットを 1 サンプル進め、この 1 サンプルの変調 [`Mods`] を作って
@@ -12,12 +16,12 @@ impl VaSynth {
     #[inline(always)]
     pub(super) fn run_mods(c: &mut Channel, sr: f32, bpm: f32, k: &Smoothing) -> Mods {
         // LFO は鳴っていなくても回し続ける(lfo_key が 0 なら、曲の頭からの拍に合う)
-        let need1 = Self::lfo_needed(&c.params, 0);
-        let need2 = Self::lfo_needed(&c.params, 1);
+        let need1 = Self::lfo_needed(ParamView::of::<ModMatrix>(&c.params), 0);
+        let need2 = Self::lfo_needed(ParamView::of::<ModMatrix>(&c.params), 1);
         c.lfo_value = Self::run_lfo(
             &mut c.lfo,
             c.lfo_value,
-            &c.params,
+            ParamView::of::<ModMatrix>(&c.params),
             &LFOS[0],
             sr,
             bpm,
@@ -27,40 +31,58 @@ impl VaSynth {
         c.lfo2_value = Self::run_lfo(
             &mut c.lfo2,
             c.lfo2_value,
-            &c.params,
+            ParamView::of::<ModMatrix>(&c.params),
             &LFOS[1],
             sr,
             bpm,
             k,
             need2,
         );
-        let mut md = Mods::new(&c.params, [c.lfo_value, c.lfo2_value], c.env.t);
+        // ポリフォニックでは、音ごとに始める LFO（`lfo_key` 1）は音ごとに持って `poly_raw` で足す
+        let skip = if c.poly.active {
+            Mods::per_voice_lfos(ParamView::of::<ModMatrix>(&c.params))
+        } else {
+            0
+        };
+        let mut md = Mods::new_except(
+            ParamView::of::<ModMatrix>(&c.params),
+            [c.lfo_value, c.lfo2_value],
+            c.env.t,
+            skip,
+        );
         md.sr = sr;
         md.vel = if c.vel == 0 {
             1.0
         } else {
             (c.vel as f32 / 15.0).min(1.0)
         };
-        if Mods::slots_used(&c.params) {
+        if Mods::slots_used(ParamView::of::<ModMatrix>(&c.params)) {
             // モジュレーションのスロット（`mod1_*`〜`mod4_*`）。使っていなければ計算しない
-            if !c.poly_active {
+            if !c.poly.active {
                 // 汎用のエンベロープは、スロットのソースに選ばれているものだけ進める
-                // （ポリフォニックでは音ごとに持たないので使わない）
+                // （ポリフォニックでは音ごとに持ち、`poly_raw` で進める）
                 for n in 0..2 {
-                    if Mods::menv_used(&c.params, n) {
-                        let rates = EnvRates::general(&c.params, n, sr);
+                    if Mods::menv_used(ParamView::of::<ModMatrix>(&c.params), n) {
+                        let rates =
+                            EnvRates::general(ParamView::of::<GeneralEnv>(&c.params), n, sr);
                         c.menv[n].step(&rates, c.gate);
                     }
                 }
             }
-            if Mods::source_used(&c.params, src::STEP) {
-                c.step_mod.step(&c.params, sr, bpm);
+            if Mods::source_used(ParamView::of::<ModMatrix>(&c.params), src::STEP) {
+                c.step_mod
+                    .step(ParamView::of::<SeqMods>(&c.params), sr, bpm);
             }
-            if !c.poly_active && Mods::source_used(&c.params, src::MSEG) {
-                c.mseg.step(&c.params, sr);
+            if !c.poly.active && Mods::source_used(ParamView::of::<ModMatrix>(&c.params), src::MSEG)
+            {
+                c.mseg.step(ParamView::of::<SeqMods>(&c.params), sr);
             }
             let values = Self::mod_sources(c, md.vel);
-            md.apply_slots(&c.params, &values);
+            md.apply_slots(ParamView::of::<ModMatrix>(&c.params), &values);
+        }
+        if Mods::macros_used(ParamView::of::<ModMatrix>(&c.params)) {
+            // マクロのつまみ（`macro1`〜`macro3`）。0 のあいだは計算しない
+            md.apply_macros(ParamView::of::<ModMatrix>(&c.params));
         }
         c.mods = md;
         md
@@ -73,70 +95,86 @@ impl VaSynth {
     pub(super) fn step_amp(c: &mut Channel, sr: f32) {
         match c.stage {
             Stage::Decay if c.sample.is_some() && c.is_drum() => {
-                // 録音のドラムはエンベロープを使わず、最後まで鳴らす（終わりは `sample_osc` が Idle にする）
+                // 録音のドラムはエンベロープを使わず、最後まで鳴らす（終わりは `sample_osc` が Idle にする）。
+                // チョークで止めるときだけ、合成のドラムと同じ速さで 0 へ向かう
+                if c.drum.choked {
+                    c.level -= c.level * dsp::coef(CHOKE_SECS, sr);
+                    if c.level < 1e-4 {
+                        c.stage = Stage::Idle;
+                    }
+                } else {
+                    c.level = 1.0;
+                }
+            }
+            Stage::Decay if c.class() == ToneClass::Timpani => {
+                // ティンパニは共振器が自分で減衰する。音量のエンベロープは掛けず、鳴り終わったら止める
                 c.level = 1.0;
+                if c.env.t > 0.05 && c.drum.timp.quiet() {
+                    c.stage = Stage::Idle;
+                    c.drum.timp_key = u8::MAX;
+                }
             }
             Stage::Decay if c.is_drum() => {
                 // ドラムは音量が 0 へ向かって落ちる（持続はない）
-                let k = env_coef(&c.params, param::DECAY, c.vel, sr);
+                let k = env_coef(
+                    ParamView::of::<AmpEnv>(&c.params),
+                    param::DECAY,
+                    c.vel,
+                    false,
+                    sr,
+                );
+                // チョーク（`%choke`）で止めるときは、`decay` より速ければ約 10ms で 0 へ向かう
+                let k = if c.drum.choked {
+                    k.max(dsp::coef(CHOKE_SECS, sr))
+                } else {
+                    k
+                };
                 c.level -= c.level * k;
                 if c.level < 1e-4 {
                     c.stage = Stage::Idle;
                 }
             }
             _ => {
-                if amp_advance(&mut c.stage, &mut c.level, &c.params, c.vel, sr, 0.0) {
+                let string = c.class() == ToneClass::String;
+                if amp_advance(
+                    &mut c.stage,
+                    &mut c.level,
+                    ParamView::of::<AmpEnv>(&c.params),
+                    c.vel,
+                    string,
+                    sr,
+                    0.0,
+                ) {
                     c.clear_chord();
                 }
             }
         }
     }
 
-    /// 録音（サンプラー・ドラムの差し替え）を 1 サンプル再生する。音の高さに追従し、
-    /// ループなら頭へ戻る。最後まで読んだら `Idle`。
+    /// 単音の 1 音目の録音（サンプラー・ドラムの差し替え）を 1 サンプル再生する。音の高さに追従し、
+    /// ループなら頭へ戻る。最後まで読んだら `Idle`。和音の 2 音目から先とポリフォニックの音は、
+    /// 同じ読み方（`read_sample`）を音ごとの位置で `TrackCtx::source` が行う。
     #[inline(always)]
     pub(super) fn sample_osc(c: &mut Channel, freq: f32, sr: f32) -> (f32, f32) {
-        let sampler = c.tone == tone::SAMPLER;
+        let sampler = c.class() == ToneClass::Sampler;
         if sampler {
             // 音程のずれ・ビブラートにも追従する（元の高さとの比で、再生の速さを決める）
             if let Some(s) = &c.sample {
                 c.sample_step = s.rate as f64 / sr as f64 * (freq / c.sample_root_hz) as f64;
             }
         }
-        let looped = sampler && c.params[param::SMP_LOOP as usize] > 0;
         let v = match &c.sample {
             Some(s) => {
-                let len = s.data.len() as f64;
-                // 区間（`smp_end` が 100 未満のとき `smp_start`〜`smp_end`）。100 なら今までどおり全体
-                let cut = sampler && c.params[param::SMP_END as usize] < 100;
-                let (from, end) = if cut {
-                    (
-                        len * c.params[param::SMP_START as usize] as f64 / 100.0,
-                        len * c.params[param::SMP_END as usize] as f64 / 100.0,
-                    )
-                } else {
-                    (0.0, len)
+                let range = SampleRange {
+                    looped: sampler && c.raw(param::SMP_LOOP) > 0,
+                    cut: sampler && c.raw(param::SMP_END) < 100,
+                    start: c.raw(param::SMP_START),
+                    end: c.raw(param::SMP_END),
                 };
-                if looped && c.sample_pos >= end && end > from {
-                    c.sample_pos -= end - from;
-                }
-                let i = c.sample_pos as usize;
-                let frac = (c.sample_pos - i as f64) as f32;
-                let a = s.data.get(i).copied().unwrap_or(0.0);
-                let b = if looped && i + 1 >= end as usize {
-                    s.data.get(from as usize).copied().unwrap_or(0.0)
-                } else {
-                    s.data.get(i + 1).copied().unwrap_or(0.0)
-                };
-                if c.sample_pos >= end {
+                let (v, ended) = read_sample(s, &range, &mut c.sample_pos);
+                if ended {
                     c.stage = Stage::Idle;
                     c.level = 0.0;
-                }
-                let mut v = a + (b - a) * frac;
-                if cut && !looped {
-                    // 区間の終わりで急に切らない（1ms でゼロへ）
-                    let fade = (s.rate as f64 * 0.001).max(1.0);
-                    v *= ((end - c.sample_pos) / fade).clamp(0.0, 1.0) as f32;
                 }
                 v
             }
@@ -163,7 +201,10 @@ impl VaSynth {
         let step = dt_s / CHORD_FADE_SECS;
         let mut total = 1.0;
         let mut active = false;
-        for s in &mut c.chord {
+        let gate = c.gate;
+        let class = c.class();
+        let mut src = track_ctx!(c, class, sr);
+        for (i, s) in c.chord.iter_mut().enumerate() {
             if !s.is_active() {
                 continue;
             }
@@ -174,20 +215,24 @@ impl VaSynth {
                 s.gain = (s.gain - step).max(s.target);
             }
             let dti = (s.freq * pitch_k / sr).min(0.49);
-            let base = if c.tone == tone::NOISE {
-                (0.0, 0.0)
-            } else {
-                melodic(
-                    c.tone,
-                    &c.params,
-                    &mut s.osc.phases,
-                    &mut s.osc.fmx,
-                    dti,
-                    md,
-                    &c.wave,
-                )
+            // 外した音（`target` 0）は、弦はダンパーで止め、管は息を止める
+            let n = NoteSrc {
+                osc: &mut s.osc,
+                slot: chord_slot(i),
+                freq: s.freq * pitch_k,
+                dt: dti,
+                on: gate && s.target > 0.0,
             };
-            let (sl, sr2) = add_osc2(c.tone, &c.params, &mut s.osc.osc2, dti, md, osc2, base);
+            let base = src.source(n, md, NoiseMode::Silent);
+            let (sl, sr2) = add_osc2(
+                src.tone,
+                ParamView::of::<Osc2Layer>(src.params),
+                &mut s.osc.osc2,
+                dti,
+                md,
+                osc2,
+                base,
+            );
             l += sl * s.gain;
             r += sr2 * s.gain;
             total += s.gain;

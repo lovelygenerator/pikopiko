@@ -144,10 +144,17 @@ pub enum Node {
         name: String,
         span: Span,
     },
-    /// `%名前=値`：音源のパラメータ。名前と値は音源ごとに展開のときに確かめる。
+    /// `%名前=値`：音源のパラメータ。名前と値は音源ごとに展開のときに確かめる。名前が `mix.` で始まるもの
+    /// （`%mix.pan=4`）はトラックのミキサーの値。
     Param {
         name: String,
         value: u32,
+        /// 値を名前で書いたとき（`%bus=drums`。`#bus` で定義したバス）の名前。`value` は 0。
+        #[cfg_attr(
+            feature = "serde",
+            serde(default, skip_serializing_if = "Option::is_none")
+        )]
+        word: Option<String>,
         /// `%cutoff=100,2`：今の値から `value` へ、その長さをかけて直線で変える。
         #[cfg_attr(feature = "serde", serde(default))]
         ramp: Option<Length>,
@@ -187,6 +194,19 @@ pub enum Node {
         name: String,
         span: Span,
     },
+    /// `@wavetable 名前`：定義したウェーブテーブル（`@wavetable 名前 = 波形の名前 …`）を鳴らす
+    /// （ウェーブテーブルを持つ音源で、`%wt=9 %wt_slot=…` にする）。
+    Wavetable {
+        name: String,
+        span: Span,
+    },
+    /// `@layer2 名前` / `@layer3 名前`：このトラックに、定義した層（`@layer 名前 = 音色`）を重ねる。
+    /// `name` が `None` なら外す（`off`）。次の音から効く。
+    Layer {
+        slot: u8,
+        name: Option<String>,
+        span: Span,
+    },
     /// `{c e}4`：ポルタメント。`from` から `to` へ音程を滑らせる。後ろの音長が全体の長さ。
     /// `shift` は 2 つの音符の間に書いた `>` `<` の差引（オクターブ、`to` と以降に効く）。
     Portamento {
@@ -200,6 +220,17 @@ pub enum Node {
     Chord {
         notes: Vec<ChordNote>,
         len: Length,
+        span: Span,
+    },
+    /// `e1:32` / `'d a'1:32,15`：ロール。`note`（音符 [`Node::Note`] か和音 [`Node::Chord`]）の長さを、
+    /// `div` の長さで打ち続ける。翻訳のときに `div` の長さの音符を並べたイベントへ展開するので、
+    /// バイナリや音源はロールを知らない（どの音源でも鳴る）。`target` があれば、1 打目は今の `v`、
+    /// 最後の 1 打が `target`（0〜15）になるよう打つたびに直線で音量を変え、ロールの後の `v` も
+    /// `target` になる。音長を `div` で割り切れないときは翻訳で E0233。
+    Roll {
+        note: Box<Node>,
+        div: Length,
+        target: Option<u8>,
         span: Span,
     },
     /// `!名前` / `!名前,音量`：ショット（`@shot 名前 = …`）をこの位置で鳴らす。時間は進めない。
@@ -278,6 +309,26 @@ pub struct WaveDef {
     pub span: Span,
 }
 
+/// `@wavetable 名前 [lofi] = 波形の名前 …` で定義したウェーブテーブル。
+///
+/// `@wave` の波形（32 点）を書いた順に列にした表。曲の中で `@wavetable 名前` を初めて使ったときに、
+/// 翻訳が空いているスロットへ置き（`#wavetable` と分け合う）、`%wt=9 %wt_slot=スロット` にする。
+/// 波形の名前は使うときに引く（`@wave` の定義は後ろや読み込んだものにあってもよい）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct WavetableDef {
+    pub name: String,
+    /// `lofi`：32 段の階段の形のまま組み直す。
+    pub lofi: bool,
+    /// 列にする `@wave` の名前と、それぞれの位置（2〜[`MAX_WAVETABLE_WAVES`] 枚）。
+    pub waves: Vec<(String, Span)>,
+    /// 定義行の `@wavetable 名前` の位置。
+    pub span: Span,
+}
+
+/// `@wavetable` に並べられる波形の数。
+pub const MAX_WAVETABLE_WAVES: usize = 64;
+
 /// `@vib 名前 = 遅れ 速さ 深さ` で定義したビブラート。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -334,6 +385,18 @@ pub struct ShotDef {
     pub span: Span,
 }
 
+/// `@layer 名前 = 音色` で定義した層。中身は 1 トラック分の音色（`@n`・`%名前=値`・マクロ）だけで、
+/// 音符などの演奏は書けない。`@layer2 名前` などで選んだトラック（親）の演奏を写した隠れたトラックで鳴らす。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct LayerDef {
+    pub name: String,
+    /// 中身の音色（1 トラック分の MML）。
+    pub nodes: Vec<Node>,
+    /// 定義行の `@layer 名前` の位置。
+    pub span: Span,
+}
+
 /// `#synth 名前 キー=値 ...` 指令。中身の検査は展開のときに行う。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -385,8 +448,41 @@ impl Swing {
     }
 }
 
+/// `#bus 名前 %値…`：音を鳴らさない曲の中のバス。トラックは `%bus=名前` でここへ送り、バスのエフェクト
+/// （トラックのミキサーの値）を通してから全体へ出す。値は曲の頭で決まり、途中では変えない。
+/// `#out 名前 %値…`（曲の出口）も同じ形で、[`BusDef::out`] が真になる。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct BusDef {
+    /// バスの名前（小文字で始まり小文字・数字・`_`）。
+    pub name: String,
+    /// バスの値（`%名前=値` を書いた順。名前の確かめは展開で行う）。
+    pub params: Vec<BusParam>,
+    /// 曲の出口（`#out`）か。出口はバスと同じに働き、使う側（ゲーム全体のミキサー）がつなげば、
+    /// 曲の全体の仕上げ（マスターのエフェクト・リミッター）を通さずに曲の外へ出る（[`crate::Song::outs`]）。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub out: bool,
+    /// `#bus`（`#out`）の行の位置。
+    pub span: Span,
+}
+
+/// `#bus` の 1 つの値（`%comp=60`・`%bus=master_bus`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct BusParam {
+    pub name: String,
+    pub value: u32,
+    /// 値を名前で書いたとき（`%bus=名前`。ほかのバスへ送る）の名前。
+    pub word: Option<String>,
+    pub span: Span,
+}
+
+/// 解析した MML の構文木（曲の定義と、トラックごとの並び）。
+///
+/// 欄は今後も増える（`#[non_exhaustive]`）。翻訳（`parse`）が作る。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct Ast {
     /// 読むのに使った方言の名前。
     pub dialect: String,
@@ -397,6 +493,9 @@ pub struct Ast {
     pub envelopes: Vec<EnvelopeDef>,
     /// ビブラートの定義（書いた順）。
     pub vibratos: Vec<VibratoDef>,
+    /// `#bus` で定義したバス（書いた順）。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub buses: Vec<BusDef>,
     /// デチューンの定義（書いた順）。
     pub detunes: Vec<DetuneDef>,
     /// アルペジオの定義（書いた順）。段の `cents` は半音 × 100。
@@ -407,12 +506,21 @@ pub struct Ast {
     /// 波形メモリの波形（`@wave`）の定義（書いた順）。
     #[cfg_attr(feature = "serde", serde(default))]
     pub waves: Vec<WaveDef>,
+    /// ウェーブテーブル（`@wavetable`）の定義（書いた順）。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub wavetable_defs: Vec<WavetableDef>,
     /// ショットの定義（書いた順）。
     #[cfg_attr(feature = "serde", serde(default))]
     pub shots: Vec<ShotDef>,
+    /// 層の定義（`@layer 名前 = 音色`、書いた順）。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub layers: Vec<LayerDef>,
     /// `#sample` で読み込んだ録音（書いた順）。
     #[cfg_attr(feature = "serde", serde(skip))]
     pub samples: Vec<crate::synth::SampleAsset>,
+    /// `#wavetable` で読み込んだ表（書いた順）。
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub wavetables: Vec<crate::synth::WavetableAsset>,
     /// 最初に現れた順。
     pub tracks: Vec<Track>,
     /// 曲の情報（`#title` など）。
@@ -460,8 +568,11 @@ impl Node {
             | Node::Arp { span, .. }
             | Node::Duty { span, .. }
             | Node::Wave { span, .. }
+            | Node::Wavetable { span, .. }
+            | Node::Layer { span, .. }
             | Node::Portamento { span, .. }
             | Node::Chord { span, .. }
+            | Node::Roll { span, .. }
             | Node::Shot { span, .. }
             | Node::Error { span } => span,
         }
@@ -475,6 +586,7 @@ impl Node {
         }
         match self {
             Node::Loop { body, .. } => body.iter_mut().for_each(|n| n.set_source(source)),
+            Node::Roll { note, .. } => note.set_source(source),
             Node::Chord { notes, .. } => {
                 for n in notes {
                     if n.span.source == 0 {

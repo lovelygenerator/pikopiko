@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/lovelygenerator/pikopiko"
@@ -20,13 +20,46 @@ rust-version = "1.82"
 # ワークスペースの中のクレートどうしの依存。版はここだけで決める（版を上げるときは `scripts/release.sh bump`）。
 # 機能（features・optional）は使う側のクレートで足す。
 [workspace.dependencies]
-pikopiko-textgen = { path = "crates/pikopiko-textgen", version = "0.1.0" }
-pikopiko-runtime = { path = "crates/pikopiko-runtime", version = "0.1.0", default-features = false }
-pikopiko = { path = "crates/pikopiko", version = "0.1.0" }
-pikopiko-visualizer = { path = "crates/pikopiko-visualizer", version = "0.1.0" }
+pikopiko-textgen = { path = "crates/pikopiko-textgen", version = "0.2.0" }
+pikopiko-runtime = { path = "crates/pikopiko-runtime", version = "0.2.0", default-features = false }
+pikopiko = { path = "crates/pikopiko", version = "0.2.0" }
+pikopiko-visualizer = { path = "crates/pikopiko-visualizer", version = "0.2.0" }
+pikopiko-wasm = { path = "crates/pikopiko-wasm", version = "0.2.0" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# 音を作る 2 つのクレートは、開発のビルド（`cargo build`・`cargo run`・`cargo test`）でも最適化する。
+# 最適化しないビルドでは音の計算が 5 倍ほど遅く、重い曲を `cargo run` で鳴らすと途切れ、
+# 音を書き出して測るテストの時間の大半を占める。テスト（test のプロファイル）はこの設定を引き継ぐ。
+# 浮動小数点の計算は最適化しても同じ結果になる（音のハッシュのテストが見張る）。
+# `debug_assertions` とあふれの検査は残る。ほかのクレートから依存として使うときには効かない。
+# 音の計算をデバッガで 1 行ずつ追うときは、そのときだけ戻す：
+#   cargo run --config 'profile.dev.package.pikopiko.opt-level=0' …
+[profile.dev.package.pikopiko]
+opt-level = 2
+debug = "line-tables-only"
+
+[profile.dev.package.pikopiko-runtime]
+opt-level = 2
+debug = "line-tables-only"
+
+# デバッグ情報を減らして、`target/` の大きさを抑える。テストの実行ファイルの 8 割ほどがデバッグ情報で、
+# 機能の組み合わせごとにビルドするので、すぐに数十 GB になる。
+# - 上の 2 つ（最適化しているので、デバッガで変数を見る用途には向かない）は行番号だけ残す
+#   （パニックのバックトレースには行番号が出る）。
+# - 依存のクレート（このワークスペースの外）はデバッグ情報を持たない。
+# - このワークスペースのほかのクレート（CLI など）は、下の [profile.dev] で行番号だけにする。
+# デバッガで追うときは、上の opt-level と一緒に戻す：
+#   --config 'profile.dev.package.pikopiko.debug=true'
+[profile.dev.package."*"]
+debug = false
+
+# このワークスペースのほかのクレート（CLI・MCP・言語サーバーなど）も、デバッグ情報は行番号だけにする。
+# CLI・MCP のテストの実行ファイルは 1 本 80MB ほどあり、その 6 割がデバッグ情報だった。
+# デバッガで追うときは --config 'profile.dev.debug=true' で戻す（上の 2 つは、それぞれの package の指定で戻す）。
+[profile.dev]
+debug = "line-tables-only"

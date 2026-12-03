@@ -28,7 +28,14 @@ pub(super) struct InlineReport {
 pub(crate) fn build(src: &str, path: &str, o: &Opts) -> Result<ExitCode, String> {
     // `-o` は clap が必須にしている
     let out = o.out.as_deref().unwrap_or_default();
-    let (song, diags) = compile(src, o);
+    let (song, mut diags) = compile(src, o);
+    // マイコンでは使われないミキサーの値・バス・出口があれば知らせる（変換は続ける）
+    if let Some(w) = song
+        .as_ref()
+        .and_then(|s| pikopiko::export::binary::ignored_mixer(s, pikopiko::synth::all()))
+    {
+        diags.push(w);
+    }
     print_diagnostics(src, path, &diags);
     let Some(song) = song else {
         return Ok(ExitCode::from(1));

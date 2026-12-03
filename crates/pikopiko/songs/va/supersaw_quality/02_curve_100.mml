@@ -1,0 +1,8 @@
+; 試聴：uni_curve 100（約 4 秒・1 トラック）
+; 中央付近が狭く外側が広い配置。うなりの質が変わり、少し明るくなる。
+; 比べる相手：同じ番号の組のもう一方のファイル（README.md の表）
+; 書き出し: cargo run -p pikopiko-cli --features cli,va -- render crates/pikopiko/songs/va/supersaw_quality/02_curve_100.mml -o 02_curve_100.wav --rate 48000
+#synth va
+#title 02_curve_100
+$sq_chord = @1 %voices=9 %detune=70 %width=90 %cutoff=110 %release=2 %gain=75
+D t140 $sq_chord v12 l2 o4 %uni_curve=100 'a > c e' r2 'a > c e' r2

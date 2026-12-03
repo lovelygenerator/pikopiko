@@ -13,7 +13,7 @@
 - コマンドラインの道具 `pikopiko`（[CLI](09-cli.md)）と、生成AIが MML を検査・修正・書き出しできる MCP サーバー `pikopiko-mcp`（[生成AIと組み合わせる](10-ai.md)）。
 - エディタ向けの言語サーバー `pikopiko-lsp` と、自分で作るエディタから直接呼べる言語サービスの層 `pikopiko::language`（[エディタで書く](12-editors.md)）。
 
-コアはオーディオデバイスを開かない。音を外へ出す部分は、同じクレートの機能 `cpal`（ミキサーと出力、[ミキサーで鳴らす（cpal 機能）](03-playback.md#ミキサーで鳴らすcpal-機能)）か、kira 用の `kira`（[kira で鳴らす（kira 機能）](03-playback.md#kira-で鳴らすkira-機能)）が受け持つ。
+コアはオーディオデバイスを開かない。音を外へ出す部分は、同じクレートの機能 `output`（ミキサーと出力、[ミキサーで鳴らす（output 機能）](03-playback.md#ミキサーで鳴らすoutput-機能)）か、kira 用の `kira`（[kira で鳴らす（kira 機能）](03-playback.md#kira-で鳴らすkira-機能)）が受け持つ。
 
 ## 導入
 
@@ -21,9 +21,9 @@ crates.io から使う。
 
 ```toml
 [dependencies]
-pikopiko = "0.1"
+pikopiko = "0.2"
 # 機能を足すとき（例：ミキサーと cpal での出力、効果音音源 sfx）
-# pikopiko = { version = "0.1", features = ["cpal", "sfx"] }
+# pikopiko = { version = "0.2", features = ["output", "sfx"] }
 ```
 
 クレートは 6 つある。
@@ -44,8 +44,8 @@ pikopiko = "0.1"
 | （なし） | 解析・展開・`Player`・内蔵音源・バイナリへの変換 | 1.82 |
 | `serde` | `Diagnostic`、`Ast`、`Song`、`SongInfo` などに `Serialize`（多くは `Deserialize` も）を付ける。JSON の報告 `pikopiko::report`・WAV の書き出し `pikopiko::export::wav` | 1.82 |
 | `fluent` | 使う側（エディタなど）の画面の文言を Fluent で引く `lang::I18n`（[診断の文の言語](02-diagnostics.md#diagnostic-の中身)） | 1.82 |
-| `mixer` | 複数の曲を混ぜるミキサー `pikopiko::player::mixer`（独自の出力につなぐとき） | 1.82 |
-| `cpal` | ミキサーと、cpal でのオーディオデバイスへの出力（[ミキサーで鳴らす（cpal 機能）](03-playback.md#ミキサーで鳴らすcpal-機能)） | 1.85 |
+| `mixer` | 複数の曲を混ぜるミキサー `pikopiko::mixer`（独自の出力につなぐとき） | 1.82 |
+| `output` | ミキサーと、cpal でのオーディオデバイスへの出力 `pikopiko::output`（前の名前 `cpal` も同じ。[ミキサーで鳴らす（output 機能）](03-playback.md#ミキサーで鳴らすoutput-機能)） | 1.85 |
 | `kira` | kira のサウンドとして鳴らすアダプタ（[kira で鳴らす（kira 機能）](03-playback.md#kira-で鳴らすkira-機能)） | 1.86 |
 | `va` | 拡張音源 `va`（[拡張音源 va](06-va.md)） | 1.82 |
 | `sfx`・`sfx-hd` | 効果音音源（[効果音音源](07-sfx.md)） | 1.82 |

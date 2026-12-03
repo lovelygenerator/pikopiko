@@ -1,6 +1,7 @@
 //! 定義へ移動と、ソースの位置 ↔ 再生位置（tick）の対応。
 //!
-//! 定義へ移動：`$名前`・`@env 名前` などの名前つきのコマンドと省略記法・ショット `!名前` から、
+//! 定義へ移動：`$名前`・`@env 名前` などの名前つきのコマンドと省略記法・ショット `!名前`・送り先のバス
+//! `%bus=名前` から、
 //! 構文解析の結果（[`crate::Ast`]）にある定義の位置へ。`#include "…"` の行では、読み込む先の
 //! パス（[`Definition::Include`]。ファイルを開くのは使う側。コアはファイルを読まない）。
 //!
@@ -13,7 +14,10 @@ use super::Analysis;
 use crate::{EventKind, Song, Span};
 
 /// 定義を持つものの種類。
+///
+/// 種類は今後も増える（`#[non_exhaustive]`）。`match` では残りを受ける腕（`_ =>`）を書く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DefKind {
     Macro,
     Envelope,
@@ -22,9 +26,12 @@ pub enum DefKind {
     Arp,
     Duty,
     Wave,
+    Wavetable,
     Shot,
     /// `@mark`（定義はなく、同じ名前の最初の `@mark` を定義とみなす）。
     Mark,
+    /// 曲の中のバス・出口（`%bus=名前` から `#bus`・`#out` の行へ）。
+    Bus,
 }
 
 /// 名前を取る `@` コマンドの表：（コマンドの名前, 省略記法, 種類）。省略記法の解除は `<省略記法>of`。
@@ -38,6 +45,7 @@ pub(super) const NAMED_COMMANDS: &[(&str, Option<&str>, DefKind)] = &[
     ("arp", Some("en"), DefKind::Arp),
     ("duty", None, DefKind::Duty),
     ("wave", None, DefKind::Wave),
+    ("wavetable", None, DefKind::Wavetable),
     ("mark", None, DefKind::Mark),
 ];
 
@@ -59,6 +67,14 @@ impl DefKind {
         if let Some(name) = text.strip_prefix('$') {
             return Some((DefKind::Macro, name));
         }
+        if let Some(name) = text
+            .strip_prefix("%bus=")
+            .or_else(|| text.strip_prefix("%out="))
+        {
+            // 番号で送る形（`%bus=3`）は定義がない
+            return (!name.starts_with(|c: char| c.is_ascii_digit()))
+                .then_some((DefKind::Bus, name));
+        }
         if let Some(rest) = text.strip_prefix('!') {
             return Some((DefKind::Shot, rest.split(',').next().unwrap_or("")));
         }
@@ -78,8 +94,10 @@ impl DefKind {
             DefKind::Arp => "hover-arp",
             DefKind::Duty => "hover-duty",
             DefKind::Wave => "hover-wave",
+            DefKind::Wavetable => "hover-wavetable",
             DefKind::Shot => "hover-shot",
             DefKind::Mark => "hover-mark",
+            DefKind::Bus => "hover-directive-bus",
         }
     }
 }
@@ -138,7 +156,13 @@ pub(super) fn definition_at(a: &Analysis, byte: usize) -> Option<Definition> {
         DefKind::Arp => ast.arps.iter().find(|d| d.name == name).map(|d| d.span),
         DefKind::Duty => ast.duties.iter().find(|d| d.name == name).map(|d| d.span),
         DefKind::Wave => ast.waves.iter().find(|d| d.name == name).map(|d| d.span),
+        DefKind::Wavetable => ast
+            .wavetable_defs
+            .iter()
+            .find(|d| d.name == name)
+            .map(|d| d.span),
         DefKind::Shot => ast.shots.iter().find(|d| d.name == name).map(|d| d.span),
+        DefKind::Bus => ast.buses.iter().find(|d| d.name == name).map(|d| d.span),
         DefKind::Mark => a.tokens.iter().find_map(|t| {
             let s = &a.source[t.bytes.clone()];
             (DefKind::of_token(s) == Some((DefKind::Mark, name))).then_some(t.span)

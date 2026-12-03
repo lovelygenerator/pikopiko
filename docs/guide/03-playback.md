@@ -63,13 +63,13 @@ let samples: Vec<[f32; 2]> = pikopiko::render_to_vec(&se, 48_000);
 
 `Player` は `Send` なので、作ってからオーディオスレッドへ移せる。`Player::new()` 自体はメモリ確保をするので、コールバックの外で作る。
 
-### ミキサーで鳴らす（cpal 機能）
+### ミキサーで鳴らす（output 機能）
 
-`cpal` 機能の `pikopiko::player::mixer` は、既定の出力デバイスを開いて、複数の曲と効果音を混ぜて鳴らすミキサーを動かす。オーディオスレッドの扱い（[スレッドの分け方](#スレッドの分け方) の約束）はクレートの中で済ませてある。ゲームの BGM と効果音を 1 本の出力で鳴らすための、バス・クリップ・先読み・曲の切り替えもある（[ゲームの BGM と効果音](#ゲームの-bgm-と効果音)）。既定の出力デバイスが変わると（ヘッドホンの抜き差しなど）、開き直して鳴らし続ける。
+`output` 機能の `pikopiko::mixer` は、既定の出力デバイスを開いて、複数の曲と効果音を混ぜて鳴らすミキサーを動かす。オーディオスレッドの扱い（[スレッドの分け方](#スレッドの分け方) の約束）はクレートの中で済ませてある。ゲームの BGM と効果音を 1 本の出力で鳴らすための、バス・クリップ・先読み・曲の切り替えもある（[ゲームの BGM と効果音](#ゲームの-bgm-と効果音)）。既定の出力デバイスが変わると（ヘッドホンの抜き差しなど）、開き直して鳴らし続ける。
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.1", features = ["cpal"] }
+pikopiko = { version = "0.2", features = ["output"] }
 ```
 
 Linux では ALSA の開発用ファイルが要る（Debian / Ubuntu なら `sudo apt install libasound2-dev`）。
@@ -78,7 +78,7 @@ Linux では ALSA の開発用ファイルが要る（Debian / Ubuntu なら `su
 use std::sync::Arc;
 use pikopiko::Command;
 
-let mut out = pikopiko::player::mixer::Output::open_default()?;   // 既定のデバイスを開く
+let mut out = pikopiko::output::Output::open_default()?;   // 既定のデバイスを開く
 
 // ロード時に曲を作っておく
 let bgm = Arc::new(pikopiko::compile(include_str!("bgm.mml")).unwrap());
@@ -113,20 +113,23 @@ out.fade_to(stage_id, 0.5, Duration::from_millis(500))?;                    // �
 | `switch(from, player, SwitchOptions { fade, at, lookahead })` | 曲をクロスフェードで切り替える。`at: SwitchAt::NextBar` で次の小節の頭から |
 | `set_lookahead(id, d)` / `lookahead(id)` / `lookahead_underruns(id)` | 先読みの長さを変える / いま溜まっている長さ（操作が聞こえるまでの遅れ） / 溜めた音が尽きた回数 |
 | `send(id, command)` | 鳴っている曲に `Command` を送る |
+| `route_out(id, "名前", Some(bus))` | 曲の出口（MML の `#out 名前`）をバスへ出す。`None` で曲の全体へ戻す（[曲の出口をバスへ出す](#曲の出口をバスへ出す)） |
 | `stop(id)` / `stop_all()` | 止めて取り除く |
 | `fade_to(id, volume, duration)` | 曲ごとの音量を、`duration` かけて直線で変える（`Duration::ZERO` ならすぐ）。`Command::SetVolume` とは別に掛け合わさる |
 | `fade_out_and_stop(id, duration)` | 無音まで下げてから止めて取り除く（BGM の終わり、曲の切り替え） |
 | `play_looped_with_fade_in(song, duration)` / `play_player_with_fade_in(player, duration)` | 無音から上げながら鳴らし始める |
 | `set_master_volume(v)` | 全体の音量 |
+| `set_master_limiter(on)` | 最後のリミッターを掛けるか（既定は掛ける。下の注） |
 | `set_output_eq(settings)` | 出力の EQ（[出力の EQ](#出力の-eq)） |
 | `is_playing(id)` / `active_count()` | 鳴っているか / 鳴っている数 |
 | `sample_rate()` / `channels()` | デバイスの設定 |
 
-- 同時に鳴らせる曲は 32 まで（`pikopiko::player::mixer::MAX_SOUNDS`）。超えると `MixerError::TooManySounds`。クリップは別に 64 本まで（`MAX_CLIPS`）。
+- 同時に鳴らせる曲は 32 まで（`pikopiko::mixer::MAX_SOUNDS`）。超えると `MixerError::TooManySounds`。クリップは別に 64 本まで（`MAX_CLIPS`）。
 - `play`・`play_looped` は、曲が選んだ音源（`va` など機能で入れた音源も）で鳴らす。
 - どのメソッドもブロックしない。コマンドのキューがいっぱいなら `MixerError::QueueFull` を返す。
 - `play_player` に渡す `Player` は、`out.sample_rate()` で作ること。
 - フェードは曲ごとに 1 フレームずつ直線で音量を変える（オーディオスレッドでの確保はない）。フェードの途中で別のフェードを送ると、その時点の音量から始め直す。
+- 全部の曲とクリップを混ぜた後に、先読みつきのリミッター（上限 0.95）を 1 回だけ掛ける。鳴らす曲の側のリミッターは外す（曲ごとに下げた音を足すと結局また上限を超え、先読みの遅れも重なるため）。音はリミッターの先読みの分（`pikopiko::mixer::limiter_latency_frames`、48kHz で 2 ミリ秒）だけ遅れて出る。出す先（ゲームエンジンなど）がリミッターを持つときは `set_master_limiter(false)` で外せる（±1 に収めるだけになる）。曲を 1 つだけ鳴らす `Player`・書き出し・kira では、今まで通り曲のリミッターが掛かる。
 
 ### ゲームの BGM と効果音
 
@@ -134,7 +137,8 @@ out.fade_to(stage_id, 0.5, Duration::from_millis(500))?;                    // �
 
 ```rust
 use std::time::Duration;
-use pikopiko::player::mixer::{BusId, Clip, ClipOptions, Output, PlayOptions, SwitchAt, SwitchOptions};
+use pikopiko::mixer::{BusId, Clip, ClipOptions, PlayOptions, SwitchAt, SwitchOptions};
+use pikopiko::output::Output;
 
 // バスの番号に意味を付ける（8 本、0 が既定）
 const MUSIC: BusId = BusId(1);
@@ -168,7 +172,7 @@ let boss_id = out.switch(bgm, boss_p, SwitchOptions {
 })?;
 ```
 
-**クリップ**（`Clip`）は、作っておいたステレオの音。`Clip::render(&song, rate)` で MML の曲から作るか、`Clip::new(frames, rate)` で自分の音から作る。鳴らすときは音を作らず、音量・再生速度（音程も変わる）・定位（`%pan` と同じバランス方式）をかけて足すだけなので軽い。遅れは出力のバッファの分だけ。複製は中身を写さない（`Arc`）。同時に 64 本まで鳴り、満杯で鳴らすと、同じバスのいちばん古いクリップを 2ms で消して入れ替える。
+**クリップ**（`Clip`）は、作っておいたステレオの音。`Clip::render(&song, rate)` で MML の曲から作るか、`Clip::new(frames, rate)` で自分の音から作る。鳴らすときは音を作らず、音量・再生速度（音程も変わる）・定位（`va` の `%pan` と同じ等パワー。広がりの成分はバランス方式）をかけて足すだけなので軽い。遅れは出力のバッファの分だけ。複製は中身を写さない（`Arc`）。同時に 64 本まで鳴り、満杯で鳴らすと、同じバスのいちばん古いクリップを 2ms で消して入れ替える。
 
 **効果音を MML のまま鳴らす**こともできる（音色をその場で変えたいとき）。`play_with` で先読みせずに鳴らすと、遅れはクリップと同じで、`Command` もすぐ効く。音を作る負荷は音源しだいなので、`sfx`・`sfx-hd`・内蔵音源向き。重い音源の曲をいくつも重ねると処理が間に合わなくなることがあるので、頻繁に鳴らす音はクリップにする。曲の枠（32）は BGM と分け合う。
 
@@ -183,7 +187,33 @@ let boss_id = out.switch(bgm, boss_p, SwitchOptions {
 - 溜めた音が尽きると、その曲だけがその間無音になる。回数は `lookahead_underruns(id)` で読めるので、増えるようなら長くする。
 - 先読みのスレッドは、先読みする曲を最初に鳴らしたときにミキサーに 1 本立つ。
 
-- 動く例：`cargo run -p pikopiko --release --example mixer_game --features cpal,va`（`va` の BGM を先読みで鳴らし、効果音のクリップ・ダッキング・一時停止・次の小節での切り替え・テンポの変更を対話で試す。鳴らしたまま既定の出力デバイスを切り替えると、開き直して鳴り続ける）。
+- 動く例：`cargo run -p pikopiko --release --example mixer_game --features output,va`（`va` の BGM を先読みで鳴らし、効果音のクリップ・ダッキング・一時停止・次の小節での切り替え・テンポの変更を対話で試す。鳴らしたまま既定の出力デバイスを切り替えると、開き直して鳴り続ける）。
+
+#### 曲の出口をバスへ出す
+
+曲の一部（ドラムだけ・声だけなど）をゲーム側のバスで扱いたいときは、曲に**出口**（`#out 名前`）を書き、鳴らす側で `route_out` でバスへつなぐ。曲は出口の名前を書くだけで、どのバスへ出すかはゲームが決める。
+
+```text
+#synth va
+#out drums %comp=60
+A t140 @5 %out=drums o2 l4 c c c c
+B t140 @6 %out=drums r4 c r4 c
+C t140 @1 o4 l2 e g
+```
+
+```rust
+const DRUMS: BusId = BusId(3);
+let id = out.play_looped(song.clone())?;
+out.route_out(id, "drums", Some(DRUMS))?;      // 鳴らし始めた直後に呼べば、最初の音から DRUMS で鳴る
+out.pause_bus(DRUMS, Duration::from_millis(100))?; // ドラムだけ止める（曲は進み続ける）
+out.route_out(id, "drums", None)?;             // 曲の全体へ戻す
+```
+
+- 出口の書き方は `#bus` と同じで、トラックからは `%out=名前` で送る（文法仕様の 3.20）。つながなければ `#bus` と同じ音になる。
+- つないだ出口の音は、曲の全体の仕上げ（マスターのエフェクト）を通らずにバスへ出る。曲の全体の音量（`%master`）と曲ごとの音量（`fade_to`）は掛かる。リバーブなどへの送りは曲のバスで鳴る。
+- 一時停止したバスへ出した出口の音は鳴らないが、曲は曲のバスで進み続ける（出口だけを止めても、曲の位置はずれない）。
+- 先読みしている曲では、出口の音が分かれるのは溜めた分だけ遅れる（それまでは曲のバスで鳴る）。鳴らし始めた直後につなげば遅れない。
+- 出口は 1 曲に 8 個まで。曲にない名前は `MixerError::NoSuchOut`。ミキサーを使わずに `Player` だけで扱うときは `Player::route_out(番号, true)` と `Player::render_outs(main, outs)`（出口の番号は `Song::out_index("名前")`）。
 
 **曲の切り替え**（`switch`）は、鳴っている曲から次の曲へクロスフェードする。次の曲は前の曲と同じバスで鳴る。`SwitchAt::NextBar` なら、前の曲の次の小節の頭（拍子 `#meter` で、曲の頭から数える）で鳴らし始める。判定はオーディオスレッドで行うので、ゲームのフレームの遅れに左右されない。曲の終わり・ループで戻る位置も区切りとみなす。先読みする曲どうしでは、512 フレームほどずれることがある。
 
@@ -192,7 +222,7 @@ let boss_id = out.switch(bgm, boss_p, SwitchOptions {
 ゲームエンジンが自分で音声出力を持っているときは、デバイスを開かないミキサーだけを使う（`default-features = false` にすると cpal にも依存しない）。
 
 ```rust
-let (mut handle, mut mixer) = pikopiko::player::mixer::mixer(48_000);
+let (mut handle, mut mixer) = pikopiko::mixer::mixer(48_000);
 // handle: ゲームのスレッドで持つ。play / send / stop は Output と同じ
 // mixer:  オーディオスレッドへ移し、コールバックで呼ぶ
 mixer.process_interleaved(out_buffer, channels);  // または process_stereo(&mut [[f32; 2]])
@@ -202,7 +232,7 @@ mixer.process_interleaved(out_buffer, channels);  // または process_stereo(&m
 
 ### 出力の EQ
 
-曲（MML）は変えずに、鳴らす機器に合わせて音の帯域を整える。再生機器の音質のつまみ（低音・高音）にあたる。全部の曲を混ぜた後にかかり、順番は「曲を混ぜる → EQ → 全体の音量 → ±1 に収める」。既定は何もしない。
+曲（MML）は変えずに、鳴らす機器に合わせて音の帯域を整える。再生機器の音質のつまみ（低音・高音）にあたる。全部の曲を混ぜた後にかかり、順番は「曲を混ぜる → EQ → 全体の音量 → リミッター → ±1 に収める」。既定は何もしない。
 
 ```rust
 use pikopiko::runtime::output::{profile, Band, EqSettings};
@@ -245,7 +275,7 @@ out.set_output_eq(EqSettings::flat(out.sample_rate()))?;
 - 差し替えたときに係数が大きく変わると、小さなプチッという音が出ることがある。曲の切れ目など目立たないところで差し替える。
 - `EqSettings::gain_db_at(hz)` で、鳴らさずに設定の形（その周波数での増減）を確かめられる。
 - kira で鳴らすときは `PikoSoundData::set_output_eq`・`PikoSoundHandle::set_output_eq`（[kira で鳴らす](#kira-で鳴らすkira-機能)）。
-- `Player` を直接鳴らすなど、自分で出力を扱うときは `output-eq` 機能を入れ、`pikopiko::runtime::output::OutputEq` を出力の最後に置く（[マイコン・Wasm で鳴らす](08-embedded.md#出力の-eqランタイム)と同じ使い方）。`mixer`・`cpal`・`kira` 機能は `output-eq` を自分で入れる。
+- `Player` を直接鳴らすなど、自分で出力を扱うときは `output-eq` 機能を入れ、`pikopiko::runtime::output::OutputEq` を出力の最後に置く（[マイコン・Wasm で鳴らす](08-embedded.md#出力の-eqランタイム)と同じ使い方）。`mixer`・`output`・`kira` 機能は `output-eq` を自分で入れる。
 - 書き出す WAV で補正の後の音を確かめるには、CLI の `render --eq`・MCP の `render_mml` の `eq`（[CLI](09-cli.md)）。
 
 ### BGM のループ
@@ -268,7 +298,7 @@ B o3 l2 c * d e f e
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.1", features = ["kira"] }
+pikopiko = { version = "0.2", features = ["kira"] }
 kira = "0.12"   # pikopiko の kira 機能と同じ版（pikopiko::player::kira::kira でも使える）
 ```
 
@@ -315,15 +345,15 @@ handle.stop(Tween { duration: std::time::Duration::from_secs(2), ..Tween::defaul
 
 - pikopiko の操作（`send` とその近道）は長さ 64 のキューで送る。満杯なら `Err(Command)` が返る。
 - 曲が最後まで鳴るか `stop` のフェードが終わると、kira がサウンドを取り除く。ループ再生中は終わらない。
-- `Player` のレートと kira の出力のレートが違うときは線形補間で合わせる。同じなら補間なしで、ミキサー（`pikopiko::player::mixer`）や `render_to_vec` と同じ音になる。
+- `Player` のレートと kira の出力のレートが違うときは線形補間で合わせる。同じなら補間なしで、ミキサー（`pikopiko::mixer`）や `render_to_vec` と同じ音になる。
 - `process` の中ではメモリ確保をしない。ハンドルの操作もブロックしない。
 - 出力の EQ は `Player` の出力（`Player` のレート）にかかり、補間・音量・パンの前。ミキサーやランタイムと同じ係数なので、用意した補正（`FAMICOM` など）が同じ音になる。`Player` のレートと違うレートで作った設定は受け付けない（`false` を返す）。補間のために 2 フレーム先読みしているので、差し替えは 2 フレーム遅れて効く。kira のトラックの EQ（`EqFilterBuilder`）で整えてもよい。
 - 再生中のソース位置（`sounding_spans`）、kira のクロックに合わせた開始（`StartTime`）、`playback_rate` は未対応。速さは `set_tempo_scale` で変える。
-- 動く例：`cargo run -p pikopiko --example kira_play --features kira,cpal`（BGM、効果音、テンポ変更、ミュート、一時停止、フェードアウト）。
+- 動く例：`cargo run -p pikopiko --example kira_play --features kira,output`（BGM、効果音、テンポ変更、ミュート、一時停止、フェードアウト）。
 
 | どちらを使うか | |
 | --- | --- |
-| `cpal` 機能（`pikopiko::player::mixer`） | 依存を最小にしたい。pikopiko だけで BGM と効果音を混ぜたい。再生中のソース位置が欲しい（エディタなど） |
+| `output` 機能（`pikopiko::mixer`・`pikopiko::output`） | 依存を最小にしたい。pikopiko だけで BGM と効果音を混ぜたい。再生中のソース位置が欲しい（エディタなど） |
 | `kira` 機能（`pikopiko::player::kira`） | すでに kira を使っている。フェード、トラック、エフェクト、空間音響を kira で扱いたい |
 
 ### スマートフォン・Bevy で使う
@@ -331,24 +361,24 @@ handle.stop(Tween { duration: std::time::Duration::from_secs(2), ..Tween::defaul
 効果音は押した瞬間に鳴ってほしいので、音の遅れを小さくする。遅れはおおよそ「出力のバッファの大きさ ÷ サンプルレート」で決まる。
 
 ```rust
-use pikopiko::player::mixer::{Output, OutputOptions};
+use pikopiko::output::{Output, OutputOptions};
 
 // 256 フレーム（48 kHz で約 5ms）を頼む。OutputOptions::LOW_LATENCY と同じ
 let mut out = Output::open(&OutputOptions { buffer_frames: Some(256), ..Default::default() })?;
 println!("{:?}", out.buffer_frames()); // Some(256)。デバイスの範囲の外なら範囲に収めた値
 ```
 
-- `None`（既定）は OS の既定の大きさで、Android などでは大きめ（数十 ms）のことがある。小さすぎると処理が間に合わず音が途切れるので、128〜512 フレームの間で、実機で途切れない値を選ぶ。デバイスが受け付ける範囲を知らせていれば、その中に収めて頼む（`pikopiko::player::mixer::buffer_size`）。OS が別の大きさにすることもある。
+- `None`（既定）は OS の既定の大きさで、Android などでは大きめ（数十 ms）のことがある。小さすぎると処理が間に合わず音が途切れるので、128〜512 フレームの間で、実機で途切れない値を選ぶ。デバイスが受け付ける範囲を知らせていれば、その中に収めて頼む（`pikopiko::output::buffer_size`）。OS が別の大きさにすることもある。
 - CLI でも `pikopiko play song.mml --buffer 256` で試せる。
 - Android・iOS では、cpal がそれぞれの OS の音声 API（Android は AAudio）で鳴らす。ビルドの方法は cpal の説明に従う。実機での遅れ・負荷・聴感は実機で確かめる（CI では確かめていない）。
 - 効果音は、ロード時に `compile` して `Arc<Song>` を持っておき、鳴らすときは `out.play(sfx.clone())` だけにする（解析をその場でしない）。`sfx`・`sfx-hd` 音源の効果音は [効果音音源（sfx・sfx-hd）](07-sfx.md)。
 
-**Bevy で使う**：Bevy の音声（`bevy_audio`）を使わずに、`pikopiko::player::mixer::Output`（`cpal` 機能）をリソースとして持つ。`Output` は複数のスレッドから同時には触れない（`Sync` でない）ので、`NonSend` のリソースにする。
+**Bevy で使う**：Bevy の音声（`bevy_audio`）を使わずに、`pikopiko::output::Output`（`output` 機能）をリソースとして持つ。`Output` は複数のスレッドから同時には触れない（`Sync` でない）ので、`NonSend` のリソースにする。
 
 ```rust
 use std::sync::Arc;
 use bevy::prelude::*;
-use pikopiko::player::mixer::{Output, OutputOptions};
+use pikopiko::output::{Output, OutputOptions};
 
 #[derive(Resource)]
 struct Sounds { jump: Arc<pikopiko::Song>, bgm: Arc<pikopiko::Song> }
@@ -418,7 +448,7 @@ player.play_sfx(boom, SfxChannels::new(&[1]), 5, false).unwrap(); // B を借り
 - 一時停止中は効果音も止まる。BGM が終わっても効果音は鳴り、鳴っている間は `is_finished()` が `false`。効果音が鳴っている間に BGM がシーク・ループしても、効果音は途切れない。
 - ミュート・ソロ・テンポ倍率は BGM だけに効く。効果音は自分の曲のテンポで鳴る。
 - 効果音は内部でイベント列バイナリにして鳴らす。和音など、バイナリにできない曲は登録できない（`SfxError::Encode`）。音源が違う曲も登録できない（`SfxError::SynthMismatch`）。
-- 効果音を BGM と別に重ねたいだけなら（PC で、チャンネル数の制約がいらないなら）、ミキサー（[ミキサーで鳴らす（cpal 機能）](#ミキサーで鳴らすcpal-機能)）や kira（[kira で鳴らす（kira 機能）](#kira-で鳴らすkira-機能)）で別の曲として鳴らせばよい。
+- 効果音を BGM と別に重ねたいだけなら（PC で、チャンネル数の制約がいらないなら）、ミキサー（[ミキサーで鳴らす（output 機能）](#ミキサーで鳴らすoutput-機能)）や kira（[kira で鳴らす（kira 機能）](#kira-で鳴らすkira-機能)）で別の曲として鳴らせばよい。
 
 ### マーカーと拍子
 
@@ -475,7 +505,7 @@ while let Some(n) = player.poll_notice() {
 
 - 待っている移動は `Command::CancelJump` で取り消せる。もう一度送ると新しい方で置き換える。移動は再生範囲（`SetRange`）の中に収める。
 - 通知は `Player` の中の 64 件のキューに入り、あふれたら古いものから捨てる。サンプル単位の時刻は持たない（そのブロックの中で起きた順）。
-- **ミキサー**（`pikopiko::player::mixer`）：効果音は `play_player` の前に `Player::register_sfx` で登録しておき、`handle.play_sfx(id, sfx, SfxChannels::AUTO, 優先度)` で鳴らす。通知は `handle.poll_notice()`（曲の番号つき、`(SoundId, Notice)`）。
+- **ミキサー**（`pikopiko::mixer`）：効果音は `play_player` の前に `Player::register_sfx` で登録しておき、`handle.play_sfx(id, sfx, SfxChannels::AUTO, 優先度)` で鳴らす。通知は `handle.poll_notice()`（曲の番号つき、`(SoundId, Notice)`）。
 - **kira**（`pikopiko::player::kira`）：`PikoSoundData::register_sfx` で登録し、`handle.play_sfx(sfx, channels, 優先度)`。通知は `handle.poll_notice()`。
 
 マイコン・Wasm のランタイムで同じ割り込みをするときは [効果音の割り込み（ランタイム）](08-embedded.md#効果音の割り込みランタイム) を参照。

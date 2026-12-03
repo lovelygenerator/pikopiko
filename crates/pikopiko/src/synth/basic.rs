@@ -4,6 +4,24 @@ use super::{ParamInfo, Scope, Synth, SynthSpec, ToneInfo};
 use crate::player::voice::{SynthVoice, Voice};
 use pikopiko_runtime::synth::ay::{pan_gains, PAN_CENTER, PAN_MAX};
 
+/// `basic` の自分のパラメータ。
+const PARAMS: &[ParamInfo] = &[
+    ParamInfo {
+        name: "pan",
+        min: 0,
+        max: 16,
+        default: 8,
+        scope: Scope::Track,
+    },
+    ParamInfo {
+        name: "alias",
+        min: 0,
+        max: 1,
+        default: 0,
+        scope: Scope::Synth,
+    },
+];
+
 pub const BASIC: SynthSpec = SynthSpec {
     texts: crate::text_table::CATALOGS,
     name: "basic",
@@ -23,26 +41,26 @@ pub const BASIC: SynthSpec = SynthSpec {
     unpitched_tones: &[],
     duty_tones: true,
     wave_memory: true,
-    params: &[ParamInfo {
-        name: "pan",
-        min: 0,
-        max: 16,
-        default: 8,
-        scope: Scope::Track,
-    }],
+    params: chip_params!(PARAMS),
     options: &[],
     presets: &[],
     knobs: &[],
     tone_files: super::tones::chip::BASIC_FILES,
     check_sample: None,
+    check_wavetable: None,
     key_range: |_| (0, 127),
     create: |_, sr, n| {
-        Box::new(VoiceBank::new(
-            (0..n)
-                .map(|_| Box::new(SynthVoice::new(sr)) as Box<dyn Voice>)
-                .collect(),
-            2,
-        ))
+        chip_create!(
+            Box::new(VoiceBank::new(
+                (0..n)
+                    .map(|_| Box::new(SynthVoice::new(sr)) as Box<dyn Voice>)
+                    .collect(),
+                2,
+            )),
+            PARAMS.len(),
+            n,
+            sr
+        )
     },
 };
 
@@ -52,12 +70,16 @@ pub struct VoiceBank {
     /// トラックごとのパン位置（0〜16）。
     pans: Vec<u8>,
     default_tone: u8,
+    /// 帯域制限をやめるか（`%alias`）。各ボイスへ [`Voice::set_band_limit`] で伝える。
+    alias: bool,
 }
 
 /// `basic` 音源のパラメータ番号。
 pub mod basic_param {
     /// `%pan`
     pub const PAN: u8 = 0;
+    /// `%alias`：1 で帯域制限をやめ、前の音（サンプルの時点で拾うだけ）にする。
+    pub const ALIAS: u8 = 1;
 }
 
 impl VoiceBank {
@@ -67,6 +89,7 @@ impl VoiceBank {
             voices,
             pans: vec![PAN_CENTER; n],
             default_tone,
+            alias: false,
         };
         b.reset();
         b
@@ -83,7 +106,9 @@ impl Synth for VoiceBank {
             v.note_off();
             v.set_pitch(0);
             v.set_tone(self.default_tone);
+            v.set_band_limit(true);
         }
+        self.alias = false;
         self.pans.fill(PAN_CENTER);
     }
 
@@ -100,18 +125,27 @@ impl Synth for VoiceBank {
     }
 
     fn set_param(&mut self, ch: usize, param: u8, value: u32) {
-        if param == basic_param::PAN {
-            if let Some(p) = self.pans.get_mut(ch) {
-                *p = value.min(PAN_MAX as u32) as u8;
+        match param {
+            basic_param::PAN => {
+                if let Some(p) = self.pans.get_mut(ch) {
+                    *p = value.min(PAN_MAX as u32) as u8;
+                }
             }
+            basic_param::ALIAS => {
+                self.alias = value != 0;
+                for v in &mut self.voices {
+                    v.set_band_limit(!self.alias);
+                }
+            }
+            _ => {}
         }
     }
 
     fn param(&self, ch: usize, param: u8) -> Option<u32> {
-        if param == basic_param::PAN {
-            self.pans.get(ch).map(|p| *p as u32)
-        } else {
-            None
+        match param {
+            basic_param::PAN => self.pans.get(ch).map(|p| *p as u32),
+            basic_param::ALIAS => Some(self.alias as u32),
+            _ => None,
         }
     }
 
@@ -159,5 +193,22 @@ impl Synth for VoiceBank {
             }
         }
         [l, r]
+    }
+
+    fn next_tracks(&mut self, audible: u32, out: &mut [[f32; 2]]) -> bool {
+        // `next` と同じ音を、パンを掛けたまま混ぜずにトラックごとに出す（鳴らさないトラックは 0）
+        for (i, v) in self.voices.iter_mut().enumerate() {
+            let s = v.next();
+            let Some(o) = out.get_mut(i) else {
+                continue;
+            };
+            *o = if i < 32 && audible & (1 << i) != 0 {
+                let (gl, gr) = pan_gains(self.pans.get(i).copied().unwrap_or(PAN_CENTER));
+                [s * gl, s * gr]
+            } else {
+                [0.0, 0.0]
+            };
+        }
+        true
     }
 }

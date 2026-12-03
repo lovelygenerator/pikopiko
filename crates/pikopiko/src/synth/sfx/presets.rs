@@ -28,8 +28,18 @@ pub mod kind {
     pub const UI: &str = "ui";
 }
 
-const fn preset(name: &'static str, kind: &'static str, body: &'static str) -> Preset {
-    Preset { name, kind, body }
+const fn preset(
+    name: &'static str,
+    kind: &'static str,
+    body: &'static str,
+    defs: &'static [&'static str],
+) -> Preset {
+    Preset {
+        name,
+        kind,
+        body,
+        defs,
+    }
 }
 
 /// すべてのプリセット。組み込みの音色集（`tones/sfx/*.mml`、[`crate::synth::tones::sfx::FILES`]）の音色を

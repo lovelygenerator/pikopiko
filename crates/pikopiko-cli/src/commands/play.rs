@@ -106,11 +106,11 @@ pub(super) fn play_device(
     song: &std::sync::Arc<pikopiko::Song>,
     o: &Opts,
 ) -> Result<ExitCode, String> {
-    let opts = pikopiko::player::mixer::OutputOptions {
+    let opts = pikopiko::output::OutputOptions {
         buffer_frames: o.buffer,
         ..Default::default()
     };
-    let mut out = pikopiko::player::mixer::Output::open(&opts)
+    let mut out = pikopiko::output::Output::open(&opts)
         .map_err(|e| ta("cli-err-audio", &[("error", err_text(&e).into())]))?;
     let p = prepare_player(song, out.sample_rate(), o)?;
     let id = out
@@ -161,11 +161,11 @@ fn watch_device(
     use pikopiko::player::watch::{resume_tick, Watcher};
     use std::time::Duration;
     const FADE: Duration = Duration::from_millis(30);
-    let opts = pikopiko::player::mixer::OutputOptions {
+    let opts = pikopiko::output::OutputOptions {
         buffer_frames: o.buffer,
         ..Default::default()
     };
-    let mut out = pikopiko::player::mixer::Output::open(&opts)
+    let mut out = pikopiko::output::Output::open(&opts)
         .map_err(|e| ta("cli-err-audio", &[("error", err_text(&e).into())]))?;
     let rate = out.sample_rate();
     let mut song = song.clone();

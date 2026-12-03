@@ -1,0 +1,8 @@
+; 試聴：hpf_key 100・低い和音（o2）（約 4 秒・1 トラック）
+; 音の高さに追従。低い和音では基音が残る。
+; 比べる相手：同じ番号の組のもう一方のファイル（README.md の表）
+; 書き出し: cargo run -p pikopiko-cli --features cli,va -- render crates/pikopiko/songs/va/supersaw_quality/09_hpf_low_follow.mml -o 09_hpf_low_follow.wav --rate 48000
+#synth va
+#title 09_hpf_low_follow
+$sq_chord = @1 %voices=9 %detune=70 %width=90 %cutoff=110 %release=2 %gain=75
+D t140 $sq_chord v12 l2 %hpf=50 %hpf_key=100 o2 'a e a' r2 'a e a' r2

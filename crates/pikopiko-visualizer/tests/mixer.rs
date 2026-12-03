@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use pikopiko::player::mixer::{mixer, MAX_TRACK_ACTIVITY};
+use pikopiko::mixer::{mixer, MAX_TRACK_ACTIVITY};
 use pikopiko::player::TrackActivity;
 use pikopiko::{compile, Song};
 use pikopiko_visualizer::mixer::{feed_loudness, feed_stereo, feed_tracks};

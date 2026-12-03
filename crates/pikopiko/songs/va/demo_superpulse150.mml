@@ -1,0 +1,96 @@
+; デモ曲：スーパーパルス（@20）の音色だけで旋律・アルペジオ・和音・ベースを鳴らすチップチューン風の曲（150BPM、イ短調、25 小節 ≒ 40 秒）
+; 構成：イントロ 1-4（和音とアルペジオ）→ A 5-12（主旋律）→ B 13-20（サビ、最後は E の和音で戻る）
+;       → アウトロ 21-24 → 最後の小節 25（Am で終わる）
+; 音色は組み込みの音色集のまま：superpulse_lead（旋律）・superpulse_chip（アルペジオ）・superpulse_pad（和音）・
+; superpulse_bass（ベース）。ドラムも音色集の kick・snare・hat_closed・crash
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_superpulse150.mml -o demo_superpulse150.wav --rate 48000
+#synth va
+#title Pulse Parade (superpulse chiptune demo)
+#include "@va/lead"
+#include "@va/pad"
+#include "@va/bass"
+#include "@va/kick"
+#include "@va/snare"
+#include "@va/hat"
+#include "@va/crash"
+
+; ---- 音色（音色集の音色に、曲の中での左右の位置だけを足す） ----
+$arp = $superpulse_chip %pan=10
+$kk = $kick %pan=8
+$sn = $snare %pan=8
+$hh = $hat_closed %pan=6
+$cy = $crash %pan=8
+
+; ---- アルペジオ（o5 から、16 分で 1 小節） ----
+$arAm = l16 [a > c e c <]4
+$arF = l16 [f a > c < a]4
+$arC = l16 [g > c e c <]4
+$arG = l16 [g b > d < b]4
+$arEm = l16 [g b > e < b]4
+$arE = l16 [g+ b > e < b]4
+
+; ---- ベース（o2 から、8 分でオクターブを跳ねる） ----
+$bAm = l8 a a > a < a a a > a < a
+$bF = l8 f f > f < f f f > f < f
+$bC = l8 c c > c < c c c > c < c
+$bG = l8 g g > g < g g g > g < g
+$bE = l8 e e > e < e e e > e < e
+
+; ---- 和音（o4 から、全音符） ----
+$pAm = 'a > c e'1
+$pF = 'f a > c'1
+$pC = 'e g > c'1
+$pG = 'd g b'1
+$pEm = 'e g b'1
+$pE = 'e g+ b'1
+
+; ---- 主旋律 ----
+$melA1 = o5 l8 e4 a4 > c4 < b a  a4. g f4 e4  g4 e g > c4 < b4  a2 g4 r4
+$melA2 = o5 l8 e4 a4 > c4 d e  f4. e d4 c4  e4 d c < b4 > c4  d2 r2
+$melB1 = o5 l8 > c4. < a > c4 d4  d4. c < b4 g4  b4 > e4 d4 c4  < a2. r4
+$melB2 = o5 l8 > c4. < a > c4 d4  d4. e f4 d4  e2 d4 < b4  b4 g+4 e2
+
+; 旋律
+A t150 $superpulse_lead v13 [r1]4
+A @bar 5 $melA1 $melA2
+A @bar 13 $melB1 $melB2
+A @bar 21 o5 l1 a f g e a
+
+; アルペジオ
+B $arp v9 o5 $arAm $arF $arC $arG
+B @bar 5 [o5 $arAm $arF $arC $arG]2
+B @bar 13 [o5 $arF $arG $arEm $arAm]1 o5 $arF $arG $arE $arE
+B @bar 21 o5 $arAm $arF $arC $arG o5 l1 a
+
+; 和音
+C $superpulse_pad v9 o4 [$pAm $pF $pC $pG]3
+C @bar 13 o4 $pF $pG $pEm $pAm $pF $pG $pE $pE
+C @bar 21 o4 $pAm $pF $pC $pG $pAm
+
+; ベース
+D $superpulse_bass v13 [r1]4
+D @bar 5 [o2 $bAm $bF $bC $bG]2
+D @bar 13 o2 $bF $bG $bE $bAm $bF $bG $bE $bE
+D @bar 21 o2 $bAm $bF $bC $bG o2 l1 a
+
+; キック
+E $kk v13 o1 [r1]4
+E @bar 5 [l4 g g g g]20
+E @bar 25 g4 r2.
+
+; スネア（4 小節目と 20 小節目はフィル）
+F $sn v12 o4 [r1]3 r2 l16 c c c c l8 c c
+F @bar 5 [l4 r c r c]15 r4 c4 l16 c c c c l8 c c
+F @bar 21 [l4 r c r c]4
+F @bar 25 c4 r2.
+
+; ハイハット（裏拍）
+G $hh v10 o4 [l8 r c r c r c r c]24
+G @bar 25 r1
+
+; シンバル
+H $cy v11 o4 [r1]4
+H @bar 5 c1 [r1]7
+H @bar 13 c1 [r1]7
+H @bar 21 c1 [r1]3
+H @bar 25 c1

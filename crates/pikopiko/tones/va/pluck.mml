@@ -1,6 +1,16 @@
 ; va の音色集：プラック（#include "@va/pluck"）。アルペジオ向け
-$trance_pluck = @1 %voices=9 %detune=35 %width=70 %cutoff=35 %fenv=80 %fdecay=18 %res=25 %decay=25 %sustain=0 %release=15 %rev=30 %dly=35 %duck=50 %gain=248
-$arp_square = @2 %pw=25 %cutoff=70 %fenv=50 %fdecay=12 %decay=15 %sustain=20 %release=8 %dly=30 %rev=20 %gain=141
-$kawaii_pluck = @2 %pw=30 %penv=60 %pdecay=2 %cutoff=70 %fenv=50 %fdecay=12 %decay=20 %sustain=0 %release=10 %dly=30 %rev=25 %duck=40 %gain=135
+$trance_pluck = @1 %poly=0 %voices=9 %detune=35 %width=70 %cutoff=35 %fenv=80 %fdecay=18 %res=25 %decay=25 %sustain=0 %release=15 %rev=30 %dly=35 %duck=50 %gain=258
+$arp_square = @2 %pw=25 %cutoff=70 %fenv=50 %fdecay=12 %decay=15 %sustain=20 %release=8 %dly=30 %rev=20 %gain=133
+$kawaii_pluck = $base_kawaii_pluck %gain=128
+$kawaii_pluck_thick = @2 %pw=30 %penv=54 %pdecay=2 %cutoff=62 %fenv=40 %fdecay=12 %attack=1 %decay=25 %sustain=0 %release=10 %sub=40 %osc2=1 %osc2_oct=1 %osc2_mix=35 %cho=40 %dly=30 %rev=25 %duck=40 %gain=112
+$kawaii_pluck_sine = $base_kawaii_pluck %osc2=3 %osc2_oct=2 %osc2_mix=60 %gain=232
 $saw_pluck = @0 %cutoff=40 %fenv=70 %fdecay=14 %res=20 %decay=20 %sustain=0 %release=12 %rev=25 %dly=30 %gain=199
 $pizzicato = @0 %poly=1 %humanize=20 %body=90 %attack=0 %decay=18 %sustain=0 %release=15 %cutoff=80 %fenv=30 %fdecay=8 %rev=30 %gain=179
+@wave wm_pluck_sin = 0 23 46 67 85 100 111 118 120 118 111 100 85 67 46 23 0 -23 -46 -67 -85 -100 -111 -118 -120 -118 -111 -100 -85 -67 -46 -23
+@wave wm_pluck_oct = 0 38 71 98 114 120 115 101 81 58 35 15 1 -7 -9 -6 0 6 9 7 -1 -15 -35 -58 -81 -101 -115 -120 -114 -98 -71 -38
+@wave wm_pluck_crunch = 0 40 40 80 80 80 120 120 120 120 120 80 80 80 40 40 0 -40 -40 -80 -80 -80 -120 -120 -120 -120 -120 -80 -80 -80 -40 -40
+@wave wm_pluck_saw = -124 -116 -108 -100 -92 -84 -76 -68 -60 -52 -44 -36 -28 -20 -12 -4 4 12 20 28 36 44 52 60 68 76 84 92 100 108 116 124
+@wavetable wm_pluck lofi = wm_pluck_sin wm_pluck_oct wm_pluck_crunch wm_pluck_saw
+$wm_adsar_pluck = @13 @wavetable wm_pluck %wt_pos=0 %menv1_decay=20 %mod1_src=9 %mod1_dst=9 %mod1_amt=200 %mod2_src=9 %mod2_dst=9 %mod2_amt=200 %voices=1 %decay=25 %sustain=0 %release=30 %cutoff=120 %rev=25 %dly=25 %attack=0 %gain=195
+$phys_harp = @17 %poly=1 %str_exc=1 %str_hard=35 %str_pos=50 %str_damp=55 %str_decay=170 %str_key=50 %str_beat=25 %body=50 %body_type=2 %release=60 %rev=35 %gain=48
+$phys_koto = @17 %str_hard=75 %str_pos=10 %str_damp=60 %str_decay=150 %str_key=40 %str_inh=15 %str_beat=40 %body=50 %body_type=2 %body_shift=12 %release=30 %rev=30 %gain=161

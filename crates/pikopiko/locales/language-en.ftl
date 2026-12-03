@@ -5,7 +5,7 @@
 hover-note = Note. May be followed by an accidental (`+` `-`), a length and dots.
 hover-rest = Rest. May be followed by a length and dots.
 hover-tie = `^`: extends the previous note or rest.
-hover-slur = `&`: joins the notes before and after without a break.
+hover-slur = `&`: joins the notes or chords before and after without a break (after a chord, `&` must be followed by a chord).
 hover-octave = Octave (0–9, default 4).
 hover-octave-up = Octave up by one (result 0–9).
 hover-octave-down = Octave down by one (result 0–9).
@@ -31,12 +31,14 @@ hover-detune = Detune (pitch envelope, -4800–4800 cents). `off` clears it. Sho
 hover-arp = Arpeggio (note envelope, -48–48 semitones). `off` clears it. Short forms `en name` / `enof`.
 hover-duty = Tone envelope (duty / waveform switching, values are tone numbers 0–15). `off` clears it.
 hover-wave = Wavetable waveform (exactly 32 signed 8-bit values). Writes the synth's wave memory.
+hover-wavetable = Wavetable (a table of `@wave` waveforms; `lofi` keeps their staircase shape). Plays with `va` `@13`; `wt_pos` moves between the waveforms.
 hover-mark = Marker. Names this position. Does not affect the sound.
 hover-bar = Bar check. Warns if this is not the start of a bar (of that bar). Does not affect the sound.
 hover-swing = Changes swing from this point (unit 8 or 16, percent 50–75). `off` keeps the track straight.
 hover-shot = Shot. Defined with `@shot name = synth MML` at the start of a line and played with `!name` or `!name,volume` (0–15). Does not advance time.
 hover-portamento = Portamento `{ "{" }c e{ "}" }4`. Slides from the first note to the second. The length after it is the total length.
 hover-chord = Chord `' note note … '`. Plays the enclosed notes (2–8) at the same time. The length after it is the total length.
+hover-roll = Roll `length:division,target`. Repeats the preceding note or chord for its length in strokes of the division (`e1:32` is 32 strokes). With `,target`, the volume moves from the current value to the target (0–15) one stroke at a time.
 hover-track = Track name. The name (A = 0) is the channel number.
 hover-comment = Comment (to the end of the line).
 hover-directive-dialect = The dialect this song is read with.
@@ -46,6 +48,9 @@ hover-directive-swing = Swing for the whole song (unit 8 or 16, percent 50–75)
 hover-directive-frame = Length of one frame (frames per second, 50 or 60).
 hover-directive-include = Reads shared definitions.
 hover-directive-sample = Reads a recording (WAV).
+hover-directive-wavetable = Imports a WAV of single-cycle waveforms as a wavetable (`va` plays it with `@13 %wt=9 %wt_slot=slot`).
+hover-directive-bus = A bus in the song (makes no sound; applies the effects of its mixer values to the sound sent with `%bus=name`).
+hover-directive-out = An output of the song (written like `#bus`; when the player connects it, its sound leaves the song without the song's final stage).
 hover-directive-meta = Song information (title, composer, copyright, artist, comment).
 hover-range = Range
 hover-default = Default
