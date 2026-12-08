@@ -20,6 +20,7 @@ pub const MP3_KBPS: u16 = 192;
 
 /// 書き出す音のファイルの形式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AudioFormat {
     /// 16bit PCM ステレオの WAV。
     Wav,
@@ -29,11 +30,26 @@ pub enum AudioFormat {
 
 /// 音をファイルの形にできなかった理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EncodeError {
     /// `mp3` 機能を外して組み立てたので MP3 を書けない。
     Mp3Unavailable,
     /// MP3 のエンコーダが受け付けなかった（MPEG-1 にないサンプルレートなど）。
     Mp3Failed,
+}
+
+impl EncodeError {
+    /// 文のキーの後ろの部分（文に入れる値は呼ぶ側の `path` だけ）。キーは呼ぶ側が実行ファイルごとの前置き（`cli-err-`）を付ける。
+    ///
+    /// 種類ごとの文の決め方をここ（型を定めるクレート）に置くのは、種類を足したときにこの `match` が
+    /// コンパイルで知らせるようにするため（実行ファイルは別のクレートなので、`#[non_exhaustive]` の型を
+    /// `match` すると `_` の腕が要り、知らせが来ない）。全部の種類に文があることは `error_keys` のテストが見張る。
+    pub fn key(&self) -> &'static str {
+        match self {
+            EncodeError::Mp3Unavailable => "mp3-unavailable",
+            EncodeError::Mp3Failed => "mp3-failed",
+        }
+    }
 }
 
 impl AudioFormat {

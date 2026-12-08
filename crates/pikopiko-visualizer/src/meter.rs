@@ -2,12 +2,18 @@
 
 /// メーターの設定。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct MeterConfig {
     /// 下限（dB、負の値）。これより小さい音は位置 0 に置く。
     pub floor_db: f32,
     /// 1 秒あたりの落ちる量（フルスケールに対する割合）。
     pub fall_per_sec: f32,
 }
+
+crate::with_setters!(impl MeterConfig {
+    with_floor_db => floor_db: f32,
+    with_fall_per_sec => fall_per_sec: f32,
+});
 
 impl Default for MeterConfig {
     fn default() -> Self {

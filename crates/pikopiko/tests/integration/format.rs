@@ -4,10 +4,7 @@ use pikopiko::composer::edit::{format, FormatOptions};
 use pikopiko::{compile_with, CompileOptions};
 
 fn opts() -> CompileOptions<'static> {
-    CompileOptions {
-        synths: pikopiko::synth::ALL,
-        ..Default::default()
-    }
+    CompileOptions::default().with_synths(pikopiko::synth::ALL)
 }
 
 fn events(src: &str) -> Vec<(u64, u8, String)> {
@@ -20,15 +17,7 @@ fn events(src: &str) -> Vec<(u64, u8, String)> {
 }
 
 fn fmt(src: &str, width: usize) -> String {
-    format(
-        src,
-        &FormatOptions {
-            width,
-            ..FormatOptions::default()
-        },
-        &opts(),
-    )
-    .expect("整形できる")
+    format(src, &FormatOptions::default().with_width(width), &opts()).expect("整形できる")
 }
 
 #[test]
@@ -88,11 +77,9 @@ fn demo_songs_keep_their_output() {
             }
             let src = std::fs::read_to_string(&path).unwrap();
             let files = pikopiko::compiler::include::Files::beside(path.to_str().unwrap());
-            let o = CompileOptions {
-                synths: pikopiko::synth::ALL,
-                include: Some(&files),
-                ..Default::default()
-            };
+            let o = CompileOptions::default()
+                .with_synths(pikopiko::synth::ALL)
+                .with_include(Some(&files));
             let Ok(out) = format(&src, &FormatOptions::default(), &o) else {
                 continue;
             };
@@ -127,15 +114,7 @@ fn normalize_rewrites_abbreviations_without_changing_the_song() {
     let src = "@vib slow = 0 55 30\n@detune up = 0 20\n@arp maj = * 0 4 7\n\
                A t120 o4 l8 c cmp slow d ep up e mpof f epof g en maj a enof b\n";
     let opts = pikopiko::CompileOptions::default();
-    let out = format(
-        src,
-        &FormatOptions {
-            normalize: true,
-            ..FormatOptions::default()
-        },
-        &opts,
-    )
-    .unwrap();
+    let out = format(src, &FormatOptions::default().with_normalize(true), &opts).unwrap();
     assert!(out.contains("c @vib slow"), "{out}");
     assert!(out.contains("@detune up"), "{out}");
     assert!(out.contains("@vib off"), "{out}");
@@ -155,15 +134,7 @@ fn normalize_rewrites_abbreviations_without_changing_the_song() {
         s
     };
     assert_eq!(strip(src), strip(&out));
-    let again = format(
-        &out,
-        &FormatOptions {
-            normalize: true,
-            ..FormatOptions::default()
-        },
-        &opts,
-    )
-    .unwrap();
+    let again = format(&out, &FormatOptions::default().with_normalize(true), &opts).unwrap();
     assert_eq!(out, again);
     // 既定（正規化なし）では省略記法はそのまま
     let plain = format(src, &FormatOptions::default(), &opts).unwrap();
@@ -176,15 +147,7 @@ fn normalize_leaves_names_and_comments_alone() {
     // マクロ名・コメントの中の語は触らない
     let src = "$mp = c d\nA t120 o4 $mp ; mp en ep\n";
     let opts = pikopiko::CompileOptions::default();
-    let out = format(
-        src,
-        &FormatOptions {
-            normalize: true,
-            ..FormatOptions::default()
-        },
-        &opts,
-    )
-    .unwrap();
+    let out = format(src, &FormatOptions::default().with_normalize(true), &opts).unwrap();
     // コードとコメントの間は空白 2 つにそろう（既存の整形）。コメントの中の語は変わらない
     assert_eq!(out, "$mp = c d\nA t120 o4 $mp  ; mp en ep\n");
 }

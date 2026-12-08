@@ -17,7 +17,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # 本体の音源の機能をそのまま選べる（`wasm-pack build --no-default-features --features va` など）
-default = ["va", "sfx", "sfx-hd", "sn76489", "apu2a03", "scc", "dmg"]
+default = ["va", "sfx", "sfx-hd", "sn76489", "apu2a03", "scc", "dmg", "fm4", "pcm"]
 va = ["pikopiko/va"]
 sfx = ["pikopiko/sfx"]
 sfx-hd = ["pikopiko/sfx-hd"]
@@ -25,6 +25,8 @@ sn76489 = ["pikopiko/sn76489"]
 apu2a03 = ["pikopiko/apu2a03"]
 scc = ["pikopiko/scc"]
 dmg = ["pikopiko/dmg"]
+fm4 = ["pikopiko/fm4"]
+pcm = ["pikopiko/pcm"]
 
 [dependencies]
 pikopiko = { workspace = true, features = ["serde"] }

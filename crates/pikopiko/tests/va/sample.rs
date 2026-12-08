@@ -121,7 +121,7 @@ fn rejects_bad_input() {
 fn render(src: &str, setup: impl FnOnce(&mut VaSynth)) -> Vec<[f32; 2]> {
     let (song, d) = pikopiko::synth::compile(src);
     let song = song.unwrap_or_else(|| panic!("{d:?}"));
-    let mut synth = VaSynth::new(&song.synth, 48_000, song.tracks.len());
+    let mut synth = VaSynth::new(song.primary_synth(), 48_000, song.tracks.len());
     setup(&mut synth);
     pikopiko::render_to_vec_looped_with(&song, 48_000, Box::new(synth), 0)
 }

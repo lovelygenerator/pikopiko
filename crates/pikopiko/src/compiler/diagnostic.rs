@@ -316,6 +316,7 @@ macro_rules! msg {
 /// JSON（`serde` 機能）は `code`・`severity`・`span`・`message`・`suggestion`・`file`・`key`・`args`
 /// の順。`message` は [`Diagnostic::in_lang`] で選んだ言語（`Diagnostic` をそのまま書くと英語）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Diagnostic {
     pub code: &'static str,
     pub severity: Severity,
@@ -591,6 +592,7 @@ pub mod codes {
     pub const UNKNOWN_PARAM: &str = "E0504";
     pub const TONE_UNAVAILABLE: &str = "E0505";
     pub const CHORD_OVER_POLYPHONY: &str = "E0506";
+    pub const BAD_SYNTH_RANGE: &str = "E0507";
     pub const UNUSED_MACRO: &str = "W0101";
     pub const IGNORED_DIRECTIVE: &str = "W0102";
     pub const LOOP_POINT_AT_END: &str = "W0103";
@@ -613,6 +615,8 @@ pub mod codes {
     pub const NO_MIXER: &str = "W0120";
     pub const UNUSED_BUS: &str = "W0121";
     pub const BINARY_NO_MIXER: &str = "W0122";
+    pub const FM_FEEDBACK_NOISE: &str = "W0123";
+    pub const PEAK_CLIPPING: &str = "W0124";
     pub const KEY_OUTSIDE_SYNTH: &str = "W0501";
 
     /// 定義済みのすべてのコード。
@@ -693,6 +697,7 @@ pub mod codes {
         UNKNOWN_PARAM,
         TONE_UNAVAILABLE,
         CHORD_OVER_POLYPHONY,
+        BAD_SYNTH_RANGE,
         UNUSED_MACRO,
         IGNORED_DIRECTIVE,
         LOOP_POINT_AT_END,
@@ -715,6 +720,8 @@ pub mod codes {
         NO_MIXER,
         UNUSED_BUS,
         BINARY_NO_MIXER,
+        FM_FEEDBACK_NOISE,
+        PEAK_CLIPPING,
         KEY_OUTSIDE_SYNTH,
     ];
 }

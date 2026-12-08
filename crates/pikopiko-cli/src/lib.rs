@@ -18,6 +18,8 @@
 pub mod args;
 pub mod audio_file;
 pub mod eq;
+#[cfg(test)]
+mod error_keys;
 pub mod inline;
 #[cfg(feature = "lsp")]
 pub mod lsp;

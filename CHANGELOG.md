@@ -4,6 +4,55 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
+The grammar version is 0.21 (`docs/spec.md`). Changes that break code using the Rust API are marked "Breaking".
+
+- `pikopiko-runtime`: `PATCH_HEAD_FIELDS`, `PATCH_OP_FIELDS`, `PATCH_OPS` and `patch_field` describe the names and ranges of the FM patch bytes (`PATCH_LEN` is now derived from them; still 42).
+- Breaking (Rust API, compared with 0.2.0): these types gained fields or variants, so code that builds them with struct literals or `match`es them exhaustively needs updating: `Song` (`synths`, `track_synths`, `fm_patches`; `Song::synth` was removed, see below), `synth::SampleAsset` (`looping`, `on`), `SynthSpec` (`fm_patches`), `compiler::ast::SynthDirective` (`range`), `pikopiko_runtime::binary::Header` (`synths`, `fm_patches`, `pcm_bank`), `EventKind` (`FmPatch`) and `export::binary::EncodeError` (`PcmBankTooLarge`, `SynthName`, `TooManyFmPatches`).
+- Breaking: `Song`, `EventKind`, `synth::SampleAsset`, `compiler::ast::SynthDirective`, `pikopiko_runtime::binary::Header` and `export::binary::EncodeError` are now `#[non_exhaustive]`, so later releases can add fields and variants without breaking code. Add a `_` arm when matching `EventKind` or `EncodeError`, and build a `SampleAsset` with the new `SampleAsset::new`.
+- Breaking: `SynthSpec` is `#[non_exhaustive]` too. Write a custom synth with `SynthSpec::new(name, max_tracks, create)` and the `with_…` methods (`with_texts`, `with_tones`, `with_params`, `with_key_range` and so on), all `const fn`; items left out get defaults. To base a synth on an existing one, chain from it, as in `AY_3_8912.with_name("mychip")`. The custom synth example in the guide uses this form.
+- Breaking: the parts of a synth description are `#[non_exhaustive]` as well and have `const fn` constructors: `ToneInfo::new(id)`, `ParamInfo::new(name, min, max, default)` (with `with_scope`), `OptionInfo::new(name, kind, default)`, `SynthPreset::new(name, kind, body)` (with `with_defs`), `Knob::new(name, targets)` and `ToneFile::new(name, text)` (with `with_kind`). `OptionKind` is `#[non_exhaustive]`, so add a `_` arm when matching it.
+- Breaking: `pikopiko_runtime::text::Catalog` is `#[non_exhaustive]`; build it with `Catalog::new(lang, entries)` (`const fn`), which stops (at compile time in a `static` or `const`) if the entries are not sorted by key. `Seg` is `#[non_exhaustive]` too, so add a `_` arm when matching it. `pikopiko-textgen` now writes `Catalog::new(…)`.
+- Breaking: about 130 more public types are `#[non_exhaustive]`: error types (`MixerError`, `OutputError`, `DecodeError`, `RackError` and so on), result, report and notice types (`report::*`, `Diagnostic`, `Event`, `SongMeta`, `Notice`, `Command`, `SeqNotice`, language-service results, visualizer frames), the syntax tree (`compiler::ast::Node` and the definitions) and settings (`CompileOptions`, `PlayOptions`, `ClipOptions`, `SwitchOptions`, `OutputOptions`, `FormatOptions`, `Dialect`, `VoiceParams`, the chip synth configs, the visualizer configs). Build settings with `Default::default()` and the new `with_…` methods (for example `CompileOptions::default().with_synths(&synths)`); the chip configs have `const fn new()` and `with_clock_hz`. `HoverContext`, `UserLibrary` and `UserKind` have `new`. Add a `_` arm when matching these enums.
+- Breaking: the public types of `pikopiko-cli` are `#[non_exhaustive]` too (errors such as `TonesError` and `SynthDefsError`, the MCP config and tool arguments, `HttpOptions`, the language-server parts). Build `HttpOptions` with `HttpOptions::new(addr, max_concurrency)` and `with_token` / `with_allowed_hosts`. The command-line argument types are unchanged. `TonesError`, `EqTextError` and `ReferenceError` have `parts()`, and `EncodeError` and `HttpOptionsError` have `key()`, which give the message key for each kind.
+- `RackError`, `DeriveError`, `VoiceError` and `VocoderError` implement `Localized`, so they can be shown in Japanese as well (the English text is unchanged). `RackError` and `DeriveError` now implement `Display` and `Error`.
+- Breaking: `pikopiko_cli::synthdefs::SynthDefsError::parts` takes a second function that turns a `DeriveError` into text. The CLI, MCP server and language server now show synth definition errors as the path, the synth name and the core library's message.
+- The hover text of `#sample` in the language server now shows the full syntax (root key, `loop=`, `on=`) and the built-in recordings.
+- The `va` sampler (`@14`) uses the loop points of a recording (`loop=` on `#sample` or the WAV's `smpl` chunk): it plays the attack from the head and repeats the loop while the note is held, without `%smp_loop`. `loop=off` turns it off. `DrumSample::with_loop` and `DrumSample::loop_points` set and read them from Rust.
+- `#sample … on=TRACK` gives a recording only to the synth that handles that track (ranged `#synth`); without it, recordings go to every synth as before. A track that no synth handles is E0228.
+- The event-stream binary has one recording table (`0x85`) per `pcm` synth, starting with the synth number; `Sequencer::pcm_bank_of` returns each table (`pcm_bank` returns the first). Songs that combine two `pcm` synths can now be converted to the binary.
+- `pikopiko-runtime`: `rack::Rack` bundles up to four synths into one `Synth`, routing each track to a synth channel and aligning their latencies.
+- New warning W0123: an `@fm` written in the song uses feedback 7, which is noisy and sounds like distortion (not given for included tone libraries).
+- New warning W0124 from `pikopiko check --peak` and the `peak` argument of MCP `check_mml`: the song is rendered, and each section whose peak is above -0.3 dB is reported at a note in that section. `pikopiko::report::song::peak_warnings` gives the same warnings to library users.
+- `pikopiko tone` accepts `#sample` lines in the tone file (paths relative to the file; the built-in `pcm` drum kit needs no file), so `pcm` tones can be measured. `#include` and `#sample` lines are moved before the other definitions in the audition song.
+- The levels of the built-in `pcm` drum kit are balanced (hi-hats, crash and tom are quieter so that the kit sits at the same distance from each category's loudness target).
+- `#sample` takes loop points: `loop=start,end` (frames of the original WAV), `loop=start` or `loop=off`. Without it, the first loop in the WAV's `smpl` chunk is used. The `pcm` synth repeats the loop while the note is held and fades out over the new `%release` (ms) when it is released.
+- The recording table of `pcm` (and the `0x85` block of the event-stream binary) now stores loop start and length for each recording.
+- `#sample` paths that start with `@` name built-in recordings. The `pcm` synth has a built-in drum kit (`@pcm/kick`, `snare`, `hat`, `open_hat`, `clap`, `tom`, `crash`, `rim`), synthesized so that no WAV files are needed. An unknown name is E0601.
+- New synth `pcm`: an 8-bit PCM synth with 4 channels that plays recordings loaded with `#sample` (`@0`–`@7` choose the slot, the key changes the playback speed). Options `rate=` (8000–32000 Hz); parameters `%pan`, `%oneshot`, `%interp`. W0115 now also warns when a `pcm` tone selects an empty slot.
+- `pikopiko-runtime`: `synth::pcm::PcmSynth` (`pcm` feature, `no_std`, no heap), which borrows a recording table.
+- Event-stream binary: a recording table extension block (`0x85`) for the `pcm` synth. `Sequencer::pcm_bank()` returns it so that `PcmSynth` can borrow it without copying, and `Header::pcm_bank` gives its size. Songs without `pcm` recordings keep the same bytes.
+- `EncodeError::PcmBankTooLarge` (a recording table over 1 MB).
+- Grammar 0.20: `#synth name … A-F` gives a synth a range of tracks, so one song can combine up to four synths. New diagnostic E0507 for invalid combinations; E0503 also covers a range larger than the synth's channels.
+- `Song::synth` is replaced by `Song::synths` and `Song::track_synths` (breaking). Use `Song::primary_synth` for songs with one synth; `Song::has_synth_ranges`, `Song::synth_tracks`, and `Song::synth_index` describe the routing.
+- `pikopiko::synth::create_for_song` builds a song's synths (bundled with `pikopiko_runtime::rack::Rack` when they are combined). `Player::new`, `synth::player`, and the render functions use it.
+- `pikopiko_runtime::rack::Rack::skip` and `rack::NO_SYNTH` for tracks that belong to no synth.
+- `fm4`: the built-in tones `@1`–`@7` are retuned so that each kind sounds distinct (faster decays for keys, bells and bass, a slow attack for strings, a swelling brass). The sound of songs that use them changes.
+- `fm4`: a tone library (`#include "@fm4/…"`: lead, pluck, bell, bass, brass, strings, kick, snare, tom, drums, all).
+- `fm4`: a note played while the previous one is still releasing no longer clicks (the waveform continues and the fastest attack ramps in about 0.5 ms).
+- Grammar 0.21: `@fm name = …` defines an FM patch (algorithm, feedback and 10 values for each of 4 operators, 42 in all) and `@fm name` switches a track's tone to it on `fm4`. Diagnostics: E0223 and E0301 for malformed definitions, W0105 for unused ones, W0116 on synths without FM patches.
+- Event-stream binary: an FM patch table extension block (`0x84`) and a `PATCH` extension command (16). Songs without `@fm` keep the same bytes.
+- `pikopiko-runtime`: `Synth::set_patch` (default does nothing) and `PATCH_LEN`; `Fm4Synth::set_patch` taking a `Patch` is renamed to `load_patch`, and `Patch::from_bytes`/`to_bytes` are added.
+- `SynthSpec::fm_patches` tells whether a synth takes FM patches.
+- `fm4`: an LFO for the whole synth (`%lfo`, 8 speeds of about 4–72 Hz) with per-track depths for volume (`%ams`, operators with AM on) and pitch (`%pms`, up to 80 cents), and an output resolution setting (`%bits`, 9–14 bits).
+- `fm4`: the lead tones (`fm4_lead`, which is also built-in `@7`, and `fm4_square_lead`) and `fm4_syn_brass` use less feedback, so they no longer sound noisy or distorted. Songs that use them sound cleaner.
+- New synth `fm4` (feature `fm4`; on by default in the CLI and MCP): a fictional 4-operator FM chip for 16-bit games with 6 channels, the usual 8 FM algorithms and envelopes, F-number/block pitch quantization, 8 built-in tones (`@0`–`@7`), `%pan`, and a `clock` option.
+- `pikopiko-runtime`: `synth::fm4` (`Fm4Synth`, `Patch`, `OpParams`, `Fm4Synth::set_patch`), integer-only, `no_std`, no heap.
+- Demo song `songs/fm4/demo_16bit_stage.mml`: a 16-bit style stage tune that combines `fm4`, `sn76489` and the built-in `pcm` drum kit (140 BPM, 32 bars).
+- Event binary: songs with ranged `#synth` (combined synths) are now written with a synth assignment table (extension block `0x83`). Songs without ranges keep the same bytes.
+- `pikopiko-runtime`: `Header::synths`, `Sequencer::synth_name`, `Sequencer::track_synth`, `Sequencer::synth_channels`, and `Sequencer::route_rack` to build a `rack::Rack` from the table. `binary::EXT_BLOCK_SYNTHS`, `MAX_SYNTHS`, `MAX_SYNTH_NAME`.
+- `EncodeError::SynthName`: a synth in a combined song that the binary cannot name. VGM export refuses songs with ranged `#synth`.
 ## [0.2.0] - 2026-12-04
 
 The grammar version is 0.19 (`docs/spec.md`). Changes that break code using the Rust API are marked "Breaking".
@@ -130,6 +179,7 @@ The first public release. The grammar version is 0.12 (`docs/spec.md`). The main
 - `pikopiko-wasm`, for using MML translation and playback from JavaScript (WebAssembly), plus English documents (the grammar, the user guide and the binary format)
 - The visualizer calculations `pikopiko-visualizer` (spectrum, meters, loudness, beat positions and so on. Drawing is left to the user)
 
-[Unreleased]: https://github.com/lovelygenerator/pikopiko/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/lovelygenerator/pikopiko/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/lovelygenerator/pikopiko/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/lovelygenerator/pikopiko/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/lovelygenerator/pikopiko/releases/tag/v0.1.0

@@ -61,6 +61,7 @@ impl core::ops::BitOr for NoticeMask {
 /// [`Sequencer`](crate::binary::Sequencer) の通知（[`Sequencer::poll_notice`](crate::binary::Sequencer::poll_notice)）。
 /// 中身は `pikopiko::Notice` の効果音以外と同じ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SeqNotice {
     /// マーカーを通った。`index` は曲のマーカーの番号（書いた順、0 始まり）。
     Marker { index: u8 },

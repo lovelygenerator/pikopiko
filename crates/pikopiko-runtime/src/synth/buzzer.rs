@@ -137,16 +137,30 @@ impl Tone {
 
 /// 音源の設定（`#synth buzzer slot=16`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct BuzzerConfig {
     /// 複数のチャンネルを切り替える間隔（ミリ秒、1〜100）。
     pub slot_ms: u32,
 }
 
-impl Default for BuzzerConfig {
-    fn default() -> Self {
-        BuzzerConfig {
+impl BuzzerConfig {
+    /// 既定の設定（[`DEFAULT_SLOT_MS`]）。`Default` と同じで、`const` で使える。
+    pub const fn new() -> Self {
+        Self {
             slot_ms: DEFAULT_SLOT_MS,
         }
+    }
+
+    /// チャンネルを切り替える間隔（ミリ秒、1〜100）。
+    pub const fn with_slot_ms(mut self, slot_ms: u32) -> Self {
+        self.slot_ms = slot_ms;
+        self
+    }
+}
+
+impl Default for BuzzerConfig {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

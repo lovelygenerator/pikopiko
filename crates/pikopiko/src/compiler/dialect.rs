@@ -9,6 +9,7 @@
 /// 方言の設定。フィールドを組み合わせて独自の方言も作れる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Dialect {
     /// `#dialect` で指定する名前。
     pub name: &'static str,
@@ -23,6 +24,15 @@ pub struct Dialect {
     /// `[ … ]` の回数を省いたときの回数。`None` なら省略はエラー（E0203）。
     pub default_loop_count: Option<u16>,
 }
+
+pikopiko_runtime::with_setters!(impl Dialect {
+    with_name => name: &'static str,
+    with_case_insensitive => case_insensitive: bool,
+    with_hash_sharp => hash_sharp: bool,
+    with_spaced_args => spaced_args: bool,
+    with_octave_reversed => octave_reversed: bool,
+    with_default_loop_count => default_loop_count: Option<u16>,
+});
 
 impl Dialect {
     /// 厳密な標準の方言（既定）。

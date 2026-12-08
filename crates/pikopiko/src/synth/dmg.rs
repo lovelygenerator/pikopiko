@@ -117,6 +117,7 @@ pub const DMG: SynthSpec = SynthSpec {
     unpitched_tones: &[],
     duty_tones: true,
     wave_memory: true,
+    fm_patches: false,
     params: chip_params!(PARAMS),
     options: OPTIONS,
     presets: &[],
@@ -137,9 +138,7 @@ pub const DMG: SynthSpec = SynthSpec {
 
 /// `#synth` の設定を `pikopiko_runtime::synth::dmg` の設定に直す。
 pub fn dmg_config(cfg: &SynthConfig) -> DmgConfig {
-    DmgConfig {
-        clock_hz: cfg.get_u32("clock").unwrap_or(DEFAULT_CLOCK_HZ),
-    }
+    DmgConfig::new().with_clock_hz(cfg.get_u32("clock").unwrap_or(DEFAULT_CLOCK_HZ))
 }
 
 #[cfg(test)]

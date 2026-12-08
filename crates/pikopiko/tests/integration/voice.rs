@@ -33,12 +33,10 @@ fn estimate_f0(x: &[f32]) -> f32 {
 }
 
 fn steady(params: &VoiceParams) -> VoiceParams {
-    VoiceParams {
-        vib_cents: 0.0,
-        jitter: 0.0,
-        shimmer: 0.0,
-        ..*params
-    }
+    (*params)
+        .with_vib_cents(0.0)
+        .with_jitter(0.0)
+        .with_shimmer(0.0)
 }
 
 #[test]
@@ -105,33 +103,27 @@ fn character_maps_into_valid_params() {
         );
     }
     for v in [0.0, 100.0, -50.0, 500.0, f32::NAN] {
-        let c = Character {
-            height: v,
-            youth: v,
-            sweet: v,
-            breathy: v,
-            lively: v,
-        };
+        let c = Character::default()
+            .with_height(v)
+            .with_youth(v)
+            .with_sweet(v)
+            .with_breathy(v)
+            .with_lively(v);
         c.to_params().validate().unwrap();
     }
     // 甘くすると、声帯が柔らかく・高域が控えめに・揺れが小さくなる
-    let sweet = Character {
-        sweet: 100.0,
-        ..Character::default()
-    }
-    .to_params();
+    let sweet = Character::default().with_sweet(100.0).to_params();
     assert!(sweet.open_q > d.open_q && sweet.bright < d.bright && sweet.jitter < d.jitter);
 }
 
 #[test]
 fn variants_are_repeatable_and_stay_in_range() {
-    let c = Character {
-        height: 90.0,
-        youth: 10.0,
-        sweet: 50.0,
-        breathy: 0.0,
-        lively: 100.0,
-    };
+    let c = Character::default()
+        .with_height(90.0)
+        .with_youth(10.0)
+        .with_sweet(50.0)
+        .with_breathy(0.0)
+        .with_lively(100.0);
     assert_eq!(c.variant(7, 30.0), c.variant(7, 30.0));
     assert_ne!(c.variant(7, 30.0), c.variant(8, 30.0));
     assert_eq!(c.variant(7, 0.0), c);
@@ -210,7 +202,7 @@ fn render_rejects_bad_input() {
         voice::render(&song, &p, 4000),
         Err(VoiceError::SampleRate(4000))
     );
-    let bad = VoiceParams { open_q: 1.0, ..p };
+    let bad = VoiceParams::default().with_open_q(1.0);
     assert_eq!(
         voice::render(&song, &bad, SR),
         Err(VoiceError::OutOfRange("oq"))
@@ -225,10 +217,7 @@ fn pitch_follows_the_note_and_the_pitch_parameter() {
         (200.0, 67.0, 299.7),
         (350.0, 60.0, 350.0),
     ] {
-        let p = steady(&VoiceParams {
-            pitch,
-            ..VoiceParams::default()
-        });
+        let p = steady(&VoiceParams::default().with_pitch(pitch));
         let song = voice::parse_syllables(&format!("a:{note}:1.0")).unwrap();
         let w = voice::render(&song, &p, SR).unwrap();
         let f0 = estimate_f0(&w[SR as usize / 2..SR as usize / 2 + 4096]);
@@ -281,11 +270,7 @@ fn stops_begin_with_a_closure() {
 fn more_tract_raises_the_formants() {
     // 声道を短くすると（`tract` を上げると）、同じ母音の明るさの重心が上がる
     let sing = |tract: f32| {
-        let p = steady(&VoiceParams {
-            tract,
-            bright: 0.0,
-            ..VoiceParams::default()
-        });
+        let p = steady(&VoiceParams::default().with_tract(tract).with_bright(0.0));
         let w = voice::render(&voice::parse_syllables("a:60:1.0").unwrap(), &p, SR).unwrap();
         let seg = &w[SR as usize / 2..SR as usize / 2 + 8192];
         // 倍音ごとの強さで重心を測る

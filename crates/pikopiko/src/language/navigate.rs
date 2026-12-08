@@ -27,6 +27,8 @@ pub enum DefKind {
     Duty,
     Wave,
     Wavetable,
+    /// `@fm`（FM 音色）。
+    Fm,
     Shot,
     /// `@mark`（定義はなく、同じ名前の最初の `@mark` を定義とみなす）。
     Mark,
@@ -46,6 +48,7 @@ pub(super) const NAMED_COMMANDS: &[(&str, Option<&str>, DefKind)] = &[
     ("duty", None, DefKind::Duty),
     ("wave", None, DefKind::Wave),
     ("wavetable", None, DefKind::Wavetable),
+    ("fm", None, DefKind::Fm),
     ("mark", None, DefKind::Mark),
 ];
 
@@ -95,6 +98,7 @@ impl DefKind {
             DefKind::Duty => "hover-duty",
             DefKind::Wave => "hover-wave",
             DefKind::Wavetable => "hover-wavetable",
+            DefKind::Fm => "hover-fm",
             DefKind::Shot => "hover-shot",
             DefKind::Mark => "hover-mark",
             DefKind::Bus => "hover-directive-bus",
@@ -111,6 +115,7 @@ pub(super) fn split_command(text: &str) -> (&str, &str) {
 
 /// 定義へ移動の結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Definition {
     /// 定義の位置（本文か、`#include` で読み込んだもの）。読み込んだものの名前は
     /// [`Analysis::source_name`] で引く。
@@ -161,6 +166,7 @@ pub(super) fn definition_at(a: &Analysis, byte: usize) -> Option<Definition> {
             .iter()
             .find(|d| d.name == name)
             .map(|d| d.span),
+        DefKind::Fm => ast.fm_defs.iter().find(|d| d.name == name).map(|d| d.span),
         DefKind::Shot => ast.shots.iter().find(|d| d.name == name).map(|d| d.span),
         DefKind::Bus => ast.buses.iter().find(|d| d.name == name).map(|d| d.span),
         DefKind::Mark => a.tokens.iter().find_map(|t| {
@@ -176,6 +182,7 @@ pub(super) fn definition_at(a: &Analysis, byte: usize) -> Option<Definition> {
 
 /// 曲の中の 1 つの音：どのトラックで、いつからいつまで鳴るか、ソースのどこが生んだか。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct NoteTime {
     /// トラックの番号（[`crate::Song::tracks`] の添字）。
     pub track: u8,

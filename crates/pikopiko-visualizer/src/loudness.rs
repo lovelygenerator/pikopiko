@@ -81,6 +81,7 @@ impl Biquad {
 
 /// ラウドネスの測定値。値がないものは [`f32::NEG_INFINITY`]。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Levels {
     /// 瞬間のラウドネス（直近 400 ミリ秒、LUFS）。
     pub momentary: f32,
@@ -89,6 +90,12 @@ pub struct Levels {
     /// 統合のラウドネス（始めから、ゲートつき、LUFS）。
     pub integrated: f32,
 }
+
+crate::with_setters!(impl Levels {
+    with_momentary => momentary: f32,
+    with_short_term => short_term: f32,
+    with_integrated => integrated: f32,
+});
 
 impl Default for Levels {
     fn default() -> Self {

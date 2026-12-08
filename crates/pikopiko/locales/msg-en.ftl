@@ -75,9 +75,11 @@ diag-E0223-unreadable = Cannot read `{ $word }` (a step is `{ $value_name }` or 
 diag-E0223-vib-count = Write vibrato as `@vib name = delay speed depth` with three numbers (delay in frames, speed in 0.1 Hz, depth in cents)
 diag-E0223-vib-not-number = Cannot read `{ $word }` (write the { $label } as a number)
 diag-E0223-wave-count = A waveform is `@wave name = v0 v1 … v31`: exactly { $need } numbers are needed (found { $count })
+diag-E0223-fm-count = An FM tone is `@fm name = ALG FB / AR DR SR RR SL TL KS ML DT AM / …` (4 operators): exactly { $need } numbers are needed (found { $count })
 diag-E0223-wavetable-count = A wavetable is `@wavetable name = wave1 wave2 …`: list { $min } to { $max } `@wave` names (found { $count })
 diag-E0223-wavetable-not-name = `{ $word }` cannot be read as a `@wave` name (list `@wave` names after `@wavetable`)
 diag-E0223-wave-not-number = Cannot read `{ $word }` (write each waveform value as an integer from -128 to 127)
+diag-E0223-fm-not-number = Cannot read `{ $word }` (write each FM tone value as a whole number; `/` may separate the operators)
 diag-E0224-reserved = `off` is reserved for clearing and cannot be used in a definition
 diag-E0225-count = Write portamento with two notes ({ $count } found). Example: `{"{"}c e{"}"}4`
 diag-E0225-count-tuplet = Write portamento `{"{"} {"}"}` with two notes ({ $count } found). For a tuplet, use lengths instead of `{"{"} {"}"}` (for this length: `{ $example }`)
@@ -93,9 +95,10 @@ diag-E0226-too-few = Write a chord with two or more notes ({ $count } found). Fo
 diag-E0226-too-many = A chord can have at most { $max } notes ({ $count } found). Use separate tracks
 diag-E0226-unclosed = `'` is not closed (write a chord as `'c e g'4` and close it with `'` on the same line)
 diag-E0227-backtick = Enclose chords in single quotes (`'c e g'4`). Backquotes are not allowed
-diag-E0228-sample = `#sample` needs a slot, a path in `"` and optionally the root key (MIDI note number 0-127), like `#sample 0 "kick.wav" 60`
+diag-E0228-sample = `#sample` needs a slot, a path in `"`, and optionally the root key (MIDI note number 0-127) and loop points (`loop=start,end`, `loop=start` or `loop=off`), like `#sample 0 "kick.wav" 60`
 diag-E0228-swing = The value of `#swing` and `@swing` is `unit percent` (unit 8 or 16; percent is the share of the pair taken by the first note, 50-75; 50 means straight). Example: `#swing 8 62`
 diag-E0228-sample-slot = The slot of `#sample` is 0 to { $max }
+diag-E0228-sample-on = No synth handles track { $track } in `#sample … on={ $track }` (name a track inside the range of one of the ranged `#synth` lines)
 diag-E0228-wavetable = `#wavetable` needs a slot and a path in `"` (optionally followed by `frame=points per cycle` and `norm=0`), like `#wavetable 0 "growl.wav"`
 diag-E0228-wavetable-slot = The slot of `#wavetable` is 0 to { $max }
 diag-E0228-wavetable-key = `{ $key }` cannot be used with `#wavetable` (only `frame=points per cycle`, `morph=1`, `2`, `4` or `8`, `extract=2` to `256`, and `norm=0` or `norm=1`)
@@ -142,6 +145,7 @@ diag-E0301-transpose = Value { $sign }{ $value } of transpose `k` is out of rang
 diag-E0301-value = Value { $value } of `{ $cmd }` is out of range ({ $min }–{ $max })
 diag-E0301-vib = Vibrato { $label } { $value } is out of range ({ $min }–{ $max })
 diag-E0301-wave = Waveform value { $value } is out of range ({ $min }–{ $max })
+diag-E0301-fm = FM tone value { $field } = { $value } is out of range ({ $min }–{ $max })
 diag-E0302-default-dots = Dots ({ $dots }) on the default length of { $ticks } ticks are too fine to express (whole note = 1920)
 diag-E0302-dots = Dots ({ $dots }) on a 1/{ $value } note are too fine to express
 diag-E0302-length = Length { $value } cannot be used (it must be at most { $max } and divide { $whole }: 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64 and so on; septuplets are 28, nonuplets 36)
@@ -194,6 +198,14 @@ diag-E0504-mix = The track mixer has no value `{ $name }`
 diag-E0505-unknown = Synth `{ $synth }` has no tone @{ $value } (available: { $tones })
 diag-E0506-too-many = Synth `{ $synth }` can play up to { $max } notes at once per track (the chord has { $count }). Use separate tracks with one note each
 diag-E0506-mono = Synth `{ $synth }` plays one note at a time per track (the chord has { $count }). Use separate tracks with one note each, or play it as an arpeggio (broken chord)
+diag-E0507-range-twice = `#synth` takes one track range (`{ $range }` is a second one)
+diag-E0507-range-order = Track range `{ $range }` runs backwards. Write the earlier name first (for example `A-F`)
+diag-E0507-mixed = `#synth` without a track range plays every track, so it cannot be combined with other `#synth` lines. Give each `#synth` a range (for example `#synth fm4 A-F` and `#synth sn76489 G-J`)
+diag-E0507-count = A song can use up to { $max } synths
+diag-E0507-overlap = This track range overlaps the `#synth` on line { $line }
+diag-E0507-unassigned = Track `{ $name }` is not in the range of any `#synth`. Add it to a range
+diag-E0507-mixer = `#bus` and `#out` cannot be used yet in a song with more than one synth
+diag-E0503-range = Synth `{ $synth }` has { $max } channels, but the range `{ $range }` has { $count } tracks
 diag-E0604-not-wav = `{ $path }` is not a WAV file (RIFF / WAVE)
 diag-E0604-unsupported = `{ $path }` has an unsupported WAV format (format { $format }, { $bits } bits; integer PCM 8/16/24/32 bit and 32-bit float are supported)
 diag-E0604-no-channels = `{ $path }` has no channels
@@ -220,6 +232,7 @@ diag-E0601-unavailable = Cannot include `{ $path }` (`#include` is not available
 diag-E0601-library-none = Cannot include `{ $path }` (no synth with a built-in tone library; build with an extension synth feature)
 diag-E0601-library-synth = No tone library for the synth of `{ $path }` (available: { $names })
 diag-E0601-library-file = There is no tone library `{ $path }` (available: { $names })
+diag-E0601-sample-builtin = There is no built-in recording `{ $path }` (available: { $names })
 diag-E0602-self = `{ $path }` includes itself (circular)
 diag-E0602-too-deep = `#include` is nested too deeply (up to { $max } levels)
 diag-E0603-directive = An included file cannot contain `#{ $head }` (only definitions and `#include` are allowed)
@@ -233,9 +246,12 @@ diag-W0105-unused-duty = Tone envelope `@duty { $name }` is not used
 diag-W0105-unused-detune = Detune `@detune { $name }` is not used
 diag-W0105-unused-vib = Vibrato `@vib { $name }` is not used
 diag-W0105-unused-wave = Waveform `@wave { $name }` is not used
+diag-W0105-unused-fm = FM tone `@fm { $name }` is not used
 diag-W0105-unused-wavetable = Wavetable `@wavetable { $name }` is not used
 diag-W0115-slot = `%gr_src={ $value }` reads grains from sample slot { $slot }, but no `#sample` is registered there, so the granular effect plays nothing (register one with `#sample { $slot } "file.wav"`)
+diag-W0115-pcm = `@{ $tone }` selects recording slot { $tone }, but no `#sample` is registered there, so it plays nothing (register one with `#sample { $tone } "file.wav"`)
 diag-W0116-wave = Synth `{ $synth }` has no wave memory, so `@wave` changes nothing; use a synth with one (`scc`, `dmg`, `basic` `@5`, `va` `@13`)
+diag-W0116-fm = Synth `{ $synth }` has no FM tones, so `@fm` changes nothing; use it with `fm4`
 diag-W0116-wavetable = Synth `{ $synth }` has no wavetables, so `@wavetable` changes nothing; use it with `va` `@13`
 diag-W0117-unsupported = Synth `{ $synth }` cannot have layers, so `@layer2` and `@layer3` have no effect
 diag-W0118-unused = Layer `{ $name }` is defined but never used
@@ -245,6 +261,9 @@ diag-W0120-mix = Synth `{ $synth }` does not use the track mixer yet, so `%mix.n
 diag-W0120-out = Synth `{ $synth }` does not use the track mixer, so `#out` is ignored
 diag-W0121-unused = The bus `{ $name }` is not used (no track sends to it with `%bus={ $name }`)
 diag-W0122-binary = The binary for microcontrollers does not use track mixer values, `#bus` or `#out` (synth `{ $synth }` mixes the channels itself)
+diag-W0123-fm = The feedback of `@fm { $name }` is 7, which is noisy and sounds like distortion (use 6 or less unless you want noise)
+diag-W0124-peak = The peak of section { $section } (from bar { $bar }) is { $peak } dB: the sound is clipping or about to clip (lower the volume `v`)
+diag-W0124-peak-bar = The peak of the section from bar { $bar } is { $peak } dB: the sound is clipping or about to clip (lower the volume `v`)
 diag-W0114-duty = Synth `{ $synth }` does not select the pulse width or waveform by tone number, so `@duty` switches to other tones instead of animating the timbre
 diag-W0106-buzz = With `%env=1` the envelope repeats at about { $hz } Hz (`%env_shape={ $shape }` `%env_period={ $period }`), so the pitch is set by the envelope (buzz sound) and { $what } has almost no effect
 diag-W0106-unpitched = Tone `@{ $tone }` of synth `{ $synth }` ({ $tone_desc }) has no pitch, so { $what } has no effect
@@ -264,6 +283,7 @@ diag-W0501-outside = Synth `{ $synth }` cannot play this pitch ({ $note }) corre
 term-arpeggio = arpeggio
 term-duty = tone envelope (`@duty`)
 term-wave = waveform (`@wave`)
+term-fm = FM tone (`@fm`)
 term-cent-value = cents
 term-cents = cents
 term-delay = delay

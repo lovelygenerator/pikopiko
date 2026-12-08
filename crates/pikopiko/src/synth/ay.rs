@@ -113,6 +113,7 @@ pub const AY_3_8912: SynthSpec = SynthSpec {
     unpitched_tones: &[1],
     duty_tones: false,
     wave_memory: false,
+    fm_patches: false,
     params: chip_params!(PARAMS),
     options: OPTIONS_AY,
     presets: &[],
@@ -142,6 +143,7 @@ pub const YM2149: SynthSpec = SynthSpec {
     unpitched_tones: &[1],
     duty_tones: false,
     wave_memory: false,
+    fm_patches: false,
     params: chip_params!(PARAMS),
     options: OPTIONS_YM,
     presets: &[],
@@ -168,13 +170,10 @@ pub fn ay_config(variant: AyVariant, cfg: &SynthConfig) -> AyConfig {
         AyVariant::Ay => AyConfig::ay(),
         AyVariant::Ym => AyConfig::ym(),
     };
-    AyConfig {
-        variant,
-        clock_hz: cfg.get_u32("clock").unwrap_or(base.clock_hz),
-        pan: match cfg.get("pan") {
+    base.with_clock_hz(cfg.get_u32("clock").unwrap_or(base.clock_hz))
+        .with_pan(match cfg.get("pan") {
             Some("abc") => Pan::Abc,
             Some("acb") => Pan::Acb,
             _ => Pan::Mono,
-        },
-    }
+        })
 }

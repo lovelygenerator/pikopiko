@@ -178,7 +178,7 @@ fn demos_compile_without_diagnostics() {
     for src in DEMOS.into_iter().filter(|s| synths_available(s)) {
         let (song, diags) = pikopiko::synth::compile(src);
         assert!(diags.is_empty(), "{diags:?}");
-        assert_eq!(song.unwrap().synth.name, "va");
+        assert_eq!(song.unwrap().primary_synth().name, "va");
     }
 }
 
@@ -229,7 +229,11 @@ fn bpm_option_is_gone() {
 
 #[test]
 fn delay_and_tail_follow_the_song_tempo() {
-    let cfg = pikopiko::synth::compile("#synth va\nA c").0.unwrap().synth;
+    let cfg = pikopiko::synth::compile("#synth va\nA c")
+        .0
+        .unwrap()
+        .synths
+        .remove(0);
     let mut synth = (VA.create)(&cfg, 48_000, 1);
     synth.set_param(0, param::DLY, 50);
     synth.set_tempo(120_000);

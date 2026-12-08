@@ -4,20 +4,15 @@ use pikopiko::composer::energy::energy_curve;
 use pikopiko::{compile_with, CompileOptions, SynthSpec};
 
 /// 和音を書けるテスト用の音源。
-const POLY: SynthSpec = SynthSpec {
-    texts: &[],
-    name: "poly",
-    aliases: &[],
-    polyphony: 8,
-    ..pikopiko::synth::BASIC
-};
+const POLY: SynthSpec = pikopiko::synth::BASIC
+    .with_texts(&[])
+    .with_name("poly")
+    .with_aliases(&[])
+    .with_polyphony(8);
 
 fn song(src: &str) -> pikopiko::Song {
     let synths = [&pikopiko::synth::BASIC, &POLY];
-    let opts = CompileOptions {
-        synths: &synths,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_synths(&synths);
     let (s, d) = compile_with(src, &opts);
     s.unwrap_or_else(|| panic!("{src}\n{d:?}"))
 }

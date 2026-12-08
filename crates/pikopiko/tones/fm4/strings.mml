@@ -1,0 +1,4 @@
+; fm4 の音色集：strings（#include "@fm4/strings"）。o4 前後のストリングス（ゆっくりのアタック）
+; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
+@fm fm4_strings = 4 3 /  9  0  0  6  0 30  0  1  3  0 / 10  1  0  6  1  4  0  1  3  0 /  9  0  0  6  0 30  0  1  7  0 / 10  1  0  6  1  4  0  1  7  0
+$fm4_strings = @fm fm4_strings @vib off @arp off @detune off

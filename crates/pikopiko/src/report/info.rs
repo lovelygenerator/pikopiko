@@ -4,6 +4,7 @@ use crate::compiler::song::{EventKind, Song, DEFAULT_TEMPO_MILLI};
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct TrackInfo {
     pub name: String,
     /// 鳴らす音の数（タイでつないだ音は1つと数える）。
@@ -24,6 +25,7 @@ pub struct TrackInfo {
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct SongInfo {
     /// 使う音源の名前。
     pub synth: String,
@@ -73,6 +75,7 @@ pub struct SongInfo {
 /// ショットの情報。
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct ShotInfo {
     pub name: String,
     /// 中身を鳴らす音源の名前。
@@ -93,6 +96,7 @@ fn is_common_time(m: &crate::compiler::song::Meter) -> bool {
 /// マーカーの位置。
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct MarkerInfo {
     pub name: String,
     pub tick: u64,
@@ -103,6 +107,7 @@ pub struct MarkerInfo {
 /// 推定した調（[`crate::composer::analysis::song_key`]）。
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct KeyInfo {
     /// `C major`、`F# minor` など。
     pub name: String,
@@ -172,8 +177,10 @@ pub fn describe(song: &Song) -> SongInfo {
 }
 
 /// 曲の概要。`synths` から曲の音源の説明を探し、音の高さを持たない音色の音を調の推定から除く。
+///
+/// 音源を組み合わせた曲では、音源の名前を `+` でつなぎ（`fm4+sn76489`）、調の推定には最初の音源の説明を使う。
 pub fn describe_with(song: &Song, synths: &[&crate::SynthSpec]) -> SongInfo {
-    let spec = crate::synth::find(synths, &song.synth.name);
+    let spec = crate::synth::find(synths, &song.primary_synth().name);
     let mut tracks: Vec<TrackInfo> = song
         .tracks
         .iter()
@@ -254,7 +261,8 @@ pub fn describe_with(song: &Song, synths: &[&crate::SynthSpec]) -> SongInfo {
             | EventKind::Detune(_)
             | EventKind::Arp(_)
             | EventKind::Duty(_)
-            | EventKind::Wave(_) => {}
+            | EventKind::Wave(_)
+            | EventKind::FmPatch(_) => {}
             EventKind::Portamento { cents, .. } => {
                 // 着く先の音も音域に入れる
                 let key = (last_key[ti] as i32 + cents as i32 / 100).clamp(0, 127) as u8;
@@ -294,7 +302,12 @@ pub fn describe_with(song: &Song, synths: &[&crate::SynthSpec]) -> SongInfo {
         t.highest_note = t.highest_key.map(key_name);
     }
     SongInfo {
-        synth: song.synth.name.clone(),
+        synth: song
+            .synths
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>()
+            .join("+"),
         ppq: song.ppq,
         length_ticks: song.length_ticks,
         duration_secs: ticks_to_secs(song, song.length_ticks),
@@ -325,7 +338,7 @@ pub fn describe_with(song: &Song, synths: &[&crate::SynthSpec]) -> SongInfo {
             .enumerate()
             .map(|(i, s)| ShotInfo {
                 name: s.name.clone(),
-                synth: s.song.synth.name.clone(),
+                synth: s.song.primary_synth().name.clone(),
                 secs: ticks_to_secs(&s.song, s.song.length_ticks),
                 duck: s.duck,
                 count: song

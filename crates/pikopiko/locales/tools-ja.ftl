@@ -28,6 +28,7 @@ tool-param-params = パラメータの名前 → 値（`%名前=値` の値）�
 tool-param-includes = `#include "名前"` で読ませる共有の定義（名前 → MML の本文）。サーバーはファイルを読まないので、読ませたいものはここに渡す。渡していない名前を `#include` すると E0601。
 tool-param-eq = 書き出す前にかける出力の EQ。ゲームが鳴らすときにかける補正と同じもの（`small-speaker` は小さいスピーカーで鳴らない低音を削る、`subsonic` は 30Hz より下を削る、`famicom` はファミコンの出力回路を模す。または `lowcut:150`・`highshelf:8000:-3`・`peak:2500:-4:1.5` のようなバンドを `,` でつなぐ。6 個まで）。stats は EQ の後で測る。省略すると補正なし。
 tool-param-loops = ループ点（`*`、なければ頭）へ戻る回数（0〜8）。BGM の試聴用。省略すると 0（1回だけ）。
+tool-param-peak = `true` なら曲を書き出し、音割れしている（しそうな）区間も警告にする（W0124。区間の最大値が -0.3dB を超えたら）。書き出すので遅くなる。省略すると `false`。
 tool-param-mml = MML の全文。
 tool-param-format = ファイルの形式。measure_tone（試聴）は `wav` か `mp3`（省略すると `wav`。WAV を読めない再生アプリで聴くときは `mp3`）。render_mml は `wav`（既定）・`vgm`・`vgz`（gzip した VGM）。VGM は ay-3-8912 / ym2149 の曲のレジスタの書き込みの記録で、音は作らないので stats と sections は返さず、sample_rate・loops・eq・include_audio は使わない。
 tool-param-name = ファイル名（拡張子なし、英数字・`_`・`-` の 64 文字まで）。省略すると入力から決まる名前（同じ入力なら同じファイルに書く）。

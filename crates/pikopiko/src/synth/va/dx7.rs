@@ -59,6 +59,7 @@ pub struct Dx7Voice {
 
 /// DX7 のデータを読めなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Dx7Error {
     /// DX7 のバルクダンプ・1 ボイスのダンプ・詰めた 1 ボイスのどれでもない（大きさや SysEx の頭が合わない）。
     Unrecognized,

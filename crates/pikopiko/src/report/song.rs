@@ -29,6 +29,7 @@ const MIN_SECTION_SECS: f64 = 0.5;
 /// 1 つの区間の数値。
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Section {
     /// 区間の名前（始まりの `@mark` の名前。なければ `bar N`）。
     pub name: String,
@@ -49,6 +50,7 @@ pub struct Section {
 /// 区間の数値。[`ToneMetrics`] から、曲の区間に意味のあるものだけを取り出した。
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct SectionMetrics {
     /// 音量（短期ラウドネスに近い値、dB）。
     #[cfg_attr(feature = "serde", serde(serialize_with = "round1"))]
@@ -87,6 +89,7 @@ impl From<&ToneMetrics> for SectionMetrics {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum NoteKind {
     /// 隣り合う区間の音量差が [`LOUD_JUMP_DB`] 以上。
     LoudJump,
@@ -99,6 +102,7 @@ pub enum NoteKind {
 /// 注意 1 つ。`section` は [`SongReport::sections`] の添字。
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Note {
     pub kind: NoteKind,
     pub section: usize,
@@ -110,6 +114,7 @@ pub struct Note {
 /// 曲全体の報告。
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct SongReport {
     /// 曲全体を測った数値。
     pub total: SectionMetrics,
@@ -130,6 +135,7 @@ pub struct SongReport {
 /// （`%gain` を直す手がかり。自動で書き換えはしない）。
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct TrackLevel {
     /// トラックの名前。
     pub name: String,
@@ -202,6 +208,69 @@ pub fn section_starts(song: &Song) -> Vec<(u64, String)> {
         }
     }
     starts
+}
+
+/// 書き出した音で最大値が [`PEAK_LIMIT_DB`] を超える区間ごとに、音割れの警告（W0124）を作る。
+///
+/// 何のためにあるか：音割れは音の重なり方で決まるので、解析だけでは分からない。`pikopiko check --peak` と
+/// MCP の `check_mml`（`peak`）が、書き出した音を [`analyze`] で区間に分けて測り、ほかの診断と同じ形で
+/// 知らせる。位置は、その区間で最初に大きく鳴った所に近い音符（区間の中で、最大値に届いた時刻より前の
+/// 最後の音符。なければ区間の最初の音符）で、曲の本文の位置だけを使う。
+pub fn peak_warnings(
+    song: &Song,
+    samples: &[[f32; 2]],
+    sample_rate: u32,
+) -> Vec<crate::Diagnostic> {
+    use crate::compiler::diagnostic::{codes, Diagnostic};
+    use crate::compiler::song::EventKind;
+    let report = analyze(song, samples, sample_rate);
+    let sr = f64::from(sample_rate.max(1));
+    let mut out = Vec::new();
+    for note in report
+        .notes
+        .iter()
+        .filter(|n| n.kind == NoteKind::NearClipping)
+    {
+        let s = &report.sections[note.section];
+        let end_tick = report
+            .sections
+            .get(note.section + 1)
+            .map_or(song.length_ticks, |n| n.start_tick);
+        // 区間の中で最大値に届いた時刻
+        let from = (s.start_secs * sr) as usize;
+        let to = ((s.start_secs + s.secs) * sr) as usize;
+        let slice = &samples[from.min(samples.len())..to.min(samples.len())];
+        let peak_at = slice
+            .iter()
+            .position(|f| f[0].abs().max(f[1].abs()) >= 10f32.powf(PEAK_LIMIT_DB / 20.0))
+            .unwrap_or(0);
+        let secs = s.start_secs + peak_at as f64 / sr;
+        let notes_in = song.events.iter().filter(|e| {
+            matches!(e.kind, EventKind::NoteOn { .. } | EventKind::Chord { .. })
+                && e.span.is_main()
+                && e.tick >= s.start_tick
+                && e.tick < end_tick
+        });
+        let span = notes_in
+            .clone()
+            .rfind(|e| super::info::ticks_to_secs(song, e.tick) <= secs)
+            .or_else(|| notes_in.clone().next())
+            .map_or_else(Default::default, |e| e.span);
+        let peak = format!("{:.1}", s.metrics.peak_db);
+        // `@mark` のない区間（`bar N`）は小節の番号だけで言う
+        let message = if s.name.starts_with("bar ") {
+            crate::msg!("W0124-peak-bar", bar = s.start_bar, peak = peak)
+        } else {
+            crate::msg!(
+                "W0124-peak",
+                section = s.name.clone(),
+                bar = s.start_bar,
+                peak = peak
+            )
+        };
+        out.push(Diagnostic::warning(codes::PEAK_CLIPPING, span, message));
+    }
+    out
 }
 
 /// 書き出したサンプル列 `samples`（`song` を `sample_rate` で鳴らしたもの。余韻を含んでよい）を、

@@ -36,11 +36,9 @@ fn write_table(d: &Path, file: &str, frames: usize) {
 }
 
 fn compile(src: &str, files: Option<&Files>) -> (Option<pikopiko::Song>, Vec<String>) {
-    let opts = CompileOptions {
-        synths: pikopiko::synth::ALL,
-        include: files.map(|f| f as &dyn pikopiko::compiler::include::Include),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default()
+        .with_synths(pikopiko::synth::ALL)
+        .with_include(files.map(|f| f as &dyn pikopiko::compiler::include::Include));
     let (song, diags) = pikopiko::compile_with(src, &opts);
     (song, diags.iter().map(|d| d.code.to_string()).collect())
 }
@@ -74,7 +72,7 @@ fn an_imported_table_plays_and_wt_pos_moves_through_its_frames() {
     let (song, codes) = compile(&src(0), Some(&files));
     assert!(codes.is_empty(), "{codes:?}");
     let song = song.unwrap();
-    assert_eq!(song.synth.wavetables.len(), 1);
+    assert_eq!(song.primary_synth().wavetables.len(), 1);
     let dark = pikopiko::synth::render(&song, SR, 0);
     assert!(rms(&dark, 0.1, 0.8) > 0.02);
     let (bright, _) = compile(&src(100), Some(&files));

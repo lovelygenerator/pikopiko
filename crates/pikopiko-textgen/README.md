@@ -11,7 +11,7 @@ pikopiko の各クレートが `build.rs` から使う部品。クレートの `
 
 ```toml
 [build-dependencies]
-pikopiko-textgen = "0.2"
+pikopiko-textgen = "0.3"
 ```
 
 ```rust,ignore

@@ -50,8 +50,12 @@ hook_only_notes() {
 
 # 公開リポジトリへ書き出すファイルに、公開しない文書への参照・個人の情報が無いこと
 # （書き出しの道具は開発用のリポジトリにだけある）。履歴に残さないよう、コミットのときに確かめる。
+# 設定 publish.toml があり shipgate が入っていればそれで、なければ書き出しのスクリプトで確かめる。
 hook_export_check() {
-  if [ -f tools/export-public.sh ]; then
+  if [ -f publish.toml ] && command -v shipgate >/dev/null 2>&1; then
+    hook_step "書き出す物の禁止語（shipgate）"
+    shipgate check --quiet
+  elif [ -f tools/export-public.sh ]; then
     hook_step "書き出す物の禁止語"
     sh tools/export-public.sh --check
   fi
@@ -108,7 +112,7 @@ hook_push_checks() {
   # no_std ターゲットが入っていれば、ランタイム層をビルドして確かめる（公開リポジトリの CI では必ず行う）
   if rustup target list --installed 2>/dev/null | grep -q thumbv6m-none-eabi; then
     hook_step "no_std（thumbv6m-none-eabi）"
-    cargo build -p pikopiko-runtime --no-default-features --features ay,buzzer,sn76489,apu2a03,scc,dmg,sfx,libm --target thumbv6m-none-eabi --quiet
+    cargo build -p pikopiko-runtime --no-default-features --features ay,buzzer,sn76489,apu2a03,scc,dmg,fm4,pcm,sfx,libm --target thumbv6m-none-eabi --quiet
   fi
   # 翻訳ファイル（.ftl）の検査。ftl-check が入っていなければ飛ばす
   # 入れ方：cargo install --locked --git https://github.com/lovelygenerator/ftl-check --tag v0.1.0

@@ -56,6 +56,9 @@ pub enum Command {
         /// Print JSON
         #[arg(long)]
         json: bool,
+        /// Also render the song and warn about sections that clip (W0124)
+        #[arg(long)]
+        peak: bool,
     },
     /// Tidy whitespace and wrap long lines (the song's output never changes)
     Fmt {

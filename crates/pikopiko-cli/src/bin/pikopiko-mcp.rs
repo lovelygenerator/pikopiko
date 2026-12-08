@@ -74,7 +74,7 @@ fn http_options(cli: &McpCli, texts: &Texts) -> Result<Option<HttpParams>, Strin
     }
     #[cfg(feature = "mcp-http")]
     {
-        use pikopiko_cli::mcp::http::{HttpOptions, HttpOptionsError, DEFAULT_MAX_CONCURRENCY};
+        use pikopiko_cli::mcp::http::{HttpOptions, DEFAULT_MAX_CONCURRENCY};
         let addr_value = Arg::from(addr.as_str());
         let sock: std::net::SocketAddr = addr.parse().map_err(|_| {
             texts.tr_args("mcp-err-bad-http-addr", &[("value", addr_value.clone())])
@@ -92,21 +92,17 @@ fn http_options(cli: &McpCli, texts: &Texts) -> Result<Option<HttpParams>, Strin
             .token
             .clone()
             .or_else(|| std::env::var("PIKOPIKO_MCP_TOKEN").ok());
-        let opts = HttpOptions {
-            addr: sock,
-            token,
-            allowed_hosts: cli.allow_host.clone(),
-            max_concurrency,
-        };
-        opts.validate().map_err(|e| match e {
-            HttpOptionsError::TokenRequired => {
-                texts.tr_args("mcp-err-http-token-required", &[("addr", addr_value)])
-            }
-            HttpOptionsError::EmptyToken => texts.tr("mcp-err-http-empty-token"),
-            HttpOptionsError::BadConcurrency => texts.tr_args(
-                "mcp-err-bad-concurrency",
-                &[("value", Arg::from(max_concurrency.to_string().as_str()))],
-            ),
+        let opts = HttpOptions::new(sock, max_concurrency)
+            .with_token(token)
+            .with_allowed_hosts(cli.allow_host.clone());
+        opts.validate().map_err(|e| {
+            texts.tr_args(
+                &format!("mcp-err-{}", e.key()),
+                &[
+                    ("addr", addr_value),
+                    ("value", Arg::from(max_concurrency.to_string().as_str())),
+                ],
+            )
         })?;
         Ok(Some(opts))
     }
@@ -143,10 +139,7 @@ fn run_http(
 
 /// 引数からサーバーの設定を作る。`--max-seconds` は正の数だけ（誤りは使い方の誤り）。
 fn config(cli: McpCli, texts: &Texts) -> Result<Config, String> {
-    let mut config = Config {
-        lang: texts.lang(),
-        ..Config::default()
-    };
+    let mut config = Config::default().with_lang(texts.lang());
     if let Some(dir) = cli.out_dir {
         config.out_dir = dir;
     }
@@ -172,7 +165,7 @@ fn config(cli: McpCli, texts: &Texts) -> Result<Config, String> {
     }
     let synths_env = std::env::var_os("PIKOPIKO_SYNTHS");
     pikopiko_cli::synthdefs::register_all(&cli.synth_def, synths_env.as_deref()).map_err(|e| {
-        let (key, vals) = e.parts(|io| texts.io_error(io));
+        let (key, vals) = e.parts(|io| texts.io_error(io), |d| texts.error(d));
         let args: Vec<(&str, Arg)> = vals
             .iter()
             .map(|(k, v)| (*k, Arg::from(v.as_str())))
@@ -181,34 +174,12 @@ fn config(cli: McpCli, texts: &Texts) -> Result<Config, String> {
     })?;
     let env = std::env::var_os("PIKOPIKO_TONES");
     config.tones = pikopiko_cli::tones::load_all(&cli.tones, env.as_deref()).map_err(|e| {
-        use pikopiko_cli::tones::TonesError;
-        match e {
-            TonesError::Read(p, e) => texts.tr_args(
-                "mcp-err-tones-read",
-                &[
-                    ("path", Arg::from(p.display().to_string().as_str())),
-                    ("error", Arg::from(texts.io_error(&e).as_str())),
-                ],
-            ),
-            TonesError::BadToml(p) => texts.tr_args(
-                "mcp-err-tones-toml",
-                &[("path", Arg::from(p.display().to_string().as_str()))],
-            ),
-            TonesError::Field(p, f) => texts.tr_args(
-                "mcp-err-tones-field",
-                &[
-                    ("path", Arg::from(p.display().to_string().as_str())),
-                    ("field", Arg::from(f)),
-                ],
-            ),
-            TonesError::BadName(p, n) => texts.tr_args(
-                "mcp-err-tones-name",
-                &[
-                    ("path", Arg::from(p.display().to_string().as_str())),
-                    ("name", Arg::from(n.as_str())),
-                ],
-            ),
-        }
+        let (key, vals) = e.parts(|io| texts.io_error(io));
+        let args: Vec<(&str, Arg)> = vals
+            .iter()
+            .map(|(k, v)| (*k, Arg::from(v.as_str())))
+            .collect();
+        texts.tr_args(&format!("mcp-err-tones-{key}"), &args)
     })?;
     Ok(config)
 }

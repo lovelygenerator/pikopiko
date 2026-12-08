@@ -50,9 +50,13 @@ pub mod param {
     pub const ALIAS: u8 = 3;
 }
 
-/// パン位置の範囲（0〜`PAN_MAX`、中央は `PAN_CENTER`）。
-pub const PAN_MAX: u8 = 16;
-pub const PAN_CENTER: u8 = 8;
+use super::common::{mix, spread};
+/// パン位置の範囲（0〜`PAN_MAX`、中央は `PAN_CENTER`）。チップの音源の共通の部品（[`super::common`]）を
+/// この音源の名前でも使えるように出し直す。
+pub use super::common::{PAN_CENTER, PAN_MAX};
+
+/// 各チャンネルの出力に掛ける倍率（4 チャンネルを足しても大きくなりすぎないように）。
+const CHANNEL_GAIN: f32 = 0.3;
 
 /// ノイズの既定の周期の選び方（`%noise_rate` の既定）。
 const DEFAULT_NOISE_RATE: u8 = 1;
@@ -79,24 +83,31 @@ const LEVELS: [f32; 16] = [
     0.0,
 ];
 
-/// パン位置から左右の音量（バランス方式：中央は左右とも 1.0、端へ寄せると反対側だけが下がる）。
-fn pan_gains(pos: u8) -> (f32, f32) {
-    let p = pos.min(PAN_MAX) as f32;
-    let c = PAN_CENTER as f32;
-    (((PAN_MAX as f32 - p) / c).min(1.0), (p / c).min(1.0))
-}
-
 /// 生成時の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Sn76489Config {
     pub clock_hz: u32,
 }
 
-impl Default for Sn76489Config {
-    fn default() -> Self {
-        Sn76489Config {
+impl Sn76489Config {
+    /// 既定の設定（[`DEFAULT_CLOCK_HZ`]）。`Default` と同じで、`const` で使える。
+    pub const fn new() -> Self {
+        Self {
             clock_hz: DEFAULT_CLOCK_HZ,
         }
+    }
+
+    /// クロック周波数（Hz）。
+    pub const fn with_clock_hz(mut self, clock_hz: u32) -> Self {
+        self.clock_hz = clock_hz;
+        self
+    }
+}
+
+impl Default for Sn76489Config {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -427,25 +438,13 @@ impl Synth for Sn76489Synth {
 
     fn next(&mut self, audible: u32) -> [f32; 2] {
         let out = self.channel_out(audible);
-        // 各チャンネルを 0.3 倍してから、パン位置に応じて左右に振り分ける。
-        let g = 0.3;
-        let mut l = 0.0f32;
-        let mut r = 0.0f32;
-        for (i, s) in out.iter().enumerate() {
-            let (gl, gr) = pan_gains(self.pans[i]);
-            l += s * g * gl;
-            r += s * g * gr;
-        }
-        [l, r]
+        mix(&out, self.pans, CHANNEL_GAIN)
     }
 
     fn next_tracks(&mut self, audible: u32, dst: &mut [[f32; 2]]) -> bool {
         // `next` と同じ音を、パンを掛けたまま混ぜずにチャンネルごとに出す
         let out = self.channel_out(audible);
-        for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(self.pans.iter()) {
-            let (gl, gr) = pan_gains(*pan);
-            *d = [s * 0.3 * gl, s * 0.3 * gr];
-        }
+        spread(&out, self.pans, CHANNEL_GAIN, dst);
         true
     }
 }

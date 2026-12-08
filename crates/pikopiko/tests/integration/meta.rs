@@ -15,16 +15,12 @@ fn reads_the_five_directives() {
         "#title  Stage 1 ; コメントは入らない\n#composer 作曲者\n#copyright (c) 2026 X\n#artist 編曲者\n#comment 1 行目\n#comment 2 行目\nA c",
     )
     .unwrap();
-    assert_eq!(
-        song.meta,
-        SongMeta {
-            title: Some("Stage 1".into()),
-            composer: Some("作曲者".into()),
-            copyright: Some("(c) 2026 X".into()),
-            artist: Some("編曲者".into()),
-            comment: Some("1 行目\n2 行目".into()),
-        }
-    );
+    let m: &SongMeta = &song.meta;
+    assert_eq!(m.title.as_deref(), Some("Stage 1"));
+    assert_eq!(m.composer.as_deref(), Some("作曲者"));
+    assert_eq!(m.copyright.as_deref(), Some("(c) 2026 X"));
+    assert_eq!(m.artist.as_deref(), Some("編曲者"));
+    assert_eq!(m.comment.as_deref(), Some("1 行目\n2 行目"));
     assert_eq!(describe(&song).meta, song.meta);
 }
 
@@ -53,10 +49,7 @@ fn errors() {
 
 #[test]
 fn classic_reads_uppercase_and_skips_others() {
-    let opts = CompileOptions {
-        dialect: Dialect::CLASSIC,
-        ..Default::default()
-    };
+    let opts = CompileOptions::default().with_dialect(Dialect::CLASSIC);
     let (song, diags) = compile_with("#TITLE Old Song\n#Composer X\n#PROGRAMER Y\nA C D", &opts);
     let song = song.unwrap();
     assert_eq!(song.meta.title.as_deref(), Some("Old Song"));

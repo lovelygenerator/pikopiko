@@ -385,8 +385,19 @@ impl<const CH: usize, const K: usize> Interrupt<CH, K> {
                 synth.set_wave(c, &w);
             }
         }
+        // FM 音源の音色は、音色の番号より前に書いていれば先に戻し、番号で上書きされるようにする
+        if !sh.patch_after_tone {
+            if let Some(p) = sh.patch {
+                synth.set_patch(c, &p);
+            }
+        }
         if let Some(t) = sh.tone.or(self.default_tone) {
             synth.set_tone(c, t);
+        }
+        if sh.patch_after_tone {
+            if let Some(p) = sh.patch {
+                synth.set_patch(c, &p);
+            }
         }
         if !sh.wave_before_tone {
             if let Some(w) = sh.wave {

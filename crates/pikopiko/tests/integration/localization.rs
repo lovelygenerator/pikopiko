@@ -152,8 +152,14 @@ fn every_error_key_has_an_english_translation() {
         include_str!("../../../pikopiko/src/mixer/game/mod.rs"),
         include_str!("../../../pikopiko/src/synth/va/dx7.rs"),
         include_str!("../../../pikopiko/src/synth/va/sample.rs"),
+        include_str!("../../../pikopiko/src/synth/wavfile.rs"),
+        include_str!("../../../pikopiko/src/report/song.rs"),
         include_str!("../../../pikopiko-runtime/src/synth/sfx/params.rs"),
         include_str!("../../../pikopiko/src/synth/sfx_hd/params.rs"),
+        include_str!("../../../pikopiko-runtime/src/rack.rs"),
+        include_str!("../../../pikopiko/src/voice/mod.rs"),
+        include_str!("../../../pikopiko/src/vocoder/config.rs"),
+        include_str!("../../../pikopiko/src/synth/derived.rs"),
     ];
     // 文の表を持つクレートのエラーは、そのクレートの `locales/errors-en.ftl` にある
     let own = [
@@ -278,6 +284,7 @@ fn every_term_used_by_the_core_is_in_the_tables() {
         include_str!("../../../pikopiko/src/compiler/parser/mod.rs"),
         include_str!("../../../pikopiko/src/compiler/parser/notes.rs"),
         include_str!("../../../pikopiko/src/compiler/parser/shot.rs"),
+        include_str!("../../../pikopiko/src/compiler/parser/fm.rs"),
         include_str!("../../../pikopiko/src/compiler/parser/wave.rs"),
         include_str!("../../../pikopiko/src/compiler/parser/wavetable.rs"),
         include_str!("../../../pikopiko/src/compiler/song/bars.rs"),
@@ -288,6 +295,7 @@ fn every_term_used_by_the_core_is_in_the_tables() {
         include_str!("../../../pikopiko/src/compiler/song/ramps.rs"),
         include_str!("../../../pikopiko/src/compiler/song/roll.rs"),
         include_str!("../../../pikopiko/src/compiler/song/warnings.rs"),
+        include_str!("../../../pikopiko/src/compiler/song/lanes.rs"),
         include_str!("../../../pikopiko/src/compiler/song/layers.rs"),
         include_str!("../../../pikopiko/src/compiler/song/buses.rs"),
         include_str!("../../../pikopiko/src/compiler/song/wavetable.rs"),

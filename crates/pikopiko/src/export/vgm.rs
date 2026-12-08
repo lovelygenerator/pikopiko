@@ -38,6 +38,7 @@ const MAX_SAMPLES: u64 = SAMPLE_RATE as u64 * 3600;
 
 /// VGM にできなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum VgmError {
     /// レジスタを持たない音源の曲（名前を持つ）。
     UnsupportedSynth(String),
@@ -135,15 +136,22 @@ fn gd3(song: &Song, system: &str) -> Vec<u8> {
 }
 
 /// AY-3-8912 / YM2149 の曲を VGM（バイト列）にする。ループ点があればループつき。
+///
+/// 範囲つきの `#synth` の曲（音源の組み合わせなど）は、VGM の 1 つのチップに写せないので断る
+/// （[`VgmError::UnsupportedSynth`] に音源の名前を `+` でつないで入れる）。
 pub fn encode_vgm(song: &Song) -> Result<Vec<u8>, VgmError> {
-    let (variant, system, chip_type) = match song.synth.name.as_str() {
+    if song.has_synth_ranges() {
+        let names: Vec<&str> = song.synths.iter().map(|c| c.name.as_str()).collect();
+        return Err(VgmError::UnsupportedSynth(names.join("+")));
+    }
+    let (variant, system, chip_type) = match song.primary_synth().name.as_str() {
         "ay-3-8912" => (AyVariant::Ay, "AY-3-8912", 0x01u8),
         "ym2149" => (AyVariant::Ym, "YM2149", 0x10u8),
         other => return Err(VgmError::UnsupportedSynth(other.to_string())),
     };
     let bin = encode(song).map_err(VgmError::Encode)?;
     let mut synth = AySynth::new(
-        ay_config(variant, &song.synth),
+        ay_config(variant, song.primary_synth()),
         SAMPLE_RATE,
         song.tracks.len(),
     );

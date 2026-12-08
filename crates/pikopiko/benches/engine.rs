@@ -111,7 +111,7 @@ fn bench_sequencer(c: &mut Criterion) {
     g.throughput(Throughput::Elements((RATE as usize * SECS) as u64));
     g.bench_function("ay_2s", |b| {
         b.iter(|| {
-            let mut synth = AySynth::new(ay_config(AyVariant::Ay, &s.synth), RATE, 3);
+            let mut synth = AySynth::new(ay_config(AyVariant::Ay, s.primary_synth()), RATE, 3);
             let mut seq = Sequencer::<3>::new(&bin, RATE).unwrap();
             for _ in 0..RATE as usize * SECS {
                 seq.step(&mut synth);

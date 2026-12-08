@@ -109,7 +109,7 @@ arpeggio count (variable-length integer, 0–255)
 
 ### 3.4 Extension header (flags bit 3)
 
-An opening for adding tables and the like without raising the version. Placed after the arpeggio table and before the track lengths. The defined blocks are the waveform table (number `0x81`, required) and the tone-envelope table (number `0x82`, required); only songs that use waveforms (`@wave`) or tone envelopes (`@duty`) have the respective block. When both exist, they are placed in ascending number order (waveform table, then tone-envelope table).
+An opening for adding tables and the like without raising the version. Placed after the arpeggio table and before the track lengths. The defined blocks are the waveform table (number `0x81`, required), the tone-envelope table (number `0x82`, required), the synth assignment table (number `0x83`, required), the FM patch table (number `0x84`, required) and the recording table (number `0x85`, required); only songs that use each have the respective block. When there are several, they are placed in ascending number order.
 
 ```text
 number of blocks (variable-length integer, 1–255)
@@ -143,6 +143,46 @@ envelope 1: ...
 - The shape of one entry is the same as the volume envelope table (3.1): a step packs "value (0–15) and length (frames)" into one byte; for the loop and release, 0 means "none" and any other value is the step number + 1. The value is a tone number and is passed to `Synth::set_tone`.
 - The block length is exactly the bytes of the count plus the bytes of all entries. Data where it differs, where the count is 0, where a sequence of steps is invalid, or that has two tone-envelope-table blocks is refused with `DecodeError::Header`.
 - The track's `DUTY` command (chapter 4) selects an entry by its number in this table. The count is returned by `Sequencer::header().duties`.
+
+**Synth assignment table block** (number `0x83`, required): for songs that combine synths (a ranged `#synth`, spec.md chapter 8), the synth names and each track's synth. Only songs whose track numbers differ from the synth channel numbers have it (a song with one synth and no shift does not, and keeps the same bytes as before).
+
+```text
+number of synths (varint, 1–4)
+synth 0: name length (varint, 1–64) name (UTF-8; the canonical `#synth` name)
+synth 1: ...
+each track's synth number (one byte per track; 0 to synths − 1, 255 = belongs to no synth)
+```
+
+- A synth's channel is the position of the track among the tracks of that synth, in track order (with `#synth ay A-C` and `#synth basic D-E`, `D` is channel 0 of `basic`).
+- Synth options (clock, stereo layout and so on) are not stored. The player decides them when it creates the synth by name.
+- Data whose names are not UTF-8, whose lengths are out of range, whose numbers are not below the number of synths (other than 255), whose map does not match the track count exactly, or that has two assignment blocks is refused with `DecodeError::Header`.
+- The number of synths is `Sequencer::header().synths` (0 without the table), names come from `Sequencer::synth_name`, each track's synth from `Sequencer::track_synth`, and a synth's channel count from `Sequencer::synth_channels`. `Sequencer::route_rack` assigns the tracks to a synth bundle (`pikopiko_runtime::rack::Rack`) as the table says.
+- Header byte 1 (synth number) is the number of the first synth (still informational only).
+
+**FM patch table block** (number `0x84`, required): the table of FM synth patches (`@fm` in spec.md 3.8). Only songs that use `@fm` have it.
+
+```text
+number of patches (varint, 1–255)
+patch 0: 42 bytes (algorithm, feedback, then AR DR SR RR SL TL KS ML DT AM of operators 1–4)
+patch 1: ...
+```
+
+- One entry is `pikopiko_runtime::PATCH_LEN` (42) bytes and is passed to `Synth::set_patch` as is. The synth clamps values that are out of range.
+- The block length must equal the bytes of the count plus 42 × the count. Data that differs, data with a count of 0, and data with two FM patch blocks are refused with `DecodeError::Header`.
+- A track's `PATCH` command (chapter 4) selects by number in this table. The count is `Sequencer::header().fm_patches`.
+
+**Recording table block** (number `0x85`, required): the recordings of the `pcm` synth, which plays recordings (`#sample` in spec.md 6.4). There is one for each `pcm` synth that has `#sample` recordings. The contents are the synth number (1 byte; the number in the synth assignment table, or 0 without the table) followed by the recording table bytes of `synth::pcm` as is (all numbers little-endian).
+
+```text
+rate (u16, Hz, 8000–32000)
+number of recordings (u8, 0–8)
+per recording: slot (u8, 0–7) root key (u8, MIDI note number) length (u16, samples, at least 1)
+  loop start (u16) loop length (u16, 0 = no loop; start + length ≤ length) data (signed 8 bits × length)
+```
+
+- The data is made by the same conversion as the PC `Player` (mono, DC removed, rate changed, rounded to 8 bits). `Sequencer::pcm_bank_of(synth number)` returns the table (`pcm_bank()` returns the first one), and it can be lent to `PcmSynth::new` without copying (with the binary in flash, no RAM is used). The total size is `Sequencer::header().pcm_bank` (bytes).
+- Each recording table is at most 1 MB (1048576 bytes). Data with a different shape, a length that does not match, a rate or slot out of range, the same slot twice, a loop outside the recording, two blocks for the same synth, or a synth number outside the assignment table is refused with `DecodeError::Header`.
+- Sound effects play with the recording table of the BGM synth (the `#sample` lines of the sound effect song are not used).
 
 ## 4. Commands
 
@@ -185,7 +225,8 @@ The decoder keeps the following state for each track.
 | `TEMPO_FINE` | 13 | variable (1/1000 BPM, 1000–999990) | Changes to a fractional tempo (for the whole song; `t128.5` is 128500). An integer tempo is written with the shorter `TEMPO` |
 | `WAVE` | 14 | 1 byte (waveform table number) | Rewrites this track's channel waveform memory with the waveform of the extension header's waveform table (3.4) (`Synth::set_wave`; nothing happens for synths without waveform memory). A number outside the table is invalid. May also be placed in a restore block |
 | `DUTY` | 15 | 1 byte (tone-envelope table number + 1) | Selects the tone envelope used from the next note. 0 clears it (stops the tone that was moving; the tone to return to is written by the encoder as the last `TONE` it wrote before the `DUTY`, or the song's default tone if there is none). A number outside the table is invalid. May also be placed in a restore block |
-| `ESCAPE` | 31 | 1 byte (extension command number) | The extension of extension commands. 16–30 are free; to add more, the number is placed in the byte after this command. No commands are defined now; the encoder does not write it and the decoder refuses it |
+| `PATCH` | 16 | 1 byte (FM patch table number) | Replaces the tone of this track's channel with the patch of the extension header's FM patch table (3.4) (`Synth::set_patch`; nothing happens for synths without FM patches). A number outside the table is invalid. May also be placed in a restore block (after a sound effect ends, it returns to the last tone, keeping its order relative to `TONE`) |
+| `ESCAPE` | 31 | 1 byte (extension command number) | The extension of extension commands. 17–30 are free; to add more, the number is placed in the byte after this command. No commands are defined now; the encoder does not write it and the decoder refuses it |
 
 Commands that play and stop notes reach the synth through the volume envelope (`pikopiko_runtime::envelope::EnvChannel`). On a track that has selected a tone envelope (`DUTY`), the tone is set to the first step's tone before a note is played, and a step advances every frame (`pikopiko_runtime::duty::DutyChannel`; the same order as `Player`). On a track that has not selected an envelope, it is the same as calling the synth directly as the "Action" column says.
 

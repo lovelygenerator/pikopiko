@@ -1,0 +1,4 @@
+; fm4 の音色集：ドラムをまとめて読む（#include "@fm4/drums"）
+#include "@fm4/kick"
+#include "@fm4/snare"
+#include "@fm4/tom"

@@ -138,16 +138,16 @@ use pikopiko::{compile_with, CompileOptions};
 
 // From files (relative to the folder of the song file)
 let files = Files::beside("music/stage1.mml");
-let opts = CompileOptions { include: Some(&files), ..Default::default() };
+let opts = CompileOptions::default().with_include(Some(&files));
 
 // Without reading files, from pairs of name and text
 let lib = Sources::new([("common.mml", "$riff = c d e")]);
-let opts = CompileOptions { include: Some(&lib), ..Default::default() };
+let opts = CompileOptions::default().with_include(Some(&lib));
 let (song, diags) = compile_with("#include \"common.mml\"\nA $riff", &opts);
 
 // If the game holds the definitions as a string, pass it as a prelude (the same as including it before the body)
 let prelude = [Source { name: "common", text: "$riff = c d e" }];
-let opts = CompileOptions { prelude: &prelude, ..Default::default() };
+let opts = CompileOptions::default().with_prelude(&prelude);
 let (song, diags) = compile_with("A $riff", &opts);
 ```
 
@@ -247,7 +247,7 @@ A T150 O4 L8 C# D E [F G]
 ```rust
 use pikopiko::{compile_with, CompileOptions, Dialect};
 
-let opts = CompileOptions { dialect: Dialect::CLASSIC, ..CompileOptions::default() };
+let opts = CompileOptions::default().with_dialect(Dialect::CLASSIC);
 let (song, diags) = compile_with(src, &opts);
 ```
 
@@ -258,11 +258,9 @@ If the song has `#dialect`, it takes priority.
 Combine the fields of `Dialect`.
 
 ```rust
-let mine = pikopiko::Dialect {
-    name: "mine",
-    hash_sharp: true,           // allow only #
-    ..pikopiko::Dialect::PIKOPIKO
-};
+let mine = pikopiko::Dialect::PIKOPIKO
+    .with_name("mine")
+    .with_hash_sharp(true); // allow only #
 ```
 
 | Field | Contents |

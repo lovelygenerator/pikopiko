@@ -30,7 +30,7 @@ use super::*;
 const PERFORMANCE_PARAMS: &[&str] = &["expr", "humanize", "macro1", "macro2", "macro3"];
 
 /// 層を受け持つ音源のパラメータの名前（親のトラックの番号 + 1）。
-const LAYER_OF: &str = "lay_of";
+pub(super) const LAYER_OF: &str = "lay_of";
 
 /// トラックの中で `@layer2 名前` などを書いた所。
 pub(super) struct LayerSel {
@@ -96,7 +96,16 @@ impl Expander<'_> {
     pub(super) fn layer_timbres(&mut self) -> Vec<Option<LayerTimbre>> {
         let ast = self.ast;
         let mut out = Vec::with_capacity(ast.layers.len());
-        for def in &ast.layers {
+        for (di, def) in ast.layers.iter().enumerate() {
+            // 定義は、それを選んだ最初のトラックの音源で読む（`%` の名前と音色の番号は音源ごとに違う）
+            if let Some(t) = self
+                .layer_sels
+                .iter()
+                .find(|s| s.def == Some(di))
+                .map(|s| s.track)
+            {
+                self.use_track(t);
+            }
             let events_before = self.events.len();
             let ramps_before = self.param_ramps.len();
             let glides_before = self.glides.len();
@@ -145,48 +154,52 @@ pub(super) fn layer_track_name(parent: &str, slot: u8) -> String {
 }
 
 /// 時刻順に並べた曲のイベントに、層の隠れたトラックを足す。`names` に隠れたトラックの名前を足す。
-/// 音源が層を持たなければ（`lay_of` がない）、層を選んだトラックごとに W0117 を知らせて何もしない。
-pub(super) fn apply_layers(
+/// 層は親のトラックの音源（`spec_of`）で作る。音源が層を持たなければ（`lay_of` がない）、層を選んだ
+/// トラックごとに W0117 を知らせて、そのトラックの層は作らない。
+pub(super) fn apply_layers<'s>(
     events: &mut Vec<Event>,
     names: &mut Vec<String>,
     sels: &[LayerSel],
     timbres: &[Option<LayerTimbre>],
-    spec: &SynthSpec,
+    spec_of: &dyn Fn(u8) -> &'s SynthSpec,
     diags: &mut Vec<Diagnostic>,
 ) {
     if sels.is_empty() {
         return;
     }
-    let find = |name: &str| spec.params.iter().position(|p| p.name == name);
-    let Some(lay_of) = find(LAYER_OF) else {
-        let mut warned: Vec<u8> = Vec::new();
-        for s in sels {
-            if !warned.contains(&s.track) {
-                warned.push(s.track);
-                diags.push(Diagnostic::warning(
-                    codes::LAYER_UNSUPPORTED,
-                    s.span,
-                    msg!("W0117-unsupported", synth = spec.name),
-                ));
-            }
+    let lay_of_index = |spec: &SynthSpec| spec.params.iter().position(|p| p.name == LAYER_OF);
+    let mut warned: Vec<u8> = Vec::new();
+    for s in sels {
+        let spec = spec_of(s.track);
+        if lay_of_index(spec).is_none() && !warned.contains(&s.track) {
+            warned.push(s.track);
+            diags.push(Diagnostic::warning(
+                codes::LAYER_UNSUPPORTED,
+                s.span,
+                msg!("W0117-unsupported", synth = spec.name),
+            ));
         }
-        return;
-    };
-    let perf: Vec<u16> = PERFORMANCE_PARAMS
-        .iter()
-        .filter_map(|n| find(n))
-        .map(|i| i as u16)
-        .collect();
+    }
     // 層を選んだ (親, 層の番号) ごとに隠れたトラックを 1 本。選んだ順（親の番号 → 層の番号）
     let mut pairs: Vec<(u8, u8)> = sels
         .iter()
-        .filter(|s| s.def.is_some())
+        .filter(|s| s.def.is_some() && !warned.contains(&s.track))
         .map(|s| (s.track, s.slot))
         .collect();
     pairs.sort_unstable();
     pairs.dedup();
     let mut added: Vec<Event> = Vec::new();
     for (parent, slot) in pairs {
+        let spec = spec_of(parent);
+        let find = |name: &str| spec.params.iter().position(|p| p.name == name);
+        let Some(lay_of) = find(LAYER_OF) else {
+            continue;
+        };
+        let perf: Vec<u16> = PERFORMANCE_PARAMS
+            .iter()
+            .filter_map(|n| find(n))
+            .map(|i| i as u16)
+            .collect();
         let hidden = names.len() as u8;
         let parent_name = names
             .get(parent as usize)
@@ -309,6 +322,7 @@ fn copy_track(
             | EventKind::Tone(_)
             | EventKind::Duty(_)
             | EventKind::Wave(_)
+            | EventKind::FmPatch(_)
             | EventKind::Shot { .. } => false,
         };
         if copy {

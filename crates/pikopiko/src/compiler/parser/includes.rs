@@ -42,6 +42,7 @@ pub(super) fn include_text(
         mut arps,
         mut duties,
         mut waves,
+        mut fm_defs,
         mut wavetable_defs,
         mut shots,
         mut layers,
@@ -57,6 +58,7 @@ pub(super) fn include_text(
     arps.iter_mut().for_each(|e| set(&mut e.span));
     duties.iter_mut().for_each(|e| set(&mut e.span));
     waves.iter_mut().for_each(|e| set(&mut e.span));
+    fm_defs.iter_mut().for_each(|e| set(&mut e.span));
     for t in &mut wavetable_defs {
         set(&mut t.span);
         t.waves.iter_mut().for_each(|(_, sp)| set(sp));
@@ -78,6 +80,7 @@ pub(super) fn include_text(
         arps,
         duties,
         waves,
+        fm_defs,
         wavetable_defs,
         shots,
         layers,
@@ -303,15 +306,29 @@ pub(super) fn sample_directive(
     let Ok(slot) = slot.parse::<u8>() else {
         return bad(diags);
     };
-    let tail = tail.trim();
-    let root_key = if tail.is_empty() {
-        None
-    } else {
-        match tail.parse::<u8>() {
-            Ok(k) if k <= 127 => Some(k),
-            _ => return bad(diags),
+    // パスの後ろ：元の高さ（数）と `loop=…`（どちらも省略できる）
+    let mut root_key = None;
+    let mut looping = crate::synth::SampleLoop::Auto;
+    let mut on = None;
+    for word in tail.split_whitespace() {
+        if let Some(v) = word.strip_prefix("on=") {
+            // 渡す音源を、それが受け持つトラックの名前（A〜Z）で指す
+            match v.as_bytes() {
+                [c @ b'A'..=b'Z'] if on.is_none() => on = Some(c - b'A'),
+                _ => return bad(diags),
+            }
+        } else if let Some(v) = word.strip_prefix("loop=") {
+            looping = match parse_loop(v) {
+                Some(l) => l,
+                None => return bad(diags),
+            };
+        } else {
+            match word.parse::<u8>() {
+                Ok(k) if k <= 127 && root_key.is_none() => root_key = Some(k),
+                _ => return bad(diags),
+            }
         }
-    };
+    }
     if path.is_empty() {
         return bad(diags);
     }
@@ -323,27 +340,84 @@ pub(super) fn sample_directive(
         ));
         return;
     }
-    let Some(loader) = inc.loader else {
-        diags.push(Diagnostic::error(
-            codes::INCLUDE_FAILED,
-            head_span,
-            msg!("E0601-sample-unavailable", path = path),
-        ));
-        return;
+    // `@` で始まるパスは組み込みの録音（`@pcm/kick`）。読み込みの口がなくても使える
+    let loaded = if let Some(name) = path.strip_prefix('@') {
+        builtin_sample(name, path)
+    } else {
+        let Some(loader) = inc.loader else {
+            diags.push(Diagnostic::error(
+                codes::INCLUDE_FAILED,
+                head_span,
+                msg!("E0601-sample-unavailable", path = path),
+            ));
+            return;
+        };
+        loader.load_bytes(path)
     };
-    match loader.load_bytes(path) {
+    match loaded {
         Ok(data) => {
-            // 同じスロットに書き直したら、あとの指定が優先
-            samples.retain(|s| s.slot != slot);
+            // 同じスロット・同じ渡し先に書き直したら、あとの指定が優先（渡し先の違うものは残し、
+            // 音源ごとに後に書いたものを使う）
+            samples.retain(|s| !(s.slot == slot && s.on == on));
             samples.push(crate::synth::SampleAsset {
                 slot,
                 path: path.to_string(),
                 root_key,
                 data,
+                looping,
+                on,
                 span: head_span,
             });
         }
         Err(e) => diags.push(Diagnostic::error(codes::INCLUDE_FAILED, head_span, e)),
+    }
+}
+
+/// `loop=` の値：`off`・`始まり`・`始まり,終わり`（元の WAV のサンプルの位置。終わりは含まず、始まりより後ろ）。
+fn parse_loop(v: &str) -> Option<crate::synth::SampleLoop> {
+    use crate::synth::SampleLoop;
+    if v == "off" {
+        return Some(SampleLoop::Off);
+    }
+    let (a, b) = match v.split_once(',') {
+        Some((a, b)) => (a, Some(b)),
+        None => (v, None),
+    };
+    let start = a.parse::<u32>().ok()?;
+    let end = match b {
+        Some(b) => {
+            let e = b.parse::<u32>().ok()?;
+            (e > start).then_some(e)?;
+            Some(e)
+        }
+        None => None,
+    };
+    Some(SampleLoop::Frames { start, end })
+}
+
+/// 組み込みの録音 `音源/名前`（`@` の後ろ。今は `pcm/kick` などのドラムキット）の WAV のバイト列。
+/// 見つからなければ理由の文（E0601）。
+fn builtin_sample(name: &str, path: &str) -> Result<std::sync::Arc<[u8]>, Message> {
+    #[cfg(feature = "pcm")]
+    {
+        let kit = crate::synth::pcm::kit::NAMES;
+        if let Some(wav) = name
+            .strip_prefix("pcm/")
+            .and_then(crate::synth::pcm::kit::wav)
+        {
+            return Ok(wav);
+        }
+        let names: Vec<String> = kit.iter().map(|n| format!("@pcm/{n}")).collect();
+        Err(msg!(
+            "E0601-sample-builtin",
+            path = path,
+            names = names.join(", ")
+        ))
+    }
+    #[cfg(not(feature = "pcm"))]
+    {
+        let _ = name;
+        Err(msg!("E0601-sample-builtin", path = path, names = "-"))
     }
 }
 

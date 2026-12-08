@@ -116,14 +116,7 @@ mcp-arg-synth_def = 派生音源の定義ファイル（TOML。複数可。環�
 mcp-err-synthdef-read = 音源の定義ファイル { $path } を読めない：{ $error }
 mcp-err-synthdef-toml = { $path } が TOML として読めない
 mcp-err-synthdef-field = { $path }：項目 `{ $field }` がない、または形が違う
-mcp-err-synthdef-bad-name = { $path }：`{ $name }` は音源の名前に使えない（英小文字で始め、英小文字・数字・`-`・`_` だけ）
-mcp-err-synthdef-name-taken = { $path }：音源の名前 `{ $name }` はすでに使われている
-mcp-err-synthdef-unknown-base = { $path }：`{ $name }` の土台の音源 `{ $base }` がない（土台にできるのは組み込みの音源だけ）
-mcp-err-synthdef-bad-channels = { $path }：`{ $name }` のチャンネル数 { $value } は範囲の外（1〜{ $max }）
-mcp-err-synthdef-unknown-tone = { $path }：`{ $name }` の音色 { $tone } は土台の音源にない
-mcp-err-synthdef-unknown-param = { $path }：`{ $name }` のパラメータ `{ $param }` は土台の音源にない
-mcp-err-synthdef-bad-param-range = { $path }：`{ $name }` の `{ $param }` の範囲が土台の範囲の外（または min <= default <= max でない）
-mcp-err-synthdef-too-late = { $path }：音源の一覧を使いはじめたあとなので `{ $name }` を登録できない
+mcp-err-synthdef-derive = { $path }（`{ $name }`）：{ $error }
 mcp-arg-http = 標準入出力のかわりに、このアドレス（例 127.0.0.1:8080）で Streamable HTTP で受ける。mcp-http 機能が要る。ファイルは書かず、音は結果に埋めて返す
 mcp-arg-token = HTTP のクライアントが送る Bearer トークン（環境変数 PIKOPIKO_MCP_TOKEN でも指定できる）。ループバックでないアドレスでは必須
 mcp-arg-allow_host = HTTP サーバーが Host ヘッダーで受ける名前（複数可。localhost の外へ出すときに要る。例 example.com:8080）

@@ -370,7 +370,7 @@ mod prepare_tests {
         assert!(diags.is_empty(), "{diags:?}");
         let song = song.unwrap();
         let n = song.tracks.len();
-        (VaSynth::new(&song.synth, 48_000, n), n)
+        (VaSynth::new(song.primary_synth(), 48_000, n), n)
     }
 
     /// 大きなバッファの要るエフェクトは、曲の中で使うトラックにだけ作る。

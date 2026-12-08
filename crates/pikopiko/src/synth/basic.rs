@@ -41,6 +41,7 @@ pub const BASIC: SynthSpec = SynthSpec {
     unpitched_tones: &[],
     duty_tones: true,
     wave_memory: true,
+    fm_patches: false,
     params: chip_params!(PARAMS),
     options: &[],
     presets: &[],

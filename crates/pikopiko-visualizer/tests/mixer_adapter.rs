@@ -134,10 +134,7 @@ fn a_long_window_reads_the_stream_and_pads_the_start() {
     let song = Arc::new(compile("A t120 o3 l4 cccc").unwrap());
     handle.play_looped(song).unwrap();
 
-    let cfg = Config {
-        fft_size: 8192,
-        ..Config::default()
-    };
+    let cfg = Config::default().with_fft_size(8192);
     let mut analyzer = Analyzer::new(SR, cfg);
     assert_eq!(analyzer.window_len(), 8192);
     let mut scratch = vec![0.0f32; 2 * analyzer.window_len()];
@@ -187,10 +184,7 @@ fn a_stereo_spectrum_reads_both_sides_and_pads_a_long_window() {
     assert!(spec.balance().iter().all(|b| b.abs() < 0.05));
 
     // SCOPE_LEN を超える窓（音の流れから読む）。まだ足りない前の部分は 0 で、止まらない
-    let config = Config {
-        fft_size: 8192,
-        ..Config::default()
-    };
+    let config = Config::default().with_fft_size(8192);
     let mut spec = StereoSpectrum::new(SR, config);
     let mut l = vec![0.0f32; 8192];
     let mut r = vec![0.0f32; 8192];

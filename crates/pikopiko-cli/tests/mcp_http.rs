@@ -23,20 +23,13 @@ fn start(
             .build()
             .unwrap();
         rt.block_on(async {
-            let server = HttpServer::bind(HttpOptions {
-                addr: "127.0.0.1:0".parse().unwrap(),
-                token,
-                allowed_hosts: vec![],
-                max_concurrency: 2,
-            })
+            let server = HttpServer::bind(
+                HttpOptions::new("127.0.0.1:0".parse().unwrap(), 2).with_token(token),
+            )
             .await
             .unwrap();
             addr_tx.send(server.local_addr().unwrap()).unwrap();
-            let config = Config {
-                out_dir,
-                lang: "en",
-                ..Config::default()
-            };
+            let config = Config::default().with_out_dir(out_dir).with_lang("en");
             server
                 .serve(config, async {
                     let _ = stop_rx.await;

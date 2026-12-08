@@ -21,13 +21,17 @@ pub(crate) fn fmt(
         "-" => pikopiko::compiler::include::Files::new("."),
         p => pikopiko::compiler::include::Files::beside(p),
     };
-    let opts = CompileOptions {
-        dialect: o.dialect,
-        synths: pikopiko::synth::all(),
-        include: Some(&files),
-        ..Default::default()
-    };
-    let out = match format(src, &FormatOptions { width, normalize }, &opts) {
+    let opts = CompileOptions::default()
+        .with_dialect(o.dialect)
+        .with_synths(pikopiko::synth::all())
+        .with_include(Some(&files));
+    let out = match format(
+        src,
+        &FormatOptions::default()
+            .with_width(width)
+            .with_normalize(normalize),
+        &opts,
+    ) {
         Ok(t) => t,
         Err(diags) => {
             print_diagnostics(src, path, &diags);

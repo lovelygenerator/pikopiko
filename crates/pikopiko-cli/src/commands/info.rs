@@ -66,13 +66,16 @@ pub(crate) fn info(src: &str, path: &str, o: &Opts) -> Result<ExitCode, String> 
             )
         );
     }
-    let opts: Vec<String> = song
-        .synth
-        .options
+    // 音源ごとに「名前 オプション」、組み合わせた曲は「 + 」でつなぐ
+    let synth = song
+        .synths
         .iter()
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect();
-    let synth = format!("{} {}", song.synth.name, opts.join(" "));
+        .map(|c| {
+            let opts: Vec<String> = c.options.iter().map(|(k, v)| format!("{k}={v}")).collect();
+            format!("{} {}", c.name, opts.join(" "))
+        })
+        .collect::<Vec<_>>()
+        .join(" + ");
     let _ = writeln!(out, "{}", ta("cli-info-synth", &[("synth", synth.into())]));
     let _ = writeln!(
         out,

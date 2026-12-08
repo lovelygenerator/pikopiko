@@ -51,6 +51,7 @@ fn at_sign_in_a_track_offers_tones_then_commands() {
             "@duty",
             "@wave",
             "@wavetable",
+            "@fm",
             "@mark",
             "@bar",
             "@swing",
@@ -65,6 +66,7 @@ fn at_sign_in_a_track_offers_tones_then_commands() {
     assert_eq!(labels("A @a|"), ["@arp"]);
     assert_eq!(labels("A @w|"), ["@wave", "@wavetable"]);
     assert_eq!(labels("A @wavet|"), ["@wavetable"]);
+    assert_eq!(labels("A @f|"), ["@fm"]);
     assert_eq!(labels("A @3|"), ["@3"]);
     assert!(labels("A @x|").is_empty());
     // 音色は音源のもの
@@ -81,6 +83,7 @@ fn at_sign_in_a_track_offers_tones_then_commands() {
             "@duty",
             "@wave",
             "@wavetable",
+            "@fm",
             "@mark",
             "@bar",
             "@swing",
@@ -110,6 +113,7 @@ fn at_line_head_offers_only_definition_commands() {
             "@duty",
             "@wave",
             "@wavetable",
+            "@fm",
             "@shot",
             "@layer"
         ]
@@ -226,7 +230,7 @@ fn explicit(src: &str) -> Completions {
         &text,
         cursor,
         &CompileOptions::default(),
-        &CompleteOptions { explicit: true },
+        &CompleteOptions::default().with_explicit(true),
     )
 }
 
@@ -273,10 +277,7 @@ fn include_lists_files_from_the_include_source() {
     std::fs::write(dir.join("lead.mml"), "").unwrap();
     std::fs::write(dir.join("notes.txt"), "").unwrap();
     let files = Files::new(&dir);
-    let opts = CompileOptions {
-        include: Some(&files),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default().with_include(Some(&files));
     let text = "#include \"";
     let c = completions(text, text.chars().count(), &opts);
     let l: Vec<&str> = c
@@ -311,10 +312,7 @@ fn wavetable_names_follow_the_command() {
 fn at_all(src: &str) -> Completions {
     let cursor = src.chars().position(|c| c == '|').expect("| がない");
     let text: String = src.chars().filter(|&c| c != '|').collect();
-    let opts = CompileOptions {
-        synths: pikopiko::synth::ALL,
-        ..Default::default()
-    };
+    let opts = CompileOptions::default().with_synths(pikopiko::synth::ALL);
     completions(&text, cursor, &opts)
 }
 
@@ -405,4 +403,13 @@ fn explicit_lists_bus_and_out_directives() {
     assert!(c.items.iter().any(|i| i.label == "#bus"));
     let c = explicit("#o|");
     assert!(c.items.iter().any(|i| i.label == "#out"));
+}
+
+/// `@fm ` の後ろには、定義した FM 音色の名前を出す。
+#[test]
+fn fm_names_follow_the_command() {
+    let src = "@fm bell = 0\n@fm bass = 0\nA @fm b|";
+    assert_eq!(labels(src), ["bell", "bass"]);
+    let (_, c) = at(src);
+    assert_eq!(c.items[0].kind, ItemKind::Fm);
 }

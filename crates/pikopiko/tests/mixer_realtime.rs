@@ -70,14 +70,8 @@ fn clips_buses_switching_and_lookahead_neither_allocate_nor_free() {
                 let mut p = pikopiko::synth::player(bgm.clone(), 8_000);
                 p.handle(Command::SetLooping(true));
                 music = Some(
-                    h.play_with(
-                        p,
-                        PlayOptions {
-                            bus: BusId(1),
-                            ..Default::default()
-                        },
-                    )
-                    .unwrap(),
+                    h.play_with(p, PlayOptions::default().with_bus(BusId(1)))
+                        .unwrap(),
                 );
             }
             5 => {
@@ -85,13 +79,11 @@ fn clips_buses_switching_and_lookahead_neither_allocate_nor_free() {
                 for k in 0..MAX_CLIPS + 8 {
                     h.play_clip(
                         &clip,
-                        ClipOptions {
-                            bus: BusId(2),
-                            rate: 0.5 + k as f32 * 0.03,
-                            pan: -0.5,
-                            looping: k % 2 == 0,
-                            ..Default::default()
-                        },
+                        ClipOptions::default()
+                            .with_bus(BusId(2))
+                            .with_rate(0.5 + k as f32 * 0.03)
+                            .with_pan(-0.5)
+                            .with_looping(k % 2 == 0),
                     )
                     .unwrap();
                 }
@@ -108,11 +100,9 @@ fn clips_buses_switching_and_lookahead_neither_allocate_nor_free() {
                     h.switch(
                         music.unwrap(),
                         p,
-                        SwitchOptions {
-                            at: SwitchAt::NextBar,
-                            fade: Duration::from_millis(50),
-                            ..Default::default()
-                        },
+                        SwitchOptions::default()
+                            .with_at(SwitchAt::NextBar)
+                            .with_fade(Duration::from_millis(50)),
                     )
                     .unwrap(),
                 );
@@ -123,11 +113,9 @@ fn clips_buses_switching_and_lookahead_neither_allocate_nor_free() {
                 la = Some(
                     h.play_with(
                         p,
-                        PlayOptions {
-                            bus: BusId(3),
-                            lookahead: Duration::from_millis(100),
-                            ..Default::default()
-                        },
+                        PlayOptions::default()
+                            .with_bus(BusId(3))
+                            .with_lookahead(Duration::from_millis(100)),
                     )
                     .unwrap(),
                 );
@@ -238,10 +226,7 @@ fn song_outs_neither_allocate_nor_free() {
                 let id = h
                     .play_with(
                         p,
-                        PlayOptions {
-                            lookahead: Duration::from_millis(100),
-                            ..Default::default()
-                        },
+                        PlayOptions::default().with_lookahead(Duration::from_millis(100)),
                     )
                     .unwrap();
                 h.route_out(id, "lead", Some(BusId(2))).unwrap();

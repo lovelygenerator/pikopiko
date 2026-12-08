@@ -51,10 +51,7 @@ fn library_works_in_other_dialects_and_reports_unknown_names() {
     // 音色集を持つ音源がない一覧では、その旨を知らせる
     #[cfg(feature = "scc")]
     {
-        let opts = CompileOptions {
-            synths: &[&pikopiko::synth::scc::SCC],
-            ..CompileOptions::default()
-        };
+        let opts = CompileOptions::default().with_synths(&[&pikopiko::synth::scc::SCC]);
         let (_, d) = compile_with("#include \"@va/bass\"\nA c", &opts);
         assert_eq!(d[0].code, "E0601");
         assert!(d[0].message().contains("built-in tone library"), "{d:?}");

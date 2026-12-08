@@ -7,9 +7,19 @@ use super::{text_key, Knob, SynthConfig, ToneFile};
 use crate::synth::Synth;
 
 /// 音色の説明。
+///
+/// 項目は今後も増えるので `#[non_exhaustive]` にしてあり、このクレートの外では [`ToneInfo::new`] で作る。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ToneInfo {
     pub id: u8,
+}
+
+impl ToneInfo {
+    /// 音色の番号（`@番号`）から作る。
+    pub const fn new(id: u8) -> Self {
+        Self { id }
+    }
 }
 
 /// パラメータが効く範囲。
@@ -24,7 +34,11 @@ pub enum Scope {
 }
 
 /// `%名前=値` で設定するパラメータの説明。
+///
+/// 項目は今後も増えるので `#[non_exhaustive]` にしてあり、このクレートの外では [`ParamInfo::new`] で作る
+/// （効く範囲は [`ParamInfo::with_scope`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ParamInfo {
     pub name: &'static str,
     pub min: u32,
@@ -33,19 +47,53 @@ pub struct ParamInfo {
     pub scope: Scope,
 }
 
-/// `#synth` のオプションの値の種類。
+impl ParamInfo {
+    /// 名前・範囲（両端を含む）・既定値から作る。効く範囲は書いたトラックだけ（[`Scope::Track`]）。
+    pub const fn new(name: &'static str, min: u32, max: u32, default: u32) -> Self {
+        Self {
+            name,
+            min,
+            max,
+            default,
+            scope: Scope::Track,
+        }
+    }
+
+    /// 効く範囲（[`Scope::Synth`] で音源全体）。
+    pub const fn with_scope(mut self, scope: Scope) -> Self {
+        self.scope = scope;
+        self
+    }
+}
+
+/// `#synth` のオプションの値の種類。種類は今後も増えるので `#[non_exhaustive]`（`match` には `_` の腕が要る）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OptionKind {
     Range { min: u32, max: u32 },
     Choice(&'static [&'static str]),
 }
 
 /// `#synth 名前 キー=値` のオプションの説明。
+///
+/// 項目は今後も増えるので `#[non_exhaustive]` にしてあり、このクレートの外では [`OptionInfo::new`] で作る。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct OptionInfo {
     pub name: &'static str,
     pub kind: OptionKind,
     pub default: &'static str,
+}
+
+impl OptionInfo {
+    /// 名前・値の種類・既定値（書かなかったときの値の文字列）から作る。
+    pub const fn new(name: &'static str, kind: OptionKind, default: &'static str) -> Self {
+        Self {
+            name,
+            kind,
+            default,
+        }
+    }
 }
 
 /// 音源の音色のプリセット。独自の記法は持たず、本体のマクロ `$名前 = 中身` で使う。
@@ -56,7 +104,11 @@ pub struct OptionInfo {
 /// 中身が `@wavetable 名前` などの定義を使う音色は、その定義の行を [`defs`](Self::defs) に持つ
 /// （音色集では同じファイルに書いてあり、`#include` で読むときはそちらが使われる。プリセットとして
 /// 1 つだけ曲に書くときに要る）。
+///
+/// 項目は今後も増えるので `#[non_exhaustive]` にしてあり、このクレートの外では [`SynthPreset::new`] で作る
+/// （定義の行は [`SynthPreset::with_defs`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SynthPreset {
     /// マクロの名前（`$` の後ろ）。英小文字・数字・`_`。
     pub name: &'static str,
@@ -70,6 +122,22 @@ pub struct SynthPreset {
 }
 
 impl SynthPreset {
+    /// 名前・種類・中身から作る（使う定義の行はなし）。
+    pub const fn new(name: &'static str, kind: &'static str, body: &'static str) -> Self {
+        Self {
+            name,
+            kind,
+            body,
+            defs: &[],
+        }
+    }
+
+    /// 中身が使う定義の行（[`defs`](Self::defs)）。
+    pub const fn with_defs(mut self, defs: &'static [&'static str]) -> Self {
+        self.defs = defs;
+        self
+    }
+
     /// 曲の先頭に書くマクロの定義（`$名前 = 中身`）。
     pub fn macro_line(&self) -> String {
         format!("${} = {}", self.name, self.body)
@@ -94,6 +162,13 @@ pub type CheckWavetable =
     fn(&super::WavetableAsset) -> Result<usize, crate::compiler::diagnostic::Message>;
 
 /// 音源の静的な説明。
+///
+/// 使う側が独自の音源を足すときは [`SynthSpec::new`] から `with_…` でつないで作る（`const` で書ける）。
+/// 項目は今後も増えるので `#[non_exhaustive]` にしてあり、構造体リテラルではこのクレートの外から作れない
+/// （増えた項目は `new` が既定の値で埋めるので、使う側のコードは壊れない）。既存の音源を土台にするときは
+/// `AY_3_8912.with_name("mychip")` のようにつなぐ（項目はどれも値なので `Copy`）。
+#[derive(Clone, Copy)]
+#[non_exhaustive]
 pub struct SynthSpec {
     /// `#synth` で指定する正式名。
     pub name: &'static str,
@@ -118,6 +193,9 @@ pub struct SynthSpec {
     /// `@wave` で書いた波形を受け取る波形メモリを持つ音源か（`Synth::set_wave` を実装している）。
     /// `false`（AY・`buzzer` など）で `@wave` を使っても波形は何も変わらないので、警告 W0116。
     pub wave_memory: bool,
+    /// `@fm` で定義した FM 音源の音色を受け取る音源か（`Synth::set_patch` を実装している。`fm4`）。
+    /// `false` で `@fm` を使っても音色は何も変わらないので、警告 W0116。
+    pub fm_patches: bool,
     pub params: &'static [ParamInfo],
     pub options: &'static [OptionInfo],
     /// 音色のプリセット（なければ空）。`list_synths` や `pikopiko synths` で案内する。
@@ -144,6 +222,169 @@ impl core::fmt::Debug for SynthSpec {
         f.debug_struct("SynthSpec")
             .field("name", &self.name)
             .finish()
+    }
+}
+
+/// [`SynthSpec::new`] の既定の音色の一覧（`@0` だけ）。
+const DEFAULT_TONES: &[ToneInfo] = &[ToneInfo { id: 0 }];
+
+/// [`SynthSpec::new`] の既定の音域（MIDI のノート番号の全部）。
+fn full_key_range(_: &SynthConfig) -> (u8, u8) {
+    (0, 127)
+}
+
+/// 組み立て役：独自の音源の説明を `const` で作る口。どれも値を受け取って書き換えた `SynthSpec` を返す。
+impl SynthSpec {
+    /// 名前・トラック数の上限（= チャンネル数）・音を作る実体を作る関数から作る。
+    ///
+    /// ほかの項目の既定：別名なし・説明の文なし・単音（`polyphony` 1）・音色は `@0` だけ（既定も `@0`）・
+    /// 音の高さを持たない音色なし・`@duty`・`@wave`・`@fm` を受け取らない・パラメータ・オプション・
+    /// プリセット・つまみ・音色集なし・`#sample`・`#wavetable` を調べない・音域は 0〜127。
+    pub const fn new(
+        name: &'static str,
+        max_tracks: usize,
+        create: fn(&SynthConfig, u32, usize) -> Box<dyn Synth>,
+    ) -> Self {
+        Self {
+            name,
+            aliases: &[],
+            texts: &[],
+            max_tracks,
+            polyphony: 1,
+            tones: DEFAULT_TONES,
+            default_tone: 0,
+            unpitched_tones: &[],
+            duty_tones: false,
+            wave_memory: false,
+            fm_patches: false,
+            params: &[],
+            options: &[],
+            presets: &[],
+            knobs: &[],
+            tone_files: &[],
+            check_sample: None,
+            check_wavetable: None,
+            key_range: full_key_range,
+            create,
+        }
+    }
+
+    /// 名前（[`name`](Self::name)）。既存の音源を土台にした音源を作るときに使う。
+    pub const fn with_name(mut self, name: &'static str) -> Self {
+        self.name = name;
+        self
+    }
+
+    /// 別名（[`aliases`](Self::aliases)）。
+    pub const fn with_aliases(mut self, aliases: &'static [&'static str]) -> Self {
+        self.aliases = aliases;
+        self
+    }
+
+    /// 説明の文の表（[`texts`](Self::texts)）。
+    pub const fn with_texts(mut self, texts: &'static [crate::text::Catalog]) -> Self {
+        self.texts = texts;
+        self
+    }
+
+    /// トラック数の上限（[`max_tracks`](Self::max_tracks)）。
+    pub const fn with_max_tracks(mut self, max_tracks: usize) -> Self {
+        self.max_tracks = max_tracks;
+        self
+    }
+
+    /// 1 トラックで同時に鳴らせる音の数（[`polyphony`](Self::polyphony)）。
+    pub const fn with_polyphony(mut self, polyphony: u8) -> Self {
+        self.polyphony = polyphony;
+        self
+    }
+
+    /// 音色の一覧と既定の音色（[`tones`](Self::tones)・[`default_tone`](Self::default_tone)）。
+    pub const fn with_tones(mut self, tones: &'static [ToneInfo], default_tone: u8) -> Self {
+        self.tones = tones;
+        self.default_tone = default_tone;
+        self
+    }
+
+    /// 音の高さを持たない音色（[`unpitched_tones`](Self::unpitched_tones)）。
+    pub const fn with_unpitched_tones(mut self, tones: &'static [u8]) -> Self {
+        self.unpitched_tones = tones;
+        self
+    }
+
+    /// 音色の番号がパルス幅や波形の選択になるか（[`duty_tones`](Self::duty_tones)）。
+    pub const fn with_duty_tones(mut self, on: bool) -> Self {
+        self.duty_tones = on;
+        self
+    }
+
+    /// `@wave` の波形を受け取るか（[`wave_memory`](Self::wave_memory)）。
+    pub const fn with_wave_memory(mut self, on: bool) -> Self {
+        self.wave_memory = on;
+        self
+    }
+
+    /// `@fm` の音色を受け取るか（[`fm_patches`](Self::fm_patches)）。
+    pub const fn with_fm_patches(mut self, on: bool) -> Self {
+        self.fm_patches = on;
+        self
+    }
+
+    /// `%` パラメータ（[`params`](Self::params)）。
+    pub const fn with_params(mut self, params: &'static [ParamInfo]) -> Self {
+        self.params = params;
+        self
+    }
+
+    /// `#synth` のオプション（[`options`](Self::options)）。
+    pub const fn with_options(mut self, options: &'static [OptionInfo]) -> Self {
+        self.options = options;
+        self
+    }
+
+    /// 音色のプリセット（[`presets`](Self::presets)）。
+    pub const fn with_presets(mut self, presets: &'static [SynthPreset]) -> Self {
+        self.presets = presets;
+        self
+    }
+
+    /// 音色を大まかに寄せるつまみ（[`knobs`](Self::knobs)）。
+    pub const fn with_knobs(mut self, knobs: &'static [Knob]) -> Self {
+        self.knobs = knobs;
+        self
+    }
+
+    /// 組み込みの音色集（[`tone_files`](Self::tone_files)）。
+    pub const fn with_tone_files(mut self, files: &'static [ToneFile]) -> Self {
+        self.tone_files = files;
+        self
+    }
+
+    /// `#sample` の録音を調べる口（[`check_sample`](Self::check_sample)。`None` で調べない）。
+    pub const fn with_check_sample(mut self, check: Option<CheckSample>) -> Self {
+        self.check_sample = check;
+        self
+    }
+
+    /// `#wavetable` の表を調べる口（[`check_wavetable`](Self::check_wavetable)。`None` で取り込んだ表を持たない）。
+    pub const fn with_check_wavetable(mut self, check: Option<CheckWavetable>) -> Self {
+        self.check_wavetable = check;
+        self
+    }
+
+    /// 正しい高さで出せる音域（[`key_range`](Self::key_range)）。
+    pub const fn with_key_range(mut self, key_range: fn(&SynthConfig) -> (u8, u8)) -> Self {
+        self.key_range = key_range;
+        self
+    }
+
+    /// 音を作る実体を作る関数（[`create`](Self::create)）。
+    pub const fn with_create(
+        mut self,
+        create: fn(&SynthConfig, u32, usize) -> Box<dyn Synth>,
+    ) -> Self {
+        self.create = create;
+        self
     }
 }
 

@@ -40,6 +40,7 @@ pub const DEFAULT_MAX_CONCURRENCY: usize = 4;
 
 /// HTTP で受けるときの設定。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct HttpOptions {
     /// 待ち受けるアドレスとポート。
     pub addr: SocketAddr,
@@ -51,8 +52,14 @@ pub struct HttpOptions {
     pub max_concurrency: usize,
 }
 
+pikopiko::runtime::with_setters!(impl HttpOptions {
+    with_token => token: Option<String>,
+    with_allowed_hosts => allowed_hosts: Vec<String>,
+});
+
 /// 設定の誤り。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum HttpOptionsError {
     /// ループバックでないアドレスで、トークンがない。
     TokenRequired,
@@ -62,7 +69,33 @@ pub enum HttpOptionsError {
     BadConcurrency,
 }
 
+impl HttpOptionsError {
+    /// 文のキーの後ろの部分（文に入れる値 `addr`・`value` は呼ぶ側が渡す）。キーは呼ぶ側が実行ファイルごとの前置き（`mcp-err-`）を付ける。
+    ///
+    /// 種類ごとの文の決め方をここ（型を定めるクレート）に置くのは、種類を足したときにこの `match` が
+    /// コンパイルで知らせるようにするため（実行ファイルは別のクレートなので、`#[non_exhaustive]` の型を
+    /// `match` すると `_` の腕が要り、知らせが来ない）。全部の種類に文があることは `error_keys` のテストが見張る。
+    pub fn key(&self) -> &'static str {
+        match self {
+            HttpOptionsError::TokenRequired => "http-token-required",
+            HttpOptionsError::EmptyToken => "http-empty-token",
+            HttpOptionsError::BadConcurrency => "bad-concurrency",
+        }
+    }
+}
+
 impl HttpOptions {
+    /// 待ち受けるアドレスと、同時に処理する数（1 以上）から作る。トークンなし・足す `Host` なし。
+    /// ほかは `with_token`・`with_allowed_hosts` で変える。
+    pub fn new(addr: SocketAddr, max_concurrency: usize) -> Self {
+        Self {
+            addr,
+            token: None,
+            allowed_hosts: Vec::new(),
+            max_concurrency,
+        }
+    }
+
     /// 設定を確かめる：自分のマシン以外へ開くときはトークンが要る。
     pub fn validate(&self) -> Result<(), HttpOptionsError> {
         if self.token.as_deref() == Some("") {
@@ -202,12 +235,7 @@ mod tests {
     use super::*;
 
     fn opts(addr: &str, token: Option<&str>, n: usize) -> HttpOptions {
-        HttpOptions {
-            addr: addr.parse().unwrap(),
-            token: token.map(str::to_string),
-            allowed_hosts: vec![],
-            max_concurrency: n,
-        }
+        HttpOptions::new(addr.parse().unwrap(), n).with_token(token.map(str::to_string))
     }
 
     #[test]

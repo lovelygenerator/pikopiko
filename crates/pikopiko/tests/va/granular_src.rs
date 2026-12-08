@@ -26,7 +26,7 @@ fn render(src: &str, slot: Option<DrumSample>) -> Vec<f32> {
     let diags: Vec<_> = diags.iter().filter(|d| d.code != "W0115").collect();
     assert!(diags.is_empty(), "{diags:?}");
     let song = song.unwrap();
-    let mut synth = VaSynth::new(&song.synth, SR, song.tracks.len());
+    let mut synth = VaSynth::new(song.primary_synth(), SR, song.tracks.len());
     if let Some(s) = slot {
         synth.set_sample(0, Some(s)).unwrap();
     }

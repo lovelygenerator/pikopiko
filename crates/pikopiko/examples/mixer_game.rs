@@ -68,11 +68,10 @@ fn main() {
     let mut bgm: SoundId = out
         .play_with(
             looped(&songs[current], rate),
-            PlayOptions {
-                bus: MUSIC,
-                fade_in: Duration::from_millis(500),
-                lookahead: LOOKAHEAD,
-            },
+            PlayOptions::default()
+                .with_bus(MUSIC)
+                .with_fade_in(Duration::from_millis(500))
+                .with_lookahead(LOOKAHEAD),
         )
         .expect("BGM を鳴らせない");
 
@@ -100,13 +99,11 @@ fn main() {
         let pan = ((n % 7) as f32 - 3.0) / 3.0;
         let _ = out.play_clip(
             &shot,
-            ClipOptions {
-                bus: SFX,
-                rate,
-                pan,
-                volume: 0.6,
-                ..Default::default()
-            },
+            ClipOptions::default()
+                .with_bus(SFX)
+                .with_rate(rate)
+                .with_pan(pan)
+                .with_volume(0.6),
         );
     };
     loop {
@@ -147,11 +144,10 @@ fn main() {
                     match out.switch(
                         bgm,
                         looped(&songs[current], rate),
-                        SwitchOptions {
-                            fade: Duration::from_secs(1),
-                            at: SwitchAt::NextBar,
-                            lookahead: LOOKAHEAD,
-                        },
+                        SwitchOptions::default()
+                            .with_fade(Duration::from_secs(1))
+                            .with_at(SwitchAt::NextBar)
+                            .with_lookahead(LOOKAHEAD),
                     ) {
                         Ok(id) => {
                             bgm = id;

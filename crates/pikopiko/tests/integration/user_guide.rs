@@ -97,22 +97,12 @@ fn section14_dialects() {
     assert!(song.is_some());
     assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), ["W0102"]);
 
-    let opts = CompileOptions {
-        dialect: Dialect::CLASSIC,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_dialect(Dialect::CLASSIC);
     let (song, _) = compile_with("A C D", &opts);
     assert!(song.is_some());
 
-    let mine = Dialect {
-        name: "mine",
-        hash_sharp: true,
-        ..Dialect::PIKOPIKO
-    };
-    let opts = CompileOptions {
-        dialect: mine,
-        ..CompileOptions::default()
-    };
+    let mine = Dialect::default().with_name("mine").with_hash_sharp(true);
+    let opts = CompileOptions::default().with_dialect(mine);
     assert!(compile_with("A c#", &opts).0.is_some());
 }
 
@@ -127,8 +117,8 @@ C @1 %noise=4 v10 l16 [c r r c]4";
     assert!(!pikopiko::render_to_vec(&song.unwrap(), 8000).is_empty());
 
     let song = pikopiko::compile("#synth ay\nA t150 o5 l8 cdefgab>c").unwrap();
-    assert_eq!(song.synth.name, "ay-3-8912");
-    assert_eq!(song.synth.get("clock"), Some("1773400"));
+    assert_eq!(song.primary_synth().name, "ay-3-8912");
+    assert_eq!(song.primary_synth().get("clock"), Some("1773400"));
     let _player = Player::new(Arc::new(song), 48_000);
 }
 
@@ -265,10 +255,10 @@ fn section26_buzzer_on_a_microcontroller() {
     let src = "#synth buzzer slot=20\nA t150 o5 l8 c e g >c< b g e d\nB @1 o3 l4 c g a f";
     let song = pikopiko::compile(src).unwrap();
     let bin = pikopiko::export::binary::encode(&song).unwrap();
-    assert_eq!(buzzer_config(&song.synth).slot_ms, 20);
+    assert_eq!(buzzer_config(song.primary_synth()).slot_ms, 20);
 
     const RATE: u32 = 1_000;
-    let mut synth = BuzzerSynth::new(buzzer_config(&song.synth), RATE, 2);
+    let mut synth = BuzzerSynth::new(buzzer_config(song.primary_synth()), RATE, 2);
     let mut seq: Sequencer<'_, 2> = Sequencer::new(&bin, RATE).unwrap();
     let mut pwm: Vec<Option<(u32, u16)>> = Vec::new();
     for _ in 0..2000 {

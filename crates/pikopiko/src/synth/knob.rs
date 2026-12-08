@@ -20,7 +20,10 @@ pub const KNOB_STEPS: i32 = 5;
 /// **約束**：つまみは MML のテキスト（`%名前=値`）を書き換えるための計算で、音源の音の計算には
 /// 関わらない。`targets` の名前は音源の [`SynthSpec::params`] にあるもの（`tests/integration/synth.rs` が見張る）。
 /// 説明の文は [`crate::synth::text_key::knob`] のキーで、音源の `locales/synths-*.ftl` に置く。
+///
+/// 項目は今後も増えるので `#[non_exhaustive]` にしてあり、このクレートの外では [`Knob::new`] で作る。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Knob {
     /// つまみの名前（英小文字。`bright` など）。画面の表示名は説明の文から引く。
     pub name: &'static str,
@@ -29,6 +32,11 @@ pub struct Knob {
 }
 
 impl Knob {
+    /// 名前と、動かすパラメータ（名前と 1 段あたりの変化量）から作る。
+    pub const fn new(name: &'static str, targets: &'static [(&'static str, i32)]) -> Self {
+        Self { name, targets }
+    }
+
     /// `steps` 段にしたときの、動かすパラメータの新しい値（`targets` の順）。
     ///
     /// `base` は元の値の並び（名前と値）。そこにない名前は `spec` の既定値を元にする。

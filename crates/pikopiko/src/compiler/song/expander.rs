@@ -102,8 +102,14 @@ impl State {
 
 pub(super) struct Expander<'a> {
     pub(super) ast: &'a Ast,
+    /// いま展開しているトラックの音源（[`Expander::use_track`] で切り替える）。
     pub(super) spec: &'a SynthSpec,
+    /// いま展開しているトラックの音源で、正しく鳴らせる音域。
     pub(super) key_range: (u8, u8),
+    /// 曲の音源ごとの説明と音域（レーンの順。`lanes.rs`）。
+    pub(super) lane_specs: Vec<(&'a SynthSpec, (u8, u8))>,
+    /// トラックの番号（`A` = 0）→ レーンの番号（`lanes::NO_SYNTH` はどれにも属さない）。
+    pub(super) track_lane: Vec<u8>,
     pub(super) diags: Vec<Diagnostic>,
     pub(super) events: Vec<Event>,
     pub(super) steps: usize,
@@ -124,6 +130,9 @@ pub(super) struct Expander<'a> {
     /// 波形メモリの波形（`@wave`）。曲の中の番号は使われた順。
     pub(super) waves: Vec<[i8; pikopiko_runtime::WAVE_LEN]>,
     pub(super) wave_map: Vec<Option<u8>>,
+    /// FM 音源の音色（`@fm`）。曲の中の番号は使われた順。
+    pub(super) fm_patches: Vec<[u8; pikopiko_runtime::PATCH_LEN]>,
+    pub(super) fm_map: Vec<Option<u8>>,
     /// `@wavetable` の定義の添字 → 置いたスロット（使われたものだけ）。
     pub(super) wavetable_map: Vec<Option<u8>>,
     /// `@wavetable` で作った表（置いた順。展開の後で音源の設定の `wavetables` に足す）。
@@ -202,6 +211,7 @@ pub(crate) fn node_span(n: &Node) -> Span {
         | Node::Arp { span, .. }
         | Node::Duty { span, .. }
         | Node::Wave { span, .. }
+        | Node::Fm { span, .. }
         | Node::Wavetable { span, .. }
         | Node::Layer { span, .. }
         | Node::Mark { span, .. }
@@ -418,5 +428,33 @@ impl<'a> Expander<'a> {
             span,
             msg!("E0223-too-many", what = what, max = MAX_ENVELOPES),
         ));
+    }
+}
+
+impl<'a> Expander<'a> {
+    /// トラック `track`（`A` = 0）の音源に切り替える（検査・音域・既定値をその音源で行うため）。
+    /// どの音源にも属さないトラックは先頭の音源のまま（そのトラックは E0507 で止まる）。
+    pub(super) fn use_track(&mut self, track: u8) {
+        let lane = self
+            .track_lane
+            .get(usize::from(track))
+            .copied()
+            .unwrap_or(0);
+        if let Some(&(spec, key_range)) = self.lane_specs.get(usize::from(lane)) {
+            self.spec = spec;
+            self.key_range = key_range;
+        }
+    }
+
+    /// トラック `track` の音源。
+    pub(super) fn spec_of(&self, track: u8) -> &'a SynthSpec {
+        let lane = self
+            .track_lane
+            .get(usize::from(track))
+            .copied()
+            .unwrap_or(0);
+        self.lane_specs
+            .get(usize::from(lane))
+            .map_or(self.lane_specs[0].0, |l| l.0)
     }
 }

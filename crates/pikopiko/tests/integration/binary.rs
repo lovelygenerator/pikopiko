@@ -30,7 +30,7 @@ fn via_binary(src: &str, loops: Option<u32>, frames: usize) -> Vec<[f32; 2]> {
         seq.set_looping(true);
         seq.set_loop_limit(Some(n));
     }
-    let mut synth = create_builtin(&song.synth, SR, song.tracks.len());
+    let mut synth = create_builtin(song.primary_synth(), SR, song.tracks.len());
     let mut out = vec![[0.0f32; 2]; frames];
     // 小分けに呼んでも同じになることも確かめる
     for chunk in out.chunks_mut(333) {
@@ -674,7 +674,7 @@ fn unbind_and_bind_keep_the_sound() {
     // 曲データの複製を別の場所に置き、毎回付け直す
     let owned = bytes.clone();
     let mut state = Sequencer::<26>::new(&bytes, SR).unwrap().unbind();
-    let mut synth = create_builtin(&song.synth, SR, song.tracks.len());
+    let mut synth = create_builtin(song.primary_synth(), SR, song.tracks.len());
     let mut out = vec![[0.0f32; 2]; frames];
     for chunk in out.chunks_mut(97) {
         let mut seq = state.bind(&owned).expect("同じデータ");
@@ -693,7 +693,7 @@ fn bind_refuses_different_data_and_unbound_is_silent() {
 
     // 外したままでは無音で、位置も進まない
     let mut unbound = Sequencer::<26>::new(&bytes, SR).unwrap().unbind();
-    let mut synth = create_builtin(&song.synth, SR, song.tracks.len());
+    let mut synth = create_builtin(song.primary_synth(), SR, song.tracks.len());
     let mut out = vec![[1.0f32; 2]; 100];
     unbound.render(synth.as_mut(), &mut out);
     assert!(out.iter().all(|f| *f == [0.0, 0.0]));

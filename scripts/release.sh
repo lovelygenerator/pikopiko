@@ -17,7 +17,7 @@
 # 1. 文法仕様の写しが docs/ と同じで、出す各クレートに README.md と、正本（開発用は release/、書き出した作業コピーはルート）と同じ LICENSE-MIT・LICENSE-APACHE がある
 #    （crates.io のパッケージにはクレートのフォルダーの中しか入らないので、ライセンス文は写しを置く）
 # 2. CHANGELOG.md に「## [<版>]」の節がある
-# 3. 出すクレートがすべて ORDER に載っている（クレートを足したら ORDER にも足す）
+# 3. 出すクレートがすべて scripts/publish-order.txt に載っている（クレートを足したらそこにも足す）
 # 4. フォーマット・clippy・テスト（機能を外したビルドも。PIKOPIKO_HOOK_FULL=1 で .githooks/pre-commit に全部を走らせる）
 # 5. 前の版との互換性（cargo-semver-checks があり、<基準の版> を渡したとき。なければ飛ばす）
 #    入れ方：cargo install cargo-semver-checks --locked
@@ -28,7 +28,7 @@
 # 0. 開発用のリポジトリでは全クレートが publish = false で止まっている。tools/export-public.sh で書き出した
 #    作業コピー（目印の行が消え、出すクレートだけが出せる）に移って、そこで以下を行う
 # 1. scripts/release.sh check が通ることを確かめ、変更をコミットする
-# 2. ORDER の順に 1 つずつ crates.io に登録する：cargo publish -p <クレート>
+# 2. scripts/release.sh order の順に 1 つずつ crates.io に登録する：cargo publish -p <クレート>
 #    cargo は前のクレートが索引に載るまで待ってから次を組み立てる。新しいクレートを続けて出すと
 #    crates.io が間を置くよう求めることがあるので、そのときは少し待って止まったクレートから続ける
 # 3. 全部出したら v<版> のタグを付ける：git tag v<版>
@@ -37,15 +37,8 @@ set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 
-# 出す順（依存される側が先。開発用の依存も crates.io に先にある必要がある）
-ORDER='
-pikopiko-textgen
-pikopiko-runtime
-pikopiko
-pikopiko-visualizer
-pikopiko-cli
-pikopiko-wasm
-'
+# 出す順（依存される側が先）。一覧は scripts/publish-order.txt（書き出しの検査も同じファイルを読む）
+ORDER=$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' scripts/publish-order.txt)
 
 usage() {
   sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -166,10 +159,10 @@ check() {
   # Windows の Git Bash では「head: write error: Permission denied」と出る）
   names=$(publishable)
   for name in $names; do
-    printf '%s\n' "$ORDER" | grep -x "$name" >/dev/null || fail "$name が ORDER にない（scripts/release.sh に足す）"
+    printf '%s\n' "$ORDER" | grep -x "$name" >/dev/null || fail "$name が scripts/publish-order.txt にない（足す）"
   done
   for name in $ORDER; do
-    printf '%s\n' "$names" | grep -x "$name" >/dev/null || fail "ORDER の $name はワークスペースにない（publish = false かもしれない）"
+    printf '%s\n' "$names" | grep -x "$name" >/dev/null || fail "scripts/publish-order.txt の $name はワークスペースにない（publish = false かもしれない）"
   done
 
   say "4. フォーマット・clippy・テスト"

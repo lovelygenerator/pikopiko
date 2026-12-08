@@ -32,6 +32,7 @@ hover-arp = Arpeggio (note envelope, -48–48 semitones). `off` clears it. Short
 hover-duty = Tone envelope (duty / waveform switching, values are tone numbers 0–15). `off` clears it.
 hover-wave = Wavetable waveform (exactly 32 signed 8-bit values). Writes the synth's wave memory.
 hover-wavetable = Wavetable (a table of `@wave` waveforms; `lofi` keeps their staircase shape). Plays with `va` `@13`; `wt_pos` moves between the waveforms.
+hover-fm = FM patch (algorithm, feedback and four operators: exactly 42 values). Replaces the tone of an `fm4` channel.
 hover-mark = Marker. Names this position. Does not affect the sound.
 hover-bar = Bar check. Warns if this is not the start of a bar (of that bar). Does not affect the sound.
 hover-swing = Changes swing from this point (unit 8 or 16, percent 50–75). `off` keeps the track straight.
@@ -47,7 +48,7 @@ hover-directive-meter = Time signature (beats/beat note). Used to count bars and
 hover-directive-swing = Swing for the whole song (unit 8 or 16, percent 50–75).
 hover-directive-frame = Length of one frame (frames per second, 50 or 60).
 hover-directive-include = Reads shared definitions.
-hover-directive-sample = Reads a recording (WAV).
+hover-directive-sample = Reads a recording (WAV): `#sample slot "file" root loop=start,end on=track` (the root, `loop=` and `on=` can be left out). The `va` sampler `@14` and `pcm` play it. The root is a MIDI note number (`o4 c` = 60). `loop=` sets loop points (frame positions in the WAV; `loop=off` turns looping off; without it the WAVs `smpl` chunk is used). `on=` gives it only to the synth that handles that track. A path that starts with `@` is a built-in recording (`@pcm/kick` and so on).
 hover-directive-wavetable = Imports a WAV of single-cycle waveforms as a wavetable (`va` plays it with `@13 %wt=9 %wt_slot=slot`).
 hover-directive-bus = A bus in the song (makes no sound; applies the effects of its mixer values to the sound sent with `%bus=name`).
 hover-directive-out = An output of the song (written like `#bus`; when the player connects it, its sound leaves the song without the song's final stage).

@@ -23,6 +23,7 @@ use crate::Span;
 
 /// 1 つの音（開始 tick から終了 tick の手前まで鳴る）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct NoteSpan {
     pub track: u8,
     /// MIDI ノート番号。
@@ -190,6 +191,7 @@ fn pitch_class(s: &str) -> Option<u8> {
 
 /// 調の推定結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct KeyEstimate {
     pub key: Key,
     /// 音の分布と調の型の相関（千分率、-1000〜1000）。大きいほど確か。
@@ -281,6 +283,7 @@ pub fn song_key(song: &Song, spec: Option<&SynthSpec>) -> Option<KeyEstimate> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ChordQuality {
     /// 長三和音（`C`）。
     Major,
@@ -359,6 +362,7 @@ const CHORD_ROOTS: [&str; 12] = [
 
 /// 推定した和音。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct Chord {
     /// 根音の音名（0〜11）。
     pub root: u8,

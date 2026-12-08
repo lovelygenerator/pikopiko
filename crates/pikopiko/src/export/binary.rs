@@ -12,17 +12,20 @@
 //! - 時間は全イベントの tick の最大公約数を単位にする
 
 use pikopiko_runtime::binary::{
-    ext, ext_byte, op, synth_id, EXT_BLOCK_DUTIES, EXT_BLOCK_WAVES, FLAG_EXTENSIONS, FLAG_FRAME_50,
-    FLAG_LOOP, FLAG_MARKERS, INITIAL_KEY, MAX_ARPS, MAX_DETUNES, MAX_DUTIES, MAX_ENVELOPES,
-    MAX_MARKERS, MAX_REF_DEPTH, MAX_TRACKS, MAX_VIBRATOS, MAX_WAVES, VERSION,
+    ext, ext_byte, op, synth_id, EXT_BLOCK_DUTIES, EXT_BLOCK_FM_PATCHES, EXT_BLOCK_PCM_BANK,
+    EXT_BLOCK_SYNTHS, EXT_BLOCK_WAVES, FLAG_EXTENSIONS, FLAG_FRAME_50, FLAG_LOOP, FLAG_MARKERS,
+    INITIAL_KEY, MAX_ARPS, MAX_DETUNES, MAX_DUTIES, MAX_ENVELOPES, MAX_FM_PATCHES, MAX_MARKERS,
+    MAX_PCM_BANK, MAX_REF_DEPTH, MAX_SYNTH_NAME, MAX_TRACKS, MAX_VIBRATOS, MAX_WAVES, VERSION,
 };
+use pikopiko_runtime::rack::NO_SYNTH;
 
-use pikopiko_runtime::WAVE_LEN;
+use pikopiko_runtime::{PATCH_LEN, WAVE_LEN};
 
 use crate::compiler::song::{EventKind, Meter, Song, DEFAULT_VOLUME};
 
 /// 変換できなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EncodeError {
     /// トラックがない。
     NoTracks,
@@ -50,6 +53,13 @@ pub enum EncodeError {
     /// 音色エンベロープ（`@duty`）が多すぎる（255 個まで）。コンパイラも同じ上限で止めるので、MML から
     /// 作った曲では起きない。`Song` を直接組み立てたときに、壊れたバイナリを書かずに止めるため。
     TooManyDuties(usize),
+    /// FM 音源の音色（`@fm`）が上限（[`MAX_FM_PATCHES`]）より多い。
+    TooManyFmPatches(usize),
+    /// 音源の名前がバイナリの音源の割り当て表に入らない（長さが 0 か、
+    /// [`pikopiko_runtime::binary::MAX_SYNTH_NAME`] バイトを超える）。内蔵の音源の名前では起きない。
+    SynthName(String),
+    /// 録音を鳴らす音源 `pcm` の録音の表が大きすぎる（[`MAX_PCM_BANK`] バイトまで）。値は表のバイト数。
+    PcmBankTooLarge(usize),
 }
 
 impl crate::text::Localized for EncodeError {
@@ -67,11 +77,18 @@ impl crate::text::Localized for EncodeError {
             EncodeError::TooManyArps(_) => "err-encode-too-many-arps",
             EncodeError::TooManyMarkers(_) => "err-encode-too-many-markers",
             EncodeError::TooManyWaves(_) => "err-encode-too-many-waves",
+            EncodeError::SynthName(_) => "err-encode-synth-name",
+            EncodeError::TooManyFmPatches(_) => "err-encode-too-many-fm-patches",
+            EncodeError::PcmBankTooLarge(_) => "err-encode-pcm-bank-too-large",
         }
     }
 
     fn text_args(&self, f: &mut dyn FnMut(&'static str, crate::text::TextArg<'_>)) {
         use crate::text::TextArg::Int;
+        if let EncodeError::SynthName(name) = self {
+            f("name", crate::text::TextArg::Str(name));
+            return;
+        }
         let (n, max) = match *self {
             EncodeError::TooManyTracks(n) => (n, MAX_TRACKS),
             EncodeError::TooManyEnvelopes(n) => (n, MAX_ENVELOPES),
@@ -81,6 +98,8 @@ impl crate::text::Localized for EncodeError {
             EncodeError::TooManyMarkers(n) => (n, MAX_MARKERS),
             EncodeError::TooManyWaves(n) => (n, MAX_WAVES),
             EncodeError::TooManyDuties(n) => (n, MAX_DUTIES),
+            EncodeError::TooManyFmPatches(n) => (n, MAX_FM_PATCHES),
+            EncodeError::PcmBankTooLarge(n) => (n, MAX_PCM_BANK),
             _ => return,
         };
         f("count", Int(n as i64));
@@ -102,6 +121,7 @@ impl std::error::Error for EncodeError {}
 
 /// 変換の結果の内訳。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct EncodeStats {
     /// 全体のバイト数。
     pub total: usize,
@@ -162,6 +182,7 @@ enum Abs {
     Detune(Option<u8>),
     Arp(Option<u8>),
     Wave(u8),
+    FmPatch(u8),
     /// 音色エンベロープの選択（`None` は解除）。
     Duty(Option<u8>),
     Portamento {
@@ -187,6 +208,32 @@ struct Token {
     barrier: bool,
 }
 
+/// 曲の `pcm` の音源ごとの録音の表（音源の番号と表のバイト列。`#sample` の録音のない音源は入れない）。
+/// 大きすぎれば [`EncodeError::PcmBankTooLarge`]。`Player` と同じ変換（`synth::pcm::bank_bytes`）で作るので、
+/// 同じ音になる。音源の番号は `Song::synths` の順（音源の割り当て表の番号と同じ）。
+fn pcm_banks(song: &Song) -> Result<Vec<(u8, Vec<u8>)>, EncodeError> {
+    #[cfg(feature = "pcm")]
+    {
+        let mut out = Vec::new();
+        for (i, cfg) in song.synths.iter().enumerate() {
+            if cfg.name != crate::synth::pcm::PCM.name || cfg.samples.is_empty() {
+                continue;
+            }
+            let bank = crate::synth::pcm::bank_bytes(&cfg.samples, crate::synth::pcm::rate(cfg));
+            if bank.len() > MAX_PCM_BANK {
+                return Err(EncodeError::PcmBankTooLarge(bank.len()));
+            }
+            out.push((i as u8, bank));
+        }
+        Ok(out)
+    }
+    #[cfg(not(feature = "pcm"))]
+    {
+        let _ = song;
+        Ok(Vec::new())
+    }
+}
+
 /// 曲をイベント列バイナリにする。
 pub fn encode(song: &Song) -> Result<Vec<u8>, EncodeError> {
     encode_with_stats(song).map(|(b, _)| b)
@@ -197,6 +244,17 @@ pub fn encode_with_stats(song: &Song) -> Result<(Vec<u8>, EncodeStats), EncodeEr
     let n = song.tracks.len();
     if n == 0 {
         return Err(EncodeError::NoTracks);
+    }
+    // 範囲つきの `#synth` の曲（音源の組み合わせ）は、拡張ヘッダーに音源の割り当て表を置く
+    let synth_table = song.has_synth_ranges();
+    if synth_table {
+        if let Some(c) = song
+            .synths
+            .iter()
+            .find(|c| c.name.is_empty() || c.name.len() > MAX_SYNTH_NAME)
+        {
+            return Err(EncodeError::SynthName(c.name.clone()));
+        }
     }
     if n > MAX_TRACKS {
         return Err(EncodeError::TooManyTracks(n));
@@ -222,6 +280,11 @@ pub fn encode_with_stats(song: &Song) -> Result<(Vec<u8>, EncodeStats), EncodeEr
     if song.duties.len() > MAX_DUTIES {
         return Err(EncodeError::TooManyDuties(song.duties.len()));
     }
+    if song.fm_patches.len() > MAX_FM_PATCHES {
+        return Err(EncodeError::TooManyFmPatches(song.fm_patches.len()));
+    }
+    // 録音を鳴らす音源 `pcm` の録音の表（`#sample` の録音のある `pcm` ごとに 1 つ）
+    let pcm_banks = pcm_banks(song)?;
     // マーカーか 4/4 以外の拍子がある曲は、マーカーと拍子の表を書く（flags のビット 2）
     let has_markers = !song.markers.is_empty() || song.meter != Meter::default();
     // 時間の単位：すべての tick の最大公約数
@@ -268,12 +331,17 @@ pub fn encode_with_stats(song: &Song) -> Result<(Vec<u8>, EncodeStats), EncodeEr
     if has_markers {
         flags |= FLAG_MARKERS;
     }
-    // 波形（`@wave`）・音色エンベロープ（`@duty`）を使う曲は、拡張ヘッダーに表を置く
-    if !song.waves.is_empty() || !song.duties.is_empty() {
+    // 波形（`@wave`）・音色エンベロープ（`@duty`）を使う曲と、音源を組み合わせた曲は、拡張ヘッダーに表を置く
+    let blocks = usize::from(!song.waves.is_empty())
+        + usize::from(!song.duties.is_empty())
+        + usize::from(synth_table)
+        + usize::from(!song.fm_patches.is_empty())
+        + pcm_banks.len();
+    if blocks > 0 {
         flags |= FLAG_EXTENSIONS;
     }
     out.push((VERSION << 4) | flags);
-    out.push(match song.synth.name.as_str() {
+    out.push(match song.primary_synth().name.as_str() {
         "basic" => synth_id::BASIC,
         "ay-3-8912" => synth_id::AY_3_8912,
         "ym2149" => synth_id::YM2149,
@@ -314,10 +382,9 @@ pub fn encode_with_stats(song: &Song) -> Result<(Vec<u8>, EncodeStats), EncodeEr
     write_steps_table(&mut out, &song.detunes);
     // アルペジオ表はデチューン表と同じ形（段はセント = 半音 × 100）
     write_steps_table(&mut out, &song.arps);
-    if !song.waves.is_empty() || !song.duties.is_empty() {
+    if blocks > 0 {
         // 拡張ヘッダー：ブロックの数、続いてブロック（番号、長さ、中身）。波形表（`EXT_BLOCK_WAVES`）、
-        // 音色エンベロープ表（`EXT_BLOCK_DUTIES`）の順
-        let blocks = usize::from(!song.waves.is_empty()) + usize::from(!song.duties.is_empty());
+        // 音色エンベロープ表（`EXT_BLOCK_DUTIES`）、音源の割り当て表（`EXT_BLOCK_SYNTHS`）の順
         varint(&mut out, blocks as u32);
         if !song.waves.is_empty() {
             let mut block = Vec::with_capacity(1 + song.waves.len() * WAVE_LEN);
@@ -342,6 +409,39 @@ pub fn encode_with_stats(song: &Song) -> Result<(Vec<u8>, EncodeStats), EncodeEr
             out.push(EXT_BLOCK_DUTIES);
             varint(&mut out, block.len() as u32);
             out.extend_from_slice(&block);
+        }
+        if synth_table {
+            // 音源の数、音源ごとの名前、トラックごとの音源の番号（どの音源にも属さなければ NO_SYNTH）
+            let mut block = Vec::new();
+            varint(&mut block, song.synths.len() as u32);
+            for c in &song.synths {
+                varint(&mut block, c.name.len() as u32);
+                block.extend_from_slice(c.name.as_bytes());
+            }
+            for t in 0..n {
+                block.push(song.synth_index(t).map_or(NO_SYNTH, |i| i as u8));
+            }
+            out.push(EXT_BLOCK_SYNTHS);
+            varint(&mut out, block.len() as u32);
+            out.extend_from_slice(&block);
+        }
+        if !song.fm_patches.is_empty() {
+            // FM 音色表：音色の数、音色ごとの PATCH_LEN バイト
+            let mut block = Vec::with_capacity(1 + song.fm_patches.len() * PATCH_LEN);
+            varint(&mut block, song.fm_patches.len() as u32);
+            for p in &song.fm_patches {
+                block.extend_from_slice(p);
+            }
+            out.push(EXT_BLOCK_FM_PATCHES);
+            varint(&mut out, block.len() as u32);
+            out.extend_from_slice(&block);
+        }
+        for (synth, bank) in &pcm_banks {
+            // 録音の表：音源の番号と、`synth::pcm` の録音の表のバイト列
+            out.push(EXT_BLOCK_PCM_BANK);
+            varint(&mut out, bank.len() as u32 + 1);
+            out.push(*synth);
+            out.extend_from_slice(bank);
         }
     }
     let effects = out.len() - fx_start;
@@ -390,6 +490,7 @@ fn restore_block(song: &Song, loop_tick: u64) -> Vec<u8> {
         Detune(u8),
         Arp(u8),
         Wave(u8),
+        FmPatch(u8),
         Duty(u8),
     }
     let mut last: Vec<(Key, usize)> = Vec::new();
@@ -406,6 +507,7 @@ fn restore_block(song: &Song, loop_tick: u64) -> Vec<u8> {
             EventKind::Detune(_) => Key::Detune(e.track),
             EventKind::Arp(_) => Key::Arp(e.track),
             EventKind::Wave(_) => Key::Wave(e.track),
+            EventKind::FmPatch(_) => Key::FmPatch(e.track),
             EventKind::Duty(_) => Key::Duty(e.track),
             _ => continue,
         };
@@ -447,6 +549,10 @@ fn restore_block(song: &Song, loop_tick: u64) -> Vec<u8> {
             }
             EventKind::Wave(v) => {
                 out.push(ext_byte(ext::WAVE));
+                out.push(v);
+            }
+            EventKind::FmPatch(v) => {
+                out.push(ext_byte(ext::PATCH));
                 out.push(v);
             }
             EventKind::Duty(v) => {
@@ -559,6 +665,7 @@ fn track_ops(
             EventKind::Detune(v) => out.push(Abs::Detune(v)),
             EventKind::Arp(v) => out.push(Abs::Arp(v)),
             EventKind::Wave(v) => out.push(Abs::Wave(v)),
+            EventKind::FmPatch(v) => out.push(Abs::FmPatch(v)),
             EventKind::Portamento { cents, frames } => out.push(Abs::Portamento { cents, frames }),
             EventKind::Chord { .. } => return Err(EncodeError::Chord),
             EventKind::Shot { .. } => return Err(EncodeError::Shot),
@@ -666,6 +773,10 @@ fn tokenize(abs: &[Abs], restore: &[u8]) -> Vec<Token> {
             }
             Abs::Wave(v) => {
                 bytes.push(ext_byte(ext::WAVE));
+                bytes.push(v);
+            }
+            Abs::FmPatch(v) => {
+                bytes.push(ext_byte(ext::PATCH));
                 bytes.push(v);
             }
             Abs::Duty(v) => {
@@ -828,7 +939,7 @@ pub fn ignored_mixer(
 ) -> Option<crate::Diagnostic> {
     use crate::compiler::diagnostic::{codes, Diagnostic};
     use crate::msg;
-    let spec = crate::synth::find(synths, &song.synth.name)?;
+    let spec = crate::synth::find(synths, &song.primary_synth().name)?;
     // チップの音源では、ミキサーの値は音源の一覧の後ろ（`mix.pan` から）に並ぶ
     let start = spec.param_index("mix.pan")?;
     let e = song

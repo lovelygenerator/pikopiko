@@ -163,7 +163,7 @@ fn binary_matches_the_player_including_the_loop_restore_block() {
         let mut seq = Sequencer::<26>::new(&bytes, SR).unwrap();
         seq.set_looping(true);
         seq.set_loop_limit(Some(2));
-        let mut synth = SccSynth::new(scc_config(&song.synth), SR, song.tracks.len());
+        let mut synth = SccSynth::new(scc_config(song.primary_synth()), SR, song.tracks.len());
         let mut got = vec![[0.0f32; 2]; frames];
         for chunk in got.chunks_mut(333) {
             seq.render(&mut synth, chunk);

@@ -9,6 +9,7 @@
 //! - [`interrupt`]：効果音の割り込み（BGM のチャンネルを効果音に貸し、終わったら BGM の状態に戻して返す）
 //! - [`envelope`]：ソフトウェアの音量エンベロープ（`@env 名前`）
 //! - [`pitch`]：音程エフェクト（ビブラート `@vib`、デチューン `@detune`）と、周波数の比 [`pitch::pitch_ratio`]
+//! - [`rack`]：複数の音源（最大 4 つ）を 1 つの [`Synth`] として扱う束 [`rack::Rack`]
 //! - [`key_to_hz`]：MIDI ノート番号から周波数（表を引くので、どの環境でも同じ値になる）
 //! - [`synth`]：マイコンでも動く音源（機能で選ぶ）
 //!   - `synth::ay`：AY-3-8912 / YM2149（`ay` 機能、既定で入る）
@@ -17,6 +18,8 @@
 //!   - `synth::apu2a03`：ファミコンの 2A03（`apu2a03` 機能）
 //!   - `synth::scc`：コナミの SCC（`scc` 機能）
 //!   - `synth::dmg`：ゲームボーイ（`dmg` 機能）
+//!   - `synth::fm4`：16 ビット機向けの 4 オペレーター FM 音源（`fm4` 機能。架空のチップ）
+//!   - `synth::pcm`：録音を鳴らす 8 ビットの PCM 音源（`pcm` 機能）
 //!   - `synth::sfx`：効果音音源 `sfx` の合成エンジン（`sfx` 機能）
 //! - [`kit`]：音源が共通に使う部品（シード固定の乱数。`libm` 機能で決定的な数学関数とフィルター）
 //! - `output`：鳴らし終えた音にかける出力の EQ（`libm` 機能）。実機の出力回路の再現や、
@@ -35,11 +38,16 @@ extern crate alloc;
 pub mod binary;
 pub mod duty;
 pub mod envelope;
+#[cfg(test)]
+mod error_texts;
 pub mod interrupt;
 pub mod notice;
 #[cfg(feature = "libm")]
 pub mod output;
 pub mod pitch;
+pub mod rack;
+#[doc(hidden)]
+pub mod setters;
 pub mod text;
 
 pub mod kit;
@@ -67,6 +75,51 @@ pub fn param_id<S: Synth + ?Sized>(synth: &S, ch: usize, id: u16) -> Option<u32>
 
 /// 波形メモリ（`@wave`、[`Synth::set_wave`]）の 1 つ分の長さ（サンプル数）。
 pub const WAVE_LEN: usize = 32;
+
+/// FM 音源の音色（`@fm`、[`Synth::set_patch`]）の先頭の 2 つの値（アルゴリズム・帰還）の名前と上限。
+/// 下限はどれも 0。
+///
+/// 音色の並び（名前・順・上限）の正本はこの表と [`PATCH_OP_FIELDS`] だけにする。MML の `@fm` の定義の
+/// 検査（名前と範囲の診断）、バイト列の読み書き、音源が範囲に収める処理は、どれもこの 2 つの表を読む
+/// （並びを足したり変えたりするとき、書き写した場所の直し漏れが起きないように）。
+pub const PATCH_HEAD_FIELDS: [(&str, u8); 2] = [("ALG", 7), ("FB", 7)];
+
+/// FM 音源の音色の、1 つのオペレーターの値の名前と上限（下限はどれも 0）。順は FM 音源の音色表の
+/// 一般的な順（OPN 系）。音色の中ではオペレーター 1〜4 の順にこの並びをくり返す。
+pub const PATCH_OP_FIELDS: [(&str, u8); 10] = [
+    ("AR", 31),
+    ("DR", 31),
+    ("SR", 31),
+    ("RR", 15),
+    ("SL", 15),
+    ("TL", 127),
+    ("KS", 3),
+    ("ML", 15),
+    ("DT", 7),
+    ("AM", 1),
+];
+
+/// FM 音源の音色のオペレーターの数。
+pub const PATCH_OPS: usize = 4;
+
+/// FM 音源の音色（`@fm`、[`Synth::set_patch`]）の 1 つ分の長さ（バイト。42）。
+///
+/// 並びは [`PATCH_HEAD_FIELDS`]（アルゴリズム・帰還）に続けて、オペレーター 1〜4 の順に
+/// [`PATCH_OP_FIELDS`] の 10 バイトずつ。`i` 番目の値の名前と上限は [`patch_field`]。
+pub const PATCH_LEN: usize = PATCH_HEAD_FIELDS.len() + PATCH_OPS * PATCH_OP_FIELDS.len();
+
+/// FM 音源の音色のバイト列の `i` 番目（0〜[`PATCH_LEN`] − 1）の値の名前と上限（下限は 0）。
+/// 範囲の外は `None`。
+pub const fn patch_field(i: usize) -> Option<(&'static str, u8)> {
+    let head = PATCH_HEAD_FIELDS.len();
+    if i < head {
+        Some(PATCH_HEAD_FIELDS[i])
+    } else if i < PATCH_LEN {
+        Some(PATCH_OP_FIELDS[(i - head) % PATCH_OP_FIELDS.len()])
+    } else {
+        None
+    }
+}
 
 /// 音を作る実体。オーディオスレッドで呼ばれるので、どのメソッドでも
 /// メモリ確保、ロック、I/O、パニックをしてはいけない。
@@ -98,6 +151,15 @@ pub trait Synth: Send {
     /// 先頭の [`WAVE_LEN`] 個だけを使う。確保しない。
     fn set_wave(&mut self, ch: usize, wave: &[i8]) {
         let _ = (ch, wave);
+    }
+
+    /// チャンネルの FM 音源の音色を書き換える（`@fm`。[`PATCH_LEN`] バイト、並びは [`PATCH_LEN`] を参照）。
+    ///
+    /// FM 音源（`fm4`）だけが使う。持たない音源では何もしない（既定の実装）。`patch` が [`PATCH_LEN`]
+    /// バイトより短ければ何もしない。範囲の外の値は音源が範囲に収める。鳴っている音は次に鳴らすときから
+    /// 新しい音色になる。確保しない。
+    fn set_patch(&mut self, ch: usize, patch: &[u8]) {
+        let _ = (ch, patch);
     }
 
     /// チャンネル `ch` と波形メモリを共有しているほかのチャンネル（今の設定で）。共有していなければ
@@ -482,6 +544,19 @@ pub mod defaults {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn patch_fields_cover_the_patch() {
+        use super::{patch_field, PATCH_LEN};
+        assert_eq!(PATCH_LEN, 42);
+        assert_eq!(patch_field(0), Some(("ALG", 7)));
+        assert_eq!(patch_field(1), Some(("FB", 7)));
+        assert_eq!(patch_field(2), Some(("AR", 31)));
+        assert_eq!(patch_field(7), Some(("TL", 127)));
+        assert_eq!(patch_field(12), Some(("AR", 31)));
+        assert_eq!(patch_field(PATCH_LEN - 1), Some(("AM", 1)));
+        assert_eq!(patch_field(PATCH_LEN), None);
+    }
+
     use super::*;
 
     #[test]

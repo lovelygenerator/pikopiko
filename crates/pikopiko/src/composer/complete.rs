@@ -67,6 +67,8 @@ pub enum ItemKind {
     Wave,
     /// ウェーブテーブル（`@wavetable`）の名前。
     Wavetable,
+    /// FM 音色（`@fm`）の名前。
+    Fm,
     /// 解除の `off`（`@vib off`、`@detune off`、`@arp off`）。
     Off,
     /// マクロ名（`$名前`）。
@@ -90,6 +92,7 @@ pub enum ItemKind {
 /// 補完の候補 1 つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Item {
     /// 置き換える範囲（[`Completions::replace`]）に入れる文字列。コマンドは後ろに空白を付ける
     /// （続けて名前を書けるように）。
@@ -107,6 +110,7 @@ pub struct Item {
 /// 補完の結果。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Completions {
     /// 候補を選んだときに置き換える、ソースの文字範囲（Unicode スカラー値の位置）。
     /// 末尾はカーソルの位置。
@@ -144,6 +148,7 @@ const DEF_COMMANDS: &[&str] = &[
     "duty",
     "wave",
     "wavetable",
+    "fm",
     "shot",
     "layer",
 ];
@@ -157,6 +162,7 @@ const TRACK_COMMANDS: &[&str] = &[
     "duty",
     "wave",
     "wavetable",
+    "fm",
     "mark",
     "bar",
     "swing",
@@ -192,11 +198,16 @@ const DIRECTIVES: &[(&str, &str)] = &[
 
 /// 補完の呼び方の指定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct CompleteOptions {
     /// 利用者が補完を明示的に開いたとき（Ctrl+Space など）に真。何も打っていないところでも、
     /// その場で書けるコマンドを出す。打つたびに自動で呼ぶときは偽にして、全部の候補で邪魔しない。
     pub explicit: bool,
 }
+
+pikopiko_runtime::with_setters!(impl CompleteOptions {
+    with_explicit => explicit: bool,
+});
 
 /// `src` の文字位置 `cursor`（Unicode スカラー値の数）での補完の候補。
 /// 候補がなければ空の [`Completions`]。`opts` の方言は `#dialect` がないときに使い、
@@ -375,6 +386,7 @@ pub fn completions_with(
                 (true, "duty") => Some(ItemKind::Duty),
                 (true, "wave") => Some(ItemKind::Wave),
                 (true, "wavetable") => Some(ItemKind::Wavetable),
+                (true, "fm") => Some(ItemKind::Fm),
                 (false, p) if is_short_form(p, "mp") => Some(ItemKind::Vibrato),
                 (false, p) if is_short_form(p, "ep") => Some(ItemKind::Detune),
                 (false, p) if is_short_form(p, "en") => Some(ItemKind::Arp),
@@ -408,6 +420,7 @@ pub fn completions_with(
                 ItemKind::Duty => ast.duties.iter().map(|d| d.name.as_str()).collect(),
                 ItemKind::Wave => ast.waves.iter().map(|d| d.name.as_str()).collect(),
                 ItemKind::Wavetable => ast.wavetable_defs.iter().map(|d| d.name.as_str()).collect(),
+                ItemKind::Fm => ast.fm_defs.iter().map(|d| d.name.as_str()).collect(),
                 _ => ast.detunes.iter().map(|d| d.name.as_str()).collect(),
             };
             let mut items: Vec<Item> = names
@@ -749,11 +762,11 @@ fn is_short_form(p: &str, short: &str) -> bool {
         .is_some_and(|head| head.chars().all(|c| "abcdefgr".contains(c)))
 }
 
-/// `#synth` で選んだ音源（なければ、知らない名前なら `basic`）。
+/// `#synth` で選んだ音源（なければ、知らない名前なら `basic`）。音源を組み合わせた曲では最初の `#synth`。
 fn synth_of<'a>(src: &str, opts: &CompileOptions<'a>) -> &'a SynthSpec {
     let (ast, _) = parse_with(src, &opts.dialect);
-    ast.synth
-        .as_ref()
+    ast.synths
+        .first()
         .and_then(|c| synth::find(opts.synths, &c.name))
         .unwrap_or(&synth::BASIC)
 }

@@ -95,7 +95,7 @@ fn registers_match_the_sequencer_sample_by_sample() {
 
     let bin = encode(&s).unwrap();
     let mut synth = AySynth::new(
-        ay_config(AyVariant::Ay, &s.synth),
+        ay_config(AyVariant::Ay, s.primary_synth()),
         SAMPLE_RATE,
         s.tracks.len(),
     );

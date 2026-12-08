@@ -43,6 +43,7 @@ cli-arg-dialect =
     A #dialect at the top of the song takes precedence
 cli-arg-json = Print JSON
 cli-arg-output = Output file
+cli-check-arg-peak = Also render the song and warn about sections that clip or are about to clip (W0124)
 cli-render-arg-rate = Sample rate (8000 to 192000, default 44100)
 cli-render-arg-loops = Also write N passes back to the loop point (1 to 1000)
 cli-render-arg-eq = Output EQ applied before writing (famicom, small-speaker, subsonic, lowcut:150, peak:2500:-4, ... joined with ,)
@@ -238,11 +239,4 @@ cli-arg-synth_def = Definition file of derived synths (TOML; repeatable; also PI
 cli-err-synthdef-read = cannot read the synth definition file { $path }: { $error }
 cli-err-synthdef-toml = { $path } is not valid TOML
 cli-err-synthdef-field = { $path }: the item `{ $field }` is missing or has the wrong type
-cli-err-synthdef-bad-name = { $path }: `{ $name }` is not a valid synth name (starts with a lowercase letter; lowercase letters, digits, `-` and `_`)
-cli-err-synthdef-name-taken = { $path }: the synth name `{ $name }` is already used
-cli-err-synthdef-unknown-base = { $path }: `{ $name }` has an unknown base synth `{ $base }` (only built-in synths can be a base)
-cli-err-synthdef-bad-channels = { $path }: `{ $name }` has { $value } channels (1 to { $max })
-cli-err-synthdef-unknown-tone = { $path }: `{ $name }` lists tone { $tone }, which the base synth does not have
-cli-err-synthdef-unknown-param = { $path }: `{ $name }` lists the parameter `{ $param }`, which the base synth does not have
-cli-err-synthdef-bad-param-range = { $path }: `{ $name }` has a range for `{ $param }` outside the base synth's range (or min <= default <= max does not hold)
-cli-err-synthdef-too-late = { $path }: `{ $name }` cannot be registered after the synth list is in use
+cli-err-synthdef-derive = { $path } (`{ $name }`): { $error }

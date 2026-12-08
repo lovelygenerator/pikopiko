@@ -64,6 +64,9 @@ pub const MAX_ARPS: usize = 255;
 /// 1曲の波形（`@wave`）の数の上限。
 pub const MAX_WAVES: usize = 255;
 
+/// 1 曲の FM 音源の音色（`@fm`）の数の上限。
+pub const MAX_FM_PATCHES: usize = 255;
+
 /// 1曲の音色エンベロープ（`@duty`）の数の上限。
 pub const MAX_DUTIES: usize = 255;
 
@@ -83,7 +86,8 @@ pub const FLAG_MARKERS: u8 = 4;
 ///
 /// 将来の表などを版を上げずに足すための口。ブロックは「番号 1 バイト・長さ（可変長整数）・中身」で、
 /// 番号の最上位ビットが立っているものは「必須」。知らない必須ブロックがあれば読まずに断り、
-/// 知らない必須でないブロックは読み飛ばす。定義済みのブロックは波形表（[`EXT_BLOCK_WAVES`]）と音色エンベロープ表（[`EXT_BLOCK_DUTIES`]）。
+/// 知らない必須でないブロックは読み飛ばす。定義済みのブロックは波形表（[`EXT_BLOCK_WAVES`]）と音色エンベロープ表（[`EXT_BLOCK_DUTIES`]）と
+/// 音源の割り当て表（[`EXT_BLOCK_SYNTHS`]）と FM 音色表（[`EXT_BLOCK_FM_PATCHES`]）と録音の表（[`EXT_BLOCK_PCM_BANK`]）。
 pub const FLAG_EXTENSIONS: u8 = 8;
 
 /// 拡張ヘッダーのブロックの数の上限。
@@ -100,6 +104,37 @@ pub const EXT_BLOCK_WAVES: u8 = EXT_BLOCK_REQUIRED | 1;
 /// （可変長整数、1〜255）」と、音量エンベロープ表と同じ形の件（段の数・ループ・余韻・段のバイト）。
 /// 値は音色の番号（0〜15）。`@duty` を使う曲だけに置く。波形表のブロックがあれば、その後ろに置く。
 pub const EXT_BLOCK_DUTIES: u8 = EXT_BLOCK_REQUIRED | 2;
+
+/// 拡張ヘッダーの音源の割り当て表のブロック番号（必須）。1 曲で音源を組み合わせた曲（範囲つきの
+/// `#synth`）だけに置く。中身は「音源の数（可変長整数、1〜[`MAX_SYNTHS`]）」、音源ごとに「名前の長さ
+/// （可変長整数、1〜[`MAX_SYNTH_NAME`]）と名前（UTF-8）」、続けてトラックごとの音源の番号（トラック数の
+/// バイト。0〜音源の数 − 1、どの音源にも属さないトラックは [`crate::rack::NO_SYNTH`]）。
+///
+/// 音源の中のチャンネルは、その音源に属するトラックを番号の順に並べた位置（[`crate::rack::Rack`] の
+/// 対応表と同じ規則。[`Sequencer::route_rack`] で束に写せる）。音源のオプション（クロックなど）は
+/// 入れない（ほかの曲と同じく、鳴らす側が音源を作るときに決める）。ほかのブロックがあれば、その後ろに置く。
+pub const EXT_BLOCK_SYNTHS: u8 = EXT_BLOCK_REQUIRED | 3;
+
+/// 拡張ヘッダーの FM 音色表（`@fm`）のブロック番号（必須）。中身は「音色の数（可変長整数、1〜255）」と、
+/// 音色ごとの [`crate::PATCH_LEN`] バイト（並びは [`crate::PATCH_LEN`] を参照）。`@fm` を使う曲だけに置く。
+/// 波形表・音色エンベロープ表・音源の割り当て表があれば、その後ろに置く。
+pub const EXT_BLOCK_FM_PATCHES: u8 = EXT_BLOCK_REQUIRED | 4;
+
+/// 拡張ヘッダーの録音の表のブロック番号（必須）。録音を鳴らす音源 `pcm` で `#sample` の録音があるとき、
+/// その音源ごとに 1 つ置く。中身は「音源の番号（u8。音源の割り当て表の番号、表がなければ 0）」と、
+/// `synth::pcm` の録音の表のバイト列そのもの（速さ・録音の数・録音ごとのスロット・元の高さ・長さ・ループ・
+/// 中身）。[`Sequencer::pcm_bank_of`] で取り出して `PcmSynth` に貸す（コピーしない）。大きさは 1 つ
+/// [`MAX_PCM_BANK`] バイトまで。ほかのブロックがあれば、その後ろに置く。
+pub const EXT_BLOCK_PCM_BANK: u8 = EXT_BLOCK_REQUIRED | 5;
+
+/// 録音の表のブロックの大きさの上限（バイト）。
+pub const MAX_PCM_BANK: usize = 1 << 20;
+
+/// 音源の割り当て表の音源の数の上限（[`crate::rack::MAX_SYNTHS`] と同じ）。
+pub const MAX_SYNTHS: usize = crate::rack::MAX_SYNTHS;
+
+/// 音源の割り当て表の音源の名前の長さ（バイト）の上限。
+pub const MAX_SYNTH_NAME: usize = 64;
 
 /// 1曲のマーカーの数の上限。
 pub const MAX_MARKERS: usize = 255;
@@ -171,7 +206,10 @@ pub mod ext {
     /// 解除（0）のあとに、戻す音色の `TONE` をエンコーダが続けて書く（`Sequencer` は最後に書いた音色を
     /// 覚えない）。
     pub const DUTY: u8 = 15;
-    /// 拡張命令の拡張（続く 1 バイトが命令番号）。16〜30 は空き、31 はこれ。
+    /// FM 音源の音色を書く（`@fm`。1 バイト：FM 音色表の番号）。このトラックの音源のチャンネルの音色を、
+    /// 拡張ヘッダーの FM 音色表の音色で書き換える（`Synth::set_patch`）。
+    pub const PATCH: u8 = 16;
+    /// 拡張命令の拡張（続く 1 バイトが命令番号）。17〜30 は空き、31 はこれ。
     /// 今は定義済みの拡張命令がなく、エンコーダは書かず、デコーダは断る。
     pub const ESCAPE: u8 = 31;
 }
@@ -183,6 +221,7 @@ pub const fn ext_byte(e: u8) -> u8 {
 
 /// 読めなかった理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DecodeError {
     /// 途中で切れている。
     Truncated,
@@ -243,6 +282,7 @@ impl core::fmt::Display for DecodeError {
 
 /// ヘッダーの中身。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Header {
     /// 音源の番号（0 = basic、1 = ay-3-8912、2 = ym2149、255 = そのほか）。情報のみ。
     pub synth: u8,
@@ -271,6 +311,13 @@ pub struct Header {
     pub duties: u8,
     /// 拡張ヘッダーのブロックの数（flags のビット 3 が立っていなければ 0）。
     pub extensions: u8,
+    /// 音源の割り当て表（[`EXT_BLOCK_SYNTHS`]）の音源の数。表がなければ 0（全部のトラックが 1 つの音源の
+    /// チャンネルで、トラックの番号がそのままチャンネルの番号）。
+    pub synths: u8,
+    /// FM 音源の音色（`@fm`、[`EXT_BLOCK_FM_PATCHES`]）の数。
+    pub fm_patches: u8,
+    /// 録音の表（[`EXT_BLOCK_PCM_BANK`]）の大きさの合計（バイト）。表がなければ 0。
+    pub pcm_bank: u32,
     /// 1 秒あたりのフレーム数（50 か 60。flags のビット 1 が立っていれば 50）。
     pub frame_hz: u8,
     /// マーカーの数（flags のビット 2 が立っていなければ 0）。
@@ -308,6 +355,16 @@ struct Tables {
     /// 音色エンベロープ表の先頭（個数の後ろ）のバイト位置と個数。
     duty: usize,
     duties: u8,
+    /// 音源の割り当て表の、音源の名前の並びの先頭（個数の後ろ）と、トラックごとの番号の先頭と、音源の数
+    /// （表がなければ 0）。
+    synth_names: usize,
+    synth_map: usize,
+    synths: u8,
+    /// FM 音色表の先頭（個数の後ろ）のバイト位置と個数。
+    fm: usize,
+    fms: u8,
+    /// 音源ごとの録音の表のバイト位置（始まりと終わり。表がなければ同じ位置）。
+    pcm: [(usize, usize); MAX_SYNTHS],
     /// マーカー表の先頭（件数の後ろ）のバイト位置。
     markers: usize,
 }
@@ -434,6 +491,87 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
         s.finished = s.length_ticks() == 0;
         s.reset_points(0);
         Ok(s)
+    }
+
+    /// 拡張ヘッダーの、音源 `synth`（音源の割り当て表の番号。表がなければ 0）の録音の表
+    /// （[`EXT_BLOCK_PCM_BANK`]）のバイト列。表がなければ `None`。
+    /// `pikopiko_runtime::synth::pcm::PcmSynth::new` にそのまま貸せる（曲のバイト列の中を指す）。
+    pub fn pcm_bank_of(&self, synth: u8) -> Option<&'a [u8]> {
+        let (a, b) = *self.tables.pcm.get(usize::from(synth))?;
+        if a == b {
+            return None;
+        }
+        self.data.get(a..b)
+    }
+
+    /// 最初の録音の表（音源の番号の小さいもの）。`pcm` を 1 つだけ使う曲の近道。
+    pub fn pcm_bank(&self) -> Option<&'a [u8]> {
+        (0..MAX_SYNTHS as u8).find_map(|i| self.pcm_bank_of(i))
+    }
+
+    /// 音源の割り当て表の音源 `synth`（0〜）の名前。表がない・範囲の外なら `None`
+    /// （そのときの音源は [`Header::synth`] の番号か、使う側の決めた音源）。
+    ///
+    /// 名前は曲のバイト列の中を指すので、[`Sequencer::unbind`] した後は読めない（作る前に読む）。
+    pub fn synth_name(&self, synth: u8) -> Option<&'a str> {
+        if synth >= self.tables.synths {
+            return None;
+        }
+        let data = self.data;
+        let mut p = self.tables.synth_names;
+        for i in 0..=synth {
+            let len = read_varint(data, &mut p)? as usize;
+            let name = data.get(p..p.checked_add(len)?)?;
+            if i == synth {
+                return core::str::from_utf8(name).ok();
+            }
+            p += len;
+        }
+        None
+    }
+
+    /// トラック `track` の音源の番号（割り当て表の順）。表がない曲は、どのトラックも 0。どの音源にも
+    /// 属さないトラックとトラックの範囲の外は `None`。
+    pub fn track_synth(&self, track: usize) -> Option<u8> {
+        if track >= usize::from(self.header.tracks) {
+            return None;
+        }
+        if self.tables.synths == 0 {
+            return Some(0);
+        }
+        match *self.data.get(self.tables.synth_map + track)? {
+            crate::rack::NO_SYNTH => None,
+            s => Some(s),
+        }
+    }
+
+    /// 音源 `synth` のチャンネルの数（その音源に属するトラックの数）。音源を作るときのチャンネルの数に使う。
+    pub fn synth_channels(&self, synth: u8) -> usize {
+        (0..usize::from(self.header.tracks))
+            .filter(|&t| self.track_synth(t) == Some(synth))
+            .count()
+    }
+
+    /// 割り当て表のとおりに、音源の束 `rack` へトラックを割り当てる（トラックの順に [`crate::rack::Rack::route`]、
+    /// どの音源にも属さないトラックは [`crate::rack::Rack::skip`]）。音源は先に表の順で
+    /// [`crate::rack::Rack::push`] しておく（[`Sequencer::synth_name`] で名前を見て作り、チャンネルの数は
+    /// [`Sequencer::synth_channels`]）。表がない曲は、全部のトラックを音源 0 に割り当てる。確保しない。
+    pub fn route_rack<T, B>(
+        &self,
+        rack: &mut crate::rack::Rack<T, B>,
+    ) -> Result<(), crate::rack::RackError>
+    where
+        T: core::ops::DerefMut,
+        T::Target: crate::Synth,
+        B: AsMut<[[f32; 2]]>,
+    {
+        for t in 0..usize::from(self.header.tracks) {
+            match self.track_synth(t) {
+                Some(s) => rack.route(s)?,
+                None => rack.skip()?,
+            };
+        }
+        Ok(())
     }
 
     /// 曲データへの参照を外す。再生の進み具合（位置、テンポ、ループ回数、各トラックの状態）はそのまま持つ。

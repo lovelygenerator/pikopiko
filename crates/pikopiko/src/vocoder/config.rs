@@ -218,11 +218,27 @@ pub enum VocoderError {
     OutOfRange(&'static str),
 }
 
+impl crate::text::Localized for VocoderError {
+    fn text_key(&self) -> &'static str {
+        match self {
+            VocoderError::OutOfRange(_) => "err-vocoder-out-of-range",
+        }
+    }
+
+    fn text_args(&self, f: &mut dyn FnMut(&'static str, crate::text::TextArg<'_>)) {
+        match self {
+            VocoderError::OutOfRange(name) => f("name", crate::text::TextArg::Str(name)),
+        }
+    }
+
+    fn catalogs(&self) -> &'static [crate::text::Catalog] {
+        crate::text_table::CATALOGS
+    }
+}
+
 impl fmt::Display for VocoderError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            VocoderError::OutOfRange(name) => write!(f, "vocoder: `{name}` is out of range"),
-        }
+        crate::text::write_localized(f, self, crate::text::DEFAULT_LANG)
     }
 }
 

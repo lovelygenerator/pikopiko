@@ -45,7 +45,7 @@ fn compiler_tells_which_tracks_use_which_tones() {
     let (song, diags) =
         pikopiko::synth::compile("#synth va\nA @17 o3 c4\nB @1 o4 c4 @17 c4\nC @3 o4 c4");
     assert!(diags.is_empty(), "{diags:?}");
-    let t = &song.unwrap().synth.track_tones;
+    let t = &song.unwrap().synths[0].track_tones;
     assert!(t[0].contains(&17));
     assert!(t[1].contains(&17) && t[1].contains(&1));
     assert!(!t[2].contains(&17));

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 // 取扱説明書：ここから
-use pikopiko::synth::{self, ParamInfo, Scope, Synth, SynthConfig, SynthSpec, ToneInfo};
+use pikopiko::synth::{self, ParamInfo, Synth, SynthConfig, SynthSpec, ToneInfo};
 use pikopiko::text::{Catalog, Seg};
 
 /// 矩形波だけの音源。チャンネル（= トラック）ごとに 1 音。
@@ -89,50 +89,28 @@ impl Synth for MySynth {
 }
 
 /// 説明の文（`pikopiko synths`・MCP の `list_synths` に出る）。キーは `synth::text_key` の形。
-/// 文を出さないなら `texts: &[]` でよい。
+/// 文を出さないなら `with_texts` を書かなくてよい。キーの順に並べる（順でないとコンパイルで止まる）。
 static TEXTS: [Catalog; 2] = [
-    Catalog {
-        lang: "en",
-        entries: &[
+    Catalog::new(
+        "en",
+        &[
             ("synth-mysynth", &[Seg::Lit("My pulse synth")]),
             ("synth-mysynth-param-duty", &[Seg::Lit("Duty cycle")]),
         ],
-    },
-    Catalog {
-        lang: "ja",
-        entries: &[
+    ),
+    Catalog::new(
+        "ja",
+        &[
             ("synth-mysynth", &[Seg::Lit("自作の矩形波の音源")]),
             ("synth-mysynth-param-duty", &[Seg::Lit("デューティ比")]),
         ],
-    },
+    ),
 ];
 
-static MY_SYNTH: SynthSpec = SynthSpec {
-    name: "mysynth",
-    aliases: &[],
-    texts: &TEXTS,
-    max_tracks: 4,
-    polyphony: 1, // 2 以上なら和音 'c e g' を書ける（chord_on を実装する）
-    tones: &[ToneInfo { id: 0 }],
-    default_tone: 0,
-    unpitched_tones: &[],
-    duty_tones: false,
-    wave_memory: false,
-    params: &[ParamInfo {
-        name: "duty",
-        min: 0,
-        max: 3,
-        default: 2,
-        scope: Scope::Track,
-    }],
-    options: &[],
-    presets: &[],
-    knobs: &[],            // 大まかなつまみ（明るさなど）。なければ空
-    tone_files: &[],       // 組み込みの音色集（`#include "@音源/名前"` で読む）。なければ空
-    check_sample: None,    // `#sample` の録音を調べる口。なければ `None`
-    check_wavetable: None, // `#wavetable` の表を調べる口。なければ `None`
-    key_range: |_| (24, 108),
-    create: |_cfg: &SynthConfig, sample_rate, channels| {
+static MY_SYNTH: SynthSpec = SynthSpec::new(
+    "mysynth",
+    4, // トラック数の上限（= チャンネル数）
+    |_cfg: &SynthConfig, sample_rate, channels| {
         let mut s = MySynth {
             sample_rate: sample_rate as f32,
             ch: vec![Channel::default(); channels],
@@ -140,16 +118,20 @@ static MY_SYNTH: SynthSpec = SynthSpec {
         s.reset();
         Box::new(s)
     },
-};
+)
+.with_texts(&TEXTS)
+.with_tones(&[ToneInfo::new(0)], 0) // 音色の一覧と既定の音色
+.with_params(&[ParamInfo::new("duty", 0, 3, 2)]) // 名前・最小・最大・既定。音源全体に効くなら .with_scope(Scope::Synth)
+.with_key_range(|_| (24, 108));
+// ほかに with_polyphony（2 以上で和音 'c e g'。chord_on を実装する）・with_knobs（大まかなつまみ）・
+// with_tone_files（組み込みの音色集）・with_check_sample（`#sample` の録音を調べる）などがある。
+// 書かない項目は SynthSpec::new の既定の値になる
 
 fn play() -> pikopiko::Player {
     // 内蔵の音源と機能で入れた音源（synth::ALL）に足す
     let mut synths: Vec<&SynthSpec> = synth::ALL.to_vec();
     synths.push(&MY_SYNTH);
-    let opts = pikopiko::CompileOptions {
-        synths: &synths,
-        ..Default::default()
-    };
+    let opts = pikopiko::CompileOptions::default().with_synths(&synths);
     let (song, diags) =
         pikopiko::compile_with("#synth mysynth\nA t150 %duty=1 o5 l8 c e g >c", &opts);
     assert!(diags.is_empty(), "{diags:?}");
@@ -180,10 +162,7 @@ fn texts_are_found() {
 fn pitch_effects_reach_the_synth() {
     let mut synths: Vec<&SynthSpec> = synth::ALL.to_vec();
     synths.push(&MY_SYNTH);
-    let opts = pikopiko::CompileOptions {
-        synths: &synths,
-        ..Default::default()
-    };
+    let opts = pikopiko::CompileOptions::default().with_synths(&synths);
     let (song, diags) =
         pikopiko::compile_with("#synth mysynth\n@vib w = 0 50 20\nA @vib w o4 c1", &opts);
     assert!(diags.is_empty(), "{diags:?}");

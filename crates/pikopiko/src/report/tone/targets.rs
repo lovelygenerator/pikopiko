@@ -45,6 +45,7 @@ pub enum Category {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum Metric {
     LoudDb,
     PeakDb,
@@ -95,6 +96,7 @@ impl Metric {
 /// 目安の 1 つ（`min` 以上・`max` 以下）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Rule {
     pub metric: Metric,
     #[cfg_attr(
@@ -116,6 +118,7 @@ const fn rule(metric: Metric, min: Option<f32>, max: Option<f32>) -> Rule {
 /// 目安から外れた項目。
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Deviation {
     pub metric: Metric,
     /// 測った値。

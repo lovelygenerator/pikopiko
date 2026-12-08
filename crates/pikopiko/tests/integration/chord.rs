@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use pikopiko::compiler::ast::Node;
 use pikopiko::composer::edit::transpose;
-use pikopiko::synth::{self, Synth, SynthConfig, SynthSpec, ToneInfo};
+use pikopiko::synth::{self, Synth, SynthConfig, SynthSpec};
 use pikopiko::{compile_with, CompileOptions, Dialect, EventKind, Player, Song};
 
 /// 表記上の tick（全音符 = 1920）から内部の tick への倍率。
@@ -60,31 +60,16 @@ impl Synth for Rec {
 }
 
 const fn spec(name: &'static str, polyphony: u8, own_chord: bool) -> SynthSpec {
-    SynthSpec {
-        texts: &[],
+    SynthSpec::new(
         name,
-        aliases: &[],
-        max_tracks: 1,
-        polyphony,
-        tones: &[ToneInfo { id: 0 }],
-        default_tone: 0,
-        unpitched_tones: &[],
-        duty_tones: false,
-        wave_memory: false,
-        params: &[],
-        options: &[],
-        presets: &[],
-        knobs: &[],
-        tone_files: &[],
-        check_sample: None,
-        check_wavetable: None,
-        key_range: |_| (0, 127),
-        create: if own_chord {
+        1,
+        if own_chord {
             |_: &SynthConfig, _, _| Box::new(Rec { own_chord: true })
         } else {
             |_: &SynthConfig, _, _| Box::new(Rec { own_chord: false })
         },
-    }
+    )
+    .with_polyphony(polyphony)
 }
 
 const POLY: SynthSpec = spec("poly", 4, true);
@@ -121,10 +106,7 @@ fn synths() -> Vec<&'static SynthSpec> {
 
 fn poly(src: &str) -> Song {
     let synths = synths();
-    let opts = CompileOptions {
-        synths: &synths,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_synths(&synths);
     let (song, d) = compile_with(&format!("#synth poly\nA {src}"), &opts);
     assert!(d.is_empty(), "{src}\n{d:?}");
     song.unwrap()
@@ -132,10 +114,7 @@ fn poly(src: &str) -> Song {
 
 fn codes(src: &str) -> Vec<&'static str> {
     let synths = synths();
-    let opts = CompileOptions {
-        synths: &synths,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_synths(&synths);
     compile_with(src, &opts).1.iter().map(|d| d.code).collect()
 }
 
@@ -264,10 +243,7 @@ fn 和音の書き方の誤り() {
 #[test]
 fn バッククォートは単引用符を案内する() {
     let synths = synths();
-    let opts = CompileOptions {
-        synths: &synths,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_synths(&synths);
     let (song, d) = compile_with("#synth poly\nA `ceg`4", &opts);
     assert!(song.is_none());
     let c: Vec<_> = d
@@ -302,10 +278,7 @@ fn 和音の音域の誤り() {
 /// 和音を鳴らしたときの音源への呼び出し。
 fn calls(spec: &'static SynthSpec, src: &str) -> Vec<Call> {
     let synths = synths();
-    let opts = CompileOptions {
-        synths: &synths,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_synths(&synths);
     let (song, d) = compile_with(&format!("#synth {}\nA {src}", spec.name), &opts);
     assert!(d.is_empty(), "{d:?}");
     let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -388,10 +361,7 @@ fn 曲の概要は和音を1音と数え全部の音を音域に入れる() {
 #[test]
 fn 和音を移調する() {
     let synths = synths();
-    let opts = CompileOptions {
-        synths: &synths,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_synths(&synths);
     let src = "#synth poly\nA o4 'c e g'4 'a > c e'8. d";
     let n = src.chars().count();
     let t = transpose(src, 0..n, 3, &opts).unwrap();

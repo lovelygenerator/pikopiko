@@ -38,6 +38,8 @@
 // その横に置く。音源は `synth`、画面の言語は `lang`。
 pub mod compiler;
 pub mod composer;
+#[cfg(test)]
+mod error_texts;
 pub mod export;
 pub mod language;
 pub mod player;
@@ -75,7 +77,7 @@ pub use compiler::ast::Ast;
 pub use compiler::diagnostic::{Diagnostic, Severity, Span};
 pub use compiler::dialect::Dialect;
 pub use compiler::song::{
-    ChordKeys, Event, EventKind, Marker, Meter, Song, SongMeta, SongOut, MAX_OUTS,
+    ChordKeys, Event, EventKind, Marker, Meter, Song, SongMeta, SongOut, MAX_OUTS, NO_SYNTH,
 };
 pub use player::voice::{SynthVoice, Voice};
 pub use player::{
@@ -131,6 +133,7 @@ pub const MAX_TICK_LENGTH: u32 = NOTATION_WHOLE * 255;
 ///
 /// フィールドは増えることがあるので、作るときは `..Default::default()` で残りを埋める。
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub struct CompileOptions<'a> {
     /// 既定の方言。曲の先頭に `#dialect` があればそちらを使う。
     pub dialect: Dialect,
@@ -142,6 +145,13 @@ pub struct CompileOptions<'a> {
     /// 曲の本文の前に読む共有の定義（並べた順に `#include` したのと同じ扱い）。
     pub prelude: &'a [include::Source<'a>],
 }
+
+pikopiko_runtime::with_setters!(impl<'a> CompileOptions<'a> {
+    with_dialect => dialect: Dialect,
+    with_synths => synths: &'a [&'a SynthSpec],
+    with_include => include: Option<&'a dyn include::Include>,
+    with_prelude => prelude: &'a [include::Source<'a>],
+});
 
 impl Default for CompileOptions<'_> {
     fn default() -> Self {

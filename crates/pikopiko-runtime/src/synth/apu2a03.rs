@@ -42,7 +42,7 @@
 
 #![forbid(unsafe_code)]
 
-use super::common::{pan_gains, PAN_CENTER, PAN_MAX};
+use super::common::{mix, spread, PAN_CENTER, PAN_MAX};
 use crate::kit::Blep;
 use crate::pitch::pitch_ratio;
 use crate::{key_to_hz, round_u32, DcBlocker, Synth};
@@ -115,15 +115,29 @@ const MASTER_GAIN: f32 = 0.007_52 * 1.6 * (PULSE_DEN + 100.0 * 15.0) / PULSE_NUM
 
 /// 生成時の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Apu2a03Config {
     pub clock_hz: u32,
 }
 
-impl Default for Apu2a03Config {
-    fn default() -> Self {
-        Apu2a03Config {
+impl Apu2a03Config {
+    /// 既定の設定（[`DEFAULT_CLOCK_HZ`]）。`Default` と同じで、`const` で使える。
+    pub const fn new() -> Self {
+        Self {
             clock_hz: DEFAULT_CLOCK_HZ,
         }
+    }
+
+    /// クロック周波数（Hz）。
+    pub const fn with_clock_hz(mut self, clock_hz: u32) -> Self {
+        self.clock_hz = clock_hz;
+        self
+    }
+}
+
+impl Default for Apu2a03Config {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -621,23 +635,13 @@ impl Synth for Apu2a03Synth {
 
     fn next(&mut self, audible: u32) -> [f32; 2] {
         let out = self.channel_out(audible);
-        let mut l = 0.0f32;
-        let mut r = 0.0f32;
-        for (i, s) in out.iter().enumerate() {
-            let (gl, gr) = pan_gains(self.pans[i]);
-            l += s * MASTER_GAIN * gl;
-            r += s * MASTER_GAIN * gr;
-        }
-        [l, r]
+        mix(&out, self.pans, MASTER_GAIN)
     }
 
     fn next_tracks(&mut self, audible: u32, dst: &mut [[f32; 2]]) -> bool {
         // `next` と同じ音を、パンを掛けたまま混ぜずにチャンネルごとに出す
         let out = self.channel_out(audible);
-        for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(self.pans.iter()) {
-            let (gl, gr) = pan_gains(*pan);
-            *d = [s * MASTER_GAIN * gl, s * MASTER_GAIN * gr];
-        }
+        spread(&out, self.pans, MASTER_GAIN, dst);
         true
     }
 }

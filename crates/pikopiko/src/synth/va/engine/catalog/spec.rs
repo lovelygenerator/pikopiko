@@ -108,6 +108,7 @@ pub const VA: SynthSpec = SynthSpec {
     unpitched_tones: &UNPITCHED_TONES,
     duty_tones: false,
     wave_memory: true,
+    fm_patches: false,
     params: &PARAMS,
     options: &OPTIONS,
     presets: crate::synth::va::presets::PRESETS,

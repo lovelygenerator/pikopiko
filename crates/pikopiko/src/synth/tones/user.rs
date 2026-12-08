@@ -18,24 +18,22 @@
 //! use pikopiko::synth::tones::user::{UserKind, UserLibrary, WithLibraries};
 //! use pikopiko::{compile_with, CompileOptions};
 //!
-//! let lib = UserLibrary {
-//!     name: "mytones".into(),
-//!     synth: "basic".into(),
-//!     version: "0.1.0".into(),
-//!     description: vec![],
-//!     kinds: vec![UserKind {
-//!         name: "bass".into(),
-//!         description: vec![],
-//!         text: "@env thump = 15 10 6 0\n$thump = @0 @env thump\n".into(),
-//!     }],
-//! };
+//! let lib = UserLibrary::new(
+//!     "mytones".into(),
+//!     "basic".into(),
+//!     "0.1.0".into(),
+//!     vec![],
+//!     vec![UserKind::new(
+//!         "bass".into(),
+//!         vec![],
+//!         "@env thump = 15 10 6 0\n$thump = @0 @env thump\n".into(),
+//!     )],
+//! );
 //! let libs = [lib];
 //! let loader = WithLibraries::new(None, &libs);
-//! let opts = CompileOptions {
-//!     synths: pikopiko::synth::ALL,
-//!     include: Some(&loader),
-//!     ..Default::default()
-//! };
+//! let opts = CompileOptions::default()
+//!     .with_synths(pikopiko::synth::ALL)
+//!     .with_include(Some(&loader));
 //! let (song, diags) = compile_with("#include \"@mytones/bass\"\nA $thump c", &opts);
 //! assert!(song.is_some(), "{diags:?}");
 //! ```
@@ -47,6 +45,7 @@ use crate::synth::SynthSpec;
 
 /// 利用者の音色集の中の 1 つのファイル（`@名前/種類` の `種類`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct UserKind {
     /// 種類の名前（`bass`）。英小文字・数字・`_`。
     pub name: String,
@@ -56,8 +55,20 @@ pub struct UserKind {
     pub text: String,
 }
 
+impl UserKind {
+    /// 種類の名前・説明（言語, 文）の並び・本文（MML）から作る。
+    pub fn new(name: String, description: Vec<(String, String)>, text: String) -> Self {
+        Self {
+            name,
+            description,
+            text,
+        }
+    }
+}
+
 /// 利用者の音色集の中の音色 1 つ（行頭の `$名前 = 中身`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct UserTone {
     /// 入っているファイルの種類（`bass`）。
     pub kind: String,
@@ -87,6 +98,7 @@ impl UserKind {
 
 /// 利用者の音色集 1 つ（フォルダー 1 つ）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct UserLibrary {
     /// 読むときの名前（`#include "@mytones/…"` の `mytones`）。
     pub name: String,
@@ -98,6 +110,25 @@ pub struct UserLibrary {
     pub description: Vec<(String, String)>,
     /// ファイル（種類ごと）。
     pub kinds: Vec<UserKind>,
+}
+
+impl UserLibrary {
+    /// 名前・音源・版・説明（言語, 文）の並び・種類の並びから作る。
+    pub fn new(
+        name: String,
+        synth: String,
+        version: String,
+        description: Vec<(String, String)>,
+        kinds: Vec<UserKind>,
+    ) -> Self {
+        Self {
+            name,
+            synth,
+            version,
+            description,
+            kinds,
+        }
+    }
 }
 
 /// 説明の一覧から言語 `lang` の文を選ぶ。なければ英語、それもなければ最初のもの、何もなければ空。

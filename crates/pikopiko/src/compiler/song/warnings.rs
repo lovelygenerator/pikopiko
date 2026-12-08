@@ -192,6 +192,52 @@ pub(super) fn wave_warnings(spec: &SynthSpec, events: &[Event], diags: &mut Vec<
     }
 }
 
+/// FM 音源の音色（`@fm`）を受け取らない音源（`SynthSpec::fm_patches` が偽）で `@fm` を使ったとき、
+/// 曲で最初の 1 か所だけ警告する（W0116）。動作は変えない（音源は音色を受け取らず、音は変わらない）。
+pub(super) fn fm_warnings(spec: &SynthSpec, events: &[Event], diags: &mut Vec<Diagnostic>) {
+    if spec.fm_patches {
+        return;
+    }
+    let first = events
+        .iter()
+        .find(|e| matches!(e.kind, EventKind::FmPatch(_)));
+    if let Some(e) = first {
+        diags.push(Diagnostic::warning(
+            codes::WAVE_WITHOUT_MEMORY,
+            e.span,
+            msg!("W0116-fm", synth = spec.name),
+        ));
+    }
+}
+
+/// 録音を鳴らす音源 `pcm` で、音色（`@n`）が `#sample` のないスロットを選んだとき、スロットごとに最初の
+/// 1 か所だけ警告する（W0115）。空のスロットを選んだチャンネルは鳴らない。
+pub(super) fn pcm_slot_warnings(
+    spec: &SynthSpec,
+    config: &SynthConfig,
+    events: &[Event],
+    diags: &mut Vec<Diagnostic>,
+) {
+    if spec.name != "pcm" {
+        return;
+    }
+    let mut seen = [false; 256];
+    for e in events {
+        let EventKind::Tone(t) = e.kind else {
+            continue;
+        };
+        if seen[usize::from(t)] || config.samples.iter().any(|a| a.slot == t) {
+            continue;
+        }
+        seen[usize::from(t)] = true;
+        diags.push(Diagnostic::warning(
+            codes::EMPTY_SAMPLE_SLOT,
+            e.span,
+            msg!("W0115-pcm", tone = t),
+        ));
+    }
+}
+
 /// 粒を読む録音のスロット（`%gr_src`。1〜 が `#sample` のスロット番号 + 1）を選んだのに、
 /// そのスロットに `#sample` がないとき、スロットごとに最初の 1 か所だけ警告する（W0115）。
 /// 空のスロットを読むグラニュラーは何も鳴らさず元の音だけを通す。
@@ -391,6 +437,26 @@ pub(super) fn unused_definition_warnings(ex: &mut Expander<'_>) {
                 codes::UNUSED_EFFECT,
                 e.span,
                 msg!("W0105-unused-wave", name = e.name),
+            ));
+        }
+    }
+    // 帰還 7 の FM 音色は雑音が多く、音割れのように聞こえる（W0123）。曲に書いたものだけ（音色集の
+    // スネアなど、わざと雑音にするものは読み込んだ側なので出さない）
+    for e in &ast.fm_defs {
+        if e.span.is_main() && e.values[1] == 7 {
+            ex.diags.push(Diagnostic::warning(
+                codes::FM_FEEDBACK_NOISE,
+                e.span,
+                msg!("W0123-fm", name = e.name),
+            ));
+        }
+    }
+    for (i, e) in ast.fm_defs.iter().enumerate() {
+        if ex.fm_map[i].is_none() && e.span.is_main() && !in_shots.fms.contains(&e.name) {
+            ex.diags.push(Diagnostic::warning(
+                codes::UNUSED_EFFECT,
+                e.span,
+                msg!("W0105-unused-fm", name = e.name),
             ));
         }
     }

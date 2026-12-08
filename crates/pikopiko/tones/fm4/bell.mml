@@ -1,0 +1,6 @@
+; fm4 の音色集：bell（#include "@fm4/bell"）。o5〜o6 のベル
+; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
+@fm fm4_bell = 4 0 / 31  8  4  6 15 28  1  7  0  0 / 31 10  4  6 15  0  1  2  0  0 / 31 10  5  6 15 34  1 13  3  0 / 31 10  4  6 15  8  1  4  7  0
+$fm4_bell = @fm fm4_bell @vib off @arp off @detune off
+@fm fm4_glock = 4 0 / 31  9  5  6 15 30  2  5  0  0 / 31  8  4  6 15  0  2  4  0  0 / 31 12  6  6 15 36  2  9  0  0 / 31  8  4  6 15 10  2  8  0  0
+$fm4_glock = @fm fm4_glock @vib off @arp off @detune off

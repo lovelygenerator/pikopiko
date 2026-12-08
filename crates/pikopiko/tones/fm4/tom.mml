@@ -1,0 +1,4 @@
+; fm4 の音色集：tom（#include "@fm4/tom"）。o1〜o3 で鳴らすタム
+; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
+@fm fm4_tom = 0 3 / 31 14  0 12 15 30  0  1  0  0 / 31 16  0 12 15 40  0  1  0  0 / 31 14  0 12 15 32  0  1  0  0 / 31  9  0  9 15  0  0  3  0  0
+$fm4_tom = @fm fm4_tom @vib off @arp off @detune off

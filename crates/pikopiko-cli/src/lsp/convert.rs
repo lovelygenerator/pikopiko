@@ -20,6 +20,7 @@ use pikopiko::{Severity, Span};
 
 /// LSP の列の単位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum Encoding {
     /// UTF-16 の単位（LSP の既定）。
     #[default]
@@ -153,6 +154,8 @@ pub fn token_types(kind: TokenKind) -> (SemanticTokenType, Option<&'static str>)
         TokenKind::Tie => (SemanticTokenType::OPERATOR, Some("tie")),
         TokenKind::Number => (SemanticTokenType::NUMBER, None),
         TokenKind::Shot => (SemanticTokenType::EVENT, Some("shot")),
+        // 新しい種類（標準の種類の中で近いものがないときの既定）
+        _ => (SemanticTokenType::VARIABLE, None),
     }
 }
 
@@ -162,6 +165,7 @@ pub fn token_types(kind: TokenKind) -> (SemanticTokenType, Option<&'static str>)
 /// （`textDocument.semanticTokens.tokenTypes`）にあれば使い、なければ近い標準の種類にする。
 /// `client_types` が `None`（知らせなかった）なら標準の種類だけ。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TokenLegend {
     pub legend: SemanticTokensLegend,
 }

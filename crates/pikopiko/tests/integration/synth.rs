@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use pikopiko::synth::{self, ParamInfo, Scope, Synth, SynthConfig, SynthSpec, ToneInfo};
+use pikopiko::synth::{self, ParamInfo, Synth, SynthConfig, SynthSpec};
 use pikopiko::{compile, compile_with, render_to_vec, CompileOptions, EventKind, Player};
 
 /// 表記上の tick（全音符 = 1920）から内部の tick への倍率。
@@ -29,22 +29,25 @@ fn peak(buf: &[[f32; 2]], ch: usize) -> f32 {
 #[test]
 fn default_synth_is_basic() {
     let s = compile("A c").unwrap();
-    assert_eq!(s.synth.name, "basic");
+    assert_eq!(s.primary_synth().name, "basic");
     assert_eq!(s.default_tone, 2);
 }
 
 #[test]
 fn synth_directive_and_aliases() {
     let s = compile("#synth ay\nA c").unwrap();
-    assert_eq!(s.synth.name, "ay-3-8912");
-    assert_eq!(s.synth.get("clock"), Some("1773400"));
-    assert_eq!(s.synth.get("pan"), Some("mono"));
+    assert_eq!(s.primary_synth().name, "ay-3-8912");
+    assert_eq!(s.primary_synth().get("clock"), Some("1773400"));
+    assert_eq!(s.primary_synth().get("pan"), Some("mono"));
     assert_eq!(s.default_tone, 0);
     let s = compile("#synth ay-3-8912 clock=1000000 pan=abc\nA c").unwrap();
-    assert_eq!(s.synth.get_u32("clock"), Some(1_000_000));
-    assert_eq!(s.synth.get("pan"), Some("abc"));
+    assert_eq!(s.primary_synth().get_u32("clock"), Some(1_000_000));
+    assert_eq!(s.primary_synth().get("pan"), Some("abc"));
     assert_eq!(
-        compile("#synth ym2149\nA c").unwrap().synth.get("clock"),
+        compile("#synth ym2149\nA c")
+            .unwrap()
+            .primary_synth()
+            .get("clock"),
         Some("2000000")
     );
 }
@@ -289,47 +292,19 @@ impl Synth for Dc {
     }
 }
 
-const DC: SynthSpec = SynthSpec {
-    texts: &[],
-    name: "dc",
-    aliases: &[],
-    max_tracks: 2,
-    polyphony: 1,
-    tones: &[ToneInfo { id: 0 }],
-    default_tone: 0,
-    unpitched_tones: &[],
-    duty_tones: false,
-    wave_memory: false,
-    params: &[ParamInfo {
-        name: "level",
-        min: 0,
-        max: 10,
-        default: 1,
-        scope: Scope::Track,
-    }],
-    options: &[],
-    presets: &[],
-    knobs: &[],
-    tone_files: &[],
-    check_sample: None,
-    check_wavetable: None,
-    key_range: |_| (0, 127),
-    create: |_: &SynthConfig, _, _| {
-        Box::new(Dc {
-            on: [false; 2],
-            level: 1,
-        })
-    },
-};
+const DC: SynthSpec = SynthSpec::new("dc", 2, |_: &SynthConfig, _, _| {
+    Box::new(Dc {
+        on: [false; 2],
+        level: 1,
+    })
+})
+.with_params(&[ParamInfo::new("level", 0, 10, 1)]);
 
 #[test]
 fn custom_synth_plugs_in() {
     let mut synths: Vec<&SynthSpec> = synth::BUILTIN.to_vec();
     synths.push(&DC);
-    let opts = CompileOptions {
-        synths: &synths,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_synths(&synths);
     let (song, d) = compile_with("#synth dc\nA %level=5 c", &opts);
     assert!(d.is_empty(), "{d:?}");
     let song = Arc::new(song.unwrap());
@@ -441,12 +416,17 @@ fn pan_param_numbers() {
 #[test]
 fn create_from_list_and_render_looped_with() {
     let song = pikopiko::compile("#synth ay\nA t240 c4 * d4").unwrap();
-    let synth = synth::create(synth::BUILTIN, &song.synth, 8000, song.tracks.len());
+    let synth = synth::create(
+        synth::BUILTIN,
+        song.primary_synth(),
+        8000,
+        song.tracks.len(),
+    );
     let a = pikopiko::render_to_vec_looped_with(&song, 8000, synth, 2);
     assert_eq!(a, pikopiko::render_to_vec_looped(&song, 8000, 2));
     // 一覧に無い音源は basic で作る
     let only_basic: [&SynthSpec; 1] = [&synth::BASIC];
-    let synth = synth::create(&only_basic, &song.synth, 8000, song.tracks.len());
+    let synth = synth::create(&only_basic, song.primary_synth(), 8000, song.tracks.len());
     let b = pikopiko::render_to_vec_looped_with(&song, 8000, synth, 0);
     assert_eq!(b.len(), render_to_vec(&song, 8000).len());
     assert_ne!(b, render_to_vec(&song, 8000), "ay ではなく basic で鳴る");
@@ -551,6 +531,12 @@ fn all_lists_builtin_then_enabled_extensions() {
     }
     if cfg!(feature = "dmg") {
         expected.push("dmg");
+    }
+    if cfg!(feature = "fm4") {
+        expected.push("fm4");
+    }
+    if cfg!(feature = "pcm") {
+        expected.push("pcm");
     }
     if cfg!(feature = "va") {
         expected.push("va");

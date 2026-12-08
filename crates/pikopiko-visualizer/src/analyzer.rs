@@ -52,6 +52,7 @@ const FLUX_GAIN: f32 = 4.0;
 /// 分析の設定。既定値は、スペクトラムのバーと低音の脈動の見え方を決める（変えると、使うアプリの
 /// 見た目がすべて変わる）。値が不正なとき（範囲が逆・0 以下など）は [`Analyzer::new`] が直す。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Config {
     /// バーの本数。
     pub bars: usize,
@@ -101,6 +102,31 @@ pub struct Config {
     pub chroma_lo_hz: f32,
     pub chroma_hi_hz: f32,
 }
+
+crate::with_setters!(impl Config {
+    with_bars => bars: usize,
+    with_min_hz => min_hz: f32,
+    with_max_hz => max_hz: f32,
+    with_bass_lo_hz => bass_lo_hz: f32,
+    with_bass_hi_hz => bass_hi_hz: f32,
+    with_mid_hi_hz => mid_hi_hz: f32,
+    with_high_hi_hz => high_hi_hz: f32,
+    with_floor_db => floor_db: f32,
+    with_tilt_db_per_octave => tilt_db_per_octave: f32,
+    with_tilt_ref_hz => tilt_ref_hz: f32,
+    with_bar_attack => bar_attack: f32,
+    with_bar_release => bar_release: f32,
+    with_peak_hold => peak_hold: f32,
+    with_peak_fall => peak_fall: f32,
+    with_pulse_release => pulse_release: f32,
+    with_bass_average => bass_average: f32,
+    with_hit_threshold => hit_threshold: f32,
+    with_hit_refractory => hit_refractory: f32,
+    with_hit_release => hit_release: f32,
+    with_fft_size => fft_size: usize,
+    with_chroma_lo_hz => chroma_lo_hz: f32,
+    with_chroma_hi_hz => chroma_hi_hz: f32,
+});
 
 impl Default for Config {
     fn default() -> Self {
@@ -216,6 +242,7 @@ impl Config {
 /// 0.x の間は、項目が増えることがある（`Frame { .. }` を自分で組み立てる場合は、増えるたびに
 /// 直す。読むだけなら影響しない）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Frame<'a> {
     /// 各バーの高さ（0〜1）。0 番が低音。
     pub bars: &'a [f32],
@@ -240,6 +267,35 @@ pub struct Frame<'a> {
     /// のスペクトルの山を、一番近い半音の音名に割り当てる。和音の色や調の表示に使う。
     /// 持ち上げはかけない。窓が短いと低い音の音名を取り違える（[`Config::fft_size`]）。
     pub chroma: [f32; PITCH_CLASSES],
+}
+
+crate::with_setters!(impl<'a> Frame<'a> {
+    with_bars => bars: &'a [f32],
+    with_peaks => peaks: &'a [f32],
+    with_pulse => pulse: f32,
+    with_bands => bands: [f32; BANDS],
+    with_hits => hits: [f32; BANDS],
+    with_onsets => onsets: [bool; BANDS],
+    with_centroid => centroid: f32,
+    with_flux => flux: f32,
+    with_chroma => chroma: [f32; PITCH_CLASSES],
+});
+
+/// 何も鳴っていないときの値（バーとピークなし、ほかは 0）。描画の確かめや、使う側が値を組み立てるときの土台。
+impl Default for Frame<'_> {
+    fn default() -> Self {
+        Self {
+            bars: &[],
+            peaks: &[],
+            pulse: 0.0,
+            bands: [0.0; BANDS],
+            hits: [0.0; BANDS],
+            onsets: [false; BANDS],
+            centroid: 0.0,
+            flux: 0.0,
+            chroma: [0.0; PITCH_CLASSES],
+        }
+    }
 }
 
 /// 周波数の分析と、バー・脈動・ビートの状態。

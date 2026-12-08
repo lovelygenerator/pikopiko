@@ -1,8 +1,9 @@
 //! 字句解析と構文解析。エラーがあっても最後まで読み、すべての診断を返す。
 
 use crate::compiler::ast::{
-    Ast, ChordNote, DetuneDef, DetuneStep, EnvelopeDef, EnvelopeStep, LayerDef, Length, MacroDef,
-    Node, Pitch, ShotDef, SynthDirective, Track, VibratoDef, WaveDef, WavetableDef,
+    Ast, ChordNote, DetuneDef, DetuneStep, EnvelopeDef, EnvelopeStep, FmDef, LayerDef, Length,
+    MacroDef, Node, Pitch, ShotDef, SynthDirective, Track, TrackRange, VibratoDef, WaveDef,
+    WavetableDef,
 };
 use crate::compiler::diagnostic::{codes, term, DiagArg, Diagnostic, Message, Span};
 use crate::compiler::dialect::Dialect;
@@ -18,6 +19,7 @@ use pikopiko_runtime::defaults::MAX_TEMPO_MILLI;
 mod directive;
 mod effects;
 mod envelope;
+mod fm;
 mod includes;
 mod item;
 mod lexer;
@@ -30,6 +32,7 @@ mod wavetable;
 use directive::*;
 use effects::*;
 use envelope::*;
+use fm::*;
 use includes::*;
 use lexer::*;
 use lines::*;
@@ -114,6 +117,7 @@ struct Defs {
     arps: Vec<DetuneDef>,
     duties: Vec<EnvelopeDef>,
     waves: Vec<WaveDef>,
+    fm_defs: Vec<FmDef>,
     wavetable_defs: Vec<WavetableDef>,
     shots: Vec<ShotDef>,
     layers: Vec<LayerDef>,

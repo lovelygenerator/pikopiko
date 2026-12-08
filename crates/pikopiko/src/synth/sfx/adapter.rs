@@ -88,6 +88,7 @@ pub const SFX: SynthSpec = SynthSpec {
     unpitched_tones: &[],
     duty_tones: false,
     wave_memory: false,
+    fm_patches: false,
     params: &SYNTH_PARAMS,
     options: &[],
     presets: crate::synth::sfx::presets::PRESETS,

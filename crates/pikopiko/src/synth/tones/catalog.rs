@@ -22,6 +22,7 @@ use crate::synth::{text_key, SynthSpec, ToneFile};
 
 /// 音色集の音色 1 つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct LibraryTone {
     /// 音源の名前（`va`）。
     pub synth: &'static str,

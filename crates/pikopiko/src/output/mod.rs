@@ -39,6 +39,7 @@ use crate::mixer::{mixer, Mixer, MixerHandle};
 
 /// デバイスを開けなかった理由。
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum OutputError {
     /// 出力デバイスが見つからない。
     NoDevice,
@@ -109,6 +110,7 @@ impl From<cpal::Error> for OutputError {
 /// デバイスを開くときの設定。既定（`Default`）はデバイスの既定の設定で、既定のデバイスの変化に追従する。
 /// 作るときは `..Default::default()` で残りを埋める（フィールドは増えることがある）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct OutputOptions {
     /// 出力のバッファの大きさ（フレーム数）。音の遅れはおおよそ「バッファの大きさ ÷ サンプルレート」で、
     /// 小さいほど効果音が早く鳴るが、処理が間に合わないと音が途切れる。`None` は OS の既定
@@ -119,6 +121,11 @@ pub struct OutputOptions {
     /// 開いているデバイスが使えなくなったときは既定のデバイスで開き直す。
     pub follow_default_device: bool,
 }
+
+pikopiko_runtime::with_setters!(impl OutputOptions {
+    with_buffer_frames => buffer_frames: Option<u32>,
+    with_follow_default_device => follow_default_device: bool,
+});
 
 impl Default for OutputOptions {
     fn default() -> Self {
@@ -191,7 +198,7 @@ impl Output {
     /// ```no_run
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use pikopiko::output::{Output, OutputOptions};
-    /// let out = Output::open(&OutputOptions { buffer_frames: Some(256), ..Default::default() })?;
+    /// let out = Output::open(&OutputOptions::default().with_buffer_frames(Some(256)))?;
     /// println!("{:?} フレーム", out.buffer_frames());
     /// # Ok(())
     /// # }

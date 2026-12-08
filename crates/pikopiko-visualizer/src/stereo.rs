@@ -22,6 +22,7 @@ const SILENCE: f64 = 1.0e-12;
 
 /// ステレオの測定値。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct StereoFrame {
     /// 位相の相関（−1〜+1）。
     pub correlation: f32,
@@ -30,6 +31,12 @@ pub struct StereoFrame {
     /// 広がり（0〜1）。
     pub width: f32,
 }
+
+crate::with_setters!(impl StereoFrame {
+    with_correlation => correlation: f32,
+    with_balance => balance: f32,
+    with_width => width: f32,
+});
 
 /// 1 ブロックの左右の波形から、その瞬間のステレオの測定値を求める（滑らかにしない）。
 /// 長さは短いほうに合わせる。NaN や無限大のサンプルは 0 として扱う。

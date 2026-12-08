@@ -73,9 +73,11 @@ diag-E0223-unreadable = `{ $word }` は読めない（段は `{ $value_name }` �
 diag-E0223-vib-count = ビブラートは `@vib 名前 = 遅れ 速さ 深さ` と、数値を3つ書く（遅れ＝フレーム、速さ＝0.1Hz、深さ＝セント）
 diag-E0223-vib-not-number = `{ $word }` は読めない（{ $label }は数字で書く）
 diag-E0223-wave-count = 波形は `@wave 名前 = v0 v1 … v31` と、数値をちょうど { $need } 個書く（{ $count } 個ある）
+diag-E0223-fm-count = FM 音源の音色は `@fm 名前 = ALG FB / AR DR SR RR SL TL KS ML DT AM / …`（オペレーター 4 つ）。数はちょうど { $need } 個（{ $count } 個ある）
 diag-E0223-wavetable-count = ウェーブテーブルは `@wavetable 名前 = 波形1 波形2 …` と、`@wave` の名前を { $min }〜{ $max } 個並べる（{ $count } 個ある）
 diag-E0223-wavetable-not-name = `{ $word }` は `@wave` の名前として読めない（`@wavetable` には `@wave` の名前を並べる）
 diag-E0223-wave-not-number = `{ $word }` は読めない（波形の値は -128〜127 の整数で書く）
+diag-E0223-fm-not-number = `{ $word }` を読めない（FM 音源の音色の値は 0 以上の整数で書く。オペレーターの区切りに `/` を使える）
 diag-E0224-reserved = `off` は解除のための予約名で、定義には使えない
 diag-E0225-count = ポルタメントは音符 2 つで書く（{ $count } 個ある）。例: `{"{"}c e{"}"}4`
 diag-E0225-count-tuplet = ポルタメント `{"{"} {"}"}` は音符 2 つで書く（{ $count } 個ある）。連符のつもりなら、`{"{"} {"}"}` ではなく音長で書く（この長さなら `{ $example }`）
@@ -91,9 +93,10 @@ diag-E0226-too-few = 和音は 2 音以上で書く（{ $count } 音ある）。
 diag-E0226-too-many = 和音は { $max } 音まで（{ $count } 音ある）。トラックを分ける
 diag-E0226-unclosed = `'` が閉じていない（和音は `'c e g'4` と書き、同じ行の `'` で閉じる）
 diag-E0227-backtick = 和音は単引用符で囲む（`'c e g'4`）。バッククォートは使えない
-diag-E0228-sample = `#sample` には、スロットと、`"` で囲んだパスが必要（元の高さは MIDI のノート番号 0〜127 で、省略できる）。例: `#sample 0 "kick.wav" 60`
+diag-E0228-sample = `#sample` には、スロットと、`"` で囲んだパスが必要（元の高さは MIDI のノート番号 0〜127、ループ点は `loop=始まり,終わり`・`loop=始まり`・`loop=off` で、どちらも省略できる）。例: `#sample 0 "kick.wav" 60`
 diag-E0228-swing = `#swing`・`@swing` の値は `粒度 割合`（粒度は 8 か 16、割合は前の音が組の長さの何 % を占めるか 50〜75。50 はずらさない）。例: `#swing 8 62`
 diag-E0228-sample-slot = `#sample` のスロットは 0〜{ $max }
+diag-E0228-sample-on = `#sample … on={ $track }` のトラック { $track } を受け持つ音源がない（範囲つきの `#synth` のどれかの範囲に入るトラックを書く）
 diag-E0228-wavetable = `#wavetable` には、スロットと、`"` で囲んだパスが必要（後ろに `frame=1 周期の点の数`・`norm=0` を書ける）。例: `#wavetable 0 "growl.wav"`
 diag-E0228-wavetable-slot = `#wavetable` のスロットは 0〜{ $max }
 diag-E0228-wavetable-key = `#wavetable` の `{ $key }` は書けない（書けるのは `frame=1 周期の点の数`、`morph=1`・`2`・`4`・`8`、`extract=2〜256`、`norm=0`・`norm=1`）
@@ -140,6 +143,7 @@ diag-E0301-transpose = 移調 `k` の値 { $sign }{ $value } は範囲外（-24�
 diag-E0301-value = `{ $cmd }` の値 { $value } は範囲外（{ $min }〜{ $max }）
 diag-E0301-vib = ビブラートの{ $label } { $value } は範囲外（{ $min }〜{ $max }）
 diag-E0301-wave = 波形の値 { $value } は範囲外（{ $min }〜{ $max }）
+diag-E0301-fm = FM 音源の音色の値 { $field } = { $value } が範囲外（{ $min }〜{ $max }）
 diag-E0302-default-dots = 既定音長 { $ticks } tick に付点{ $dots }個は細かすぎて表せない（全音符 = 1920）
 diag-E0302-dots = { $value }分音符に付点{ $dots }個は細かすぎて表せない
 diag-E0302-length = 音長 { $value } は使えない（{ $max } 以下で { $whole } の約数: 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64 など。7 連符は 28、9 連符は 36）
@@ -192,6 +196,14 @@ diag-E0504-mix = トラックのミキサーに値 `{ $name }` はない
 diag-E0505-unknown = 音源 `{ $synth }` に音色 @{ $value } はない（使える音色: { $tones }）
 diag-E0506-too-many = 音源 `{ $synth }` は 1 トラックで { $max } 音まで同時に鳴らせる（和音は { $count } 音）。トラックを分けて 1 音ずつ書く
 diag-E0506-mono = 音源 `{ $synth }` は 1 トラックで 1 音ずつしか鳴らせない（和音は { $count } 音）。トラックを分けて 1 音ずつ書くか、アルペジオ（分散和音）にする
+diag-E0507-range-twice = `#synth` に書けるトラックの範囲は 1 つだけ（`{ $range }` は 2 つ目）
+diag-E0507-range-order = トラックの範囲 `{ $range }` が逆向き。前の名前を先に書く（例：`A-F`）
+diag-E0507-mixed = 範囲のない `#synth` は全部のトラックの音源なので、ほかの `#synth` と一緒に書けない。どの `#synth` にも範囲を書く（例：`#synth fm4 A-F` と `#synth sn76489 G-J`）
+diag-E0507-count = 1 曲で使える音源は { $max } つまで
+diag-E0507-overlap = このトラックの範囲は、{ $line } 行目の `#synth` の範囲と重なっている
+diag-E0507-unassigned = トラック `{ $name }` がどの `#synth` の範囲にも入っていない。範囲に足す
+diag-E0507-mixer = 音源を 2 つ以上使う曲では、`#bus` と `#out` はまだ使えない
+diag-E0503-range = 音源 `{ $synth }` のチャンネルは { $max } 個だが、範囲 `{ $range }` は { $count } トラック
 diag-E0604-not-wav = `{ $path }` は WAV ファイル（RIFF / WAVE）として読めない
 diag-E0604-unsupported = `{ $path }` は対応していない WAV の形式（形式 { $format }、{ $bits } ビット。対応は整数 PCM の 8・16・24・32 ビットと浮動小数点の 32 ビット）
 diag-E0604-no-channels = `{ $path }` はチャンネル数が 0
@@ -218,6 +230,7 @@ diag-E0601-unavailable = `{ $path }` を読み込めない（この環境では 
 diag-E0601-library-none = `{ $path }` を読めない（組み込みの音色集を持つ音源がない。拡張音源の機能を入れてビルドする）
 diag-E0601-library-synth = `{ $path }` の音源の音色集がない（使える音色集: { $names }）
 diag-E0601-library-file = `{ $path }` という音色集はない（あるもの: { $names }）
+diag-E0601-sample-builtin = `{ $path }` という組み込みの録音はない（あるもの: { $names }）
 diag-E0602-self = `{ $path }` は自分自身を読み込んでいる（循環）
 diag-E0602-too-deep = `#include` の入れ子が深すぎる（{ $max } 段まで）
 diag-E0603-directive = 読み込まれる側には `#{ $head }` を書けない（書けるのは定義と `#include` だけ）
@@ -231,9 +244,12 @@ diag-W0105-unused-duty = 音色のエンベロープ `@duty { $name }` は使わ
 diag-W0105-unused-detune = デチューン `@detune { $name }` は使われていない
 diag-W0105-unused-vib = ビブラート `@vib { $name }` は使われていない
 diag-W0105-unused-wave = 波形 `@wave { $name }` は使われていない
+diag-W0105-unused-fm = FM 音源の音色 `@fm { $name }` を使っていない
 diag-W0105-unused-wavetable = ウェーブテーブル `@wavetable { $name }` は使われていない
 diag-W0115-slot = `%gr_src={ $value }` はサンプルのスロット { $slot } から粒を読むが、そこに `#sample` がないのでグラニュラーは何も鳴らさない（`#sample { $slot } "ファイル.wav"` で登録する）
+diag-W0115-pcm = `@{ $tone }` は録音のスロット { $tone } を選ぶが、そこに `#sample` がないので鳴らない（`#sample { $tone } "ファイル.wav"` で登録する）
 diag-W0116-wave = 音源 `{ $synth }` は波形メモリを持たないので、`@wave` は何も変えない。波形メモリのある音源（`scc`・`dmg`・`basic` の `@5`・`va` の `@13`）を使う
+diag-W0116-fm = 音源 `{ $synth }` は FM 音源の音色を持たないので、`@fm` は何も変えない。`fm4` で使う
 diag-W0116-wavetable = 音源 `{ $synth }` はウェーブテーブルを持たないので、`@wavetable` は何も変えない。`va` の `@13` で使う
 diag-W0117-unsupported = 音源 `{ $synth }` は層を持てないので、`@layer2`・`@layer3` は効かない
 diag-W0118-unused = 層 `{ $name }` は定義したが使っていない
@@ -243,6 +259,9 @@ diag-W0120-mix = 音源 `{ $synth }` はまだトラックのミキサーを使�
 diag-W0120-out = 音源 `{ $synth }` はトラックのミキサーを使わないので、`#out` は効かない
 diag-W0121-unused = バス `{ $name }` を使っていない（`%bus={ $name }` で送るトラックがない）
 diag-W0122-binary = マイコン向けのバイナリでは、トラックのミキサーの値・`#bus`・`#out` は使われない（音源 `{ $synth }` が中で混ぜた音になる）
+diag-W0123-fm = `@fm { $name }` の帰還が 7 で、雑音が多く音割れのように聞こえる（雑音にしたいのでなければ 6 以下にする）
+diag-W0124-peak = 区間 { $section }（{ $bar } 小節目から）の最大値が { $peak }dB で、音割れしているか、その手前（音量 `v` を下げる）
+diag-W0124-peak-bar = { $bar } 小節目からの区間の最大値が { $peak }dB で、音割れしているか、その手前（音量 `v` を下げる）
 diag-W0114-duty = 音源 `{ $synth }` は音色の番号でパルス幅・波形を選ばないので、`@duty` は音色を動かさず別の音色に切り替えてしまう
 diag-W0106-buzz = `%env=1` でエンベロープが約 { $hz } Hz で繰り返している（`%env_shape={ $shape }` `%env_period={ $period }`）ので、音の高さはエンベロープで決まり（バズ音）、{ $what }はほとんど効かない
 diag-W0106-unpitched = 音源 `{ $synth }` の音色 `@{ $tone }`（{ $tone_desc }）には音の高さがないので、{ $what }は効かない
@@ -262,6 +281,7 @@ diag-W0501-outside = 音源 `{ $synth }` ではこの高さ（{ $note }）を正
 term-arpeggio = アルペジオ
 term-duty = 音色のエンベロープ（`@duty`）
 term-wave = 波形（`@wave`）
+term-fm = FM 音源の音色（`@fm`）
 term-cent-value = セント値
 term-cents = セント
 term-delay = 遅れ

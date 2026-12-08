@@ -11,6 +11,7 @@ use super::VoiceParams;
 /// [`Character::default`] は [`VoiceParams::default`]（成人男性の普通の声）にほぼ一致する
 /// （`lively` だけ 50 が普通、ほかは 0 が普通）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Character {
     /// 高さ：0 でド＝130Hz、100 でド＝約 455Hz（指数で動かす。耳には等間隔に聞こえる）。
     pub height: f32,
@@ -23,6 +24,14 @@ pub struct Character {
     /// 元気さ：ビブラートを深く速く早めに、揺れを大きく。50 が普通。
     pub lively: f32,
 }
+
+pikopiko_runtime::with_setters!(impl Character {
+    with_height => height: f32,
+    with_youth => youth: f32,
+    with_sweet => sweet: f32,
+    with_breathy => breathy: f32,
+    with_lively => lively: f32,
+});
 
 impl Default for Character {
     fn default() -> Self {

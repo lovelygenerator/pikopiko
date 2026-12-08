@@ -22,3 +22,7 @@ err-params-unknown-param = 知らないパラメータ: { $word }
 err-params-bad-value = 値が数ではない: { $word }
 err-params-out-of-range = 値が範囲の外: { $word }
 err-params-bad-token = 読めない語: { $word }
+err-rack-too-many-synths = 組み合わせられる音源は { $max } 個まで
+err-rack-too-many-tracks = 振り分けられるトラックは { $max } 本まで
+err-rack-no-such-synth = 音源の番号 { $synth } はない
+err-rack-no-free-channel = 音源の番号 { $synth } に空いているチャンネルがない

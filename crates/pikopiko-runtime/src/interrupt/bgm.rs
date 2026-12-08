@@ -32,6 +32,7 @@ impl<C: Synth + ?Sized, const CH: usize, const K: usize> Synth for BgmSynth<'_, 
             s.tone = Some(tone);
             s.wave_before_tone = s.wave.is_some();
             s.wave_seq = self.ints.wave_seq;
+            s.patch_after_tone = false;
         }
         if self.ints.owned_by_bgm(ch) {
             self.synth.set_tone(ch, tone);
@@ -51,6 +52,20 @@ impl<C: Synth + ?Sized, const CH: usize, const K: usize> Synth for BgmSynth<'_, 
         }
         if self.ints.owned_by_bgm(ch) {
             self.synth.set_wave(ch, wave);
+        }
+    }
+
+    fn set_patch(&mut self, ch: usize, patch: &[u8]) {
+        if let Some(s) = self.ints.shadow.get_mut(ch) {
+            if let Some(b) = patch.get(..crate::PATCH_LEN) {
+                let mut p = [0u8; crate::PATCH_LEN];
+                p.copy_from_slice(b);
+                s.patch = Some(p);
+                s.patch_after_tone = true;
+            }
+        }
+        if self.ints.owned_by_bgm(ch) {
+            self.synth.set_patch(ch, patch);
         }
     }
 

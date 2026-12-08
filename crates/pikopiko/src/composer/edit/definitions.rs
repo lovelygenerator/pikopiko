@@ -26,6 +26,7 @@ fn defined(ast: &Ast, line: &str) -> bool {
     match key(line) {
         Some(("wave", n)) => ast.waves.iter().any(|d| d.name == n),
         Some(("wavetable", n)) => ast.wavetable_defs.iter().any(|d| d.name == n),
+        Some(("fm", n)) => ast.fm_defs.iter().any(|d| d.name == n),
         Some(("layer", n)) => ast.layers.iter().any(|d| d.name == n),
         _ => false,
     }

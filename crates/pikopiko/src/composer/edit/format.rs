@@ -27,12 +27,18 @@ use crate::{compile_with, CompileOptions, Diagnostic, Song, Span};
 
 /// [`format()`] の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FormatOptions {
     /// 折り返す幅（文字数）。既定は 100。0 なら折り返さない。
     pub width: usize,
     /// 省略記法を `@` の形にそろえる（既定は偽）。
     pub normalize: bool,
 }
+
+pikopiko_runtime::with_setters!(impl FormatOptions {
+    with_width => width: usize,
+    with_normalize => normalize: bool,
+});
 
 impl Default for FormatOptions {
     fn default() -> Self {

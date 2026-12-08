@@ -10,7 +10,7 @@ fn demos_compile_without_diagnostics() {
     for src in DEMOS {
         let (song, diags) = pikopiko::synth::compile(src);
         assert!(diags.is_empty(), "{diags:?}");
-        assert_eq!(song.unwrap().synth.name, "basic");
+        assert_eq!(song.unwrap().primary_synth().name, "basic");
     }
 }
 

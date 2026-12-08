@@ -37,6 +37,7 @@ type BoxError = Box<dyn Error + Send + Sync>;
 
 /// 言語サーバーの設定。
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct Config {
     /// 表示の言語（`en`・`ja`）。`None` なら環境変数、クライアントの `locale`、OS の言語の順で決める。
     pub lang: Option<&'static str>,
@@ -49,6 +50,12 @@ pub struct Config {
     /// 変わったかは `stat`（更新時刻と大きさ）だけで見て、要求・通知が来たとき（0.3 秒に 1 回まで）に確かめる。
     pub tone_dirs: Vec<PathBuf>,
 }
+
+pikopiko::runtime::with_setters!(impl Config {
+    with_lang => lang: Option<&'static str>,
+    with_tones => tones: Vec<pikopiko::synth::tones::user::UserLibrary>,
+    with_tone_dirs => tone_dirs: Vec<PathBuf>,
+});
 
 /// 標準入出力で言語サーバーとして動く。クライアントが `exit` するか接続を閉じるまで戻らない。
 ///
@@ -289,11 +296,9 @@ impl Server {
             files.map(|f| f as &dyn pikopiko::compiler::include::Include),
             &self.libs,
         );
-        f(&CompileOptions {
-            synths: self.synths,
-            include: Some(&loader),
-            ..CompileOptions::default()
-        })
+        f(&CompileOptions::default()
+            .with_synths(self.synths)
+            .with_include(Some(&loader)))
     }
 
     // ---- 通知 ----
@@ -476,11 +481,7 @@ impl Server {
         let a = &doc.analysis;
         let byte = doc.byte(pos.position, self.enc);
         let over = |k: &str| self.texts.override_text(k);
-        let ctx = HoverContext {
-            lang: self.texts.lang(),
-            synths: self.synths,
-            text: &over,
-        };
+        let ctx = HoverContext::new(self.texts.lang(), self.synths, &over);
         let Some(h) = a.hover(byte, &ctx) else {
             return serde_json::Value::Null;
         };
@@ -521,7 +522,8 @@ impl Server {
                 .dir
                 .as_deref()
                 .and_then(|dir| file_location(&dir.join(path), |_, _| lsp_types::Range::default())),
-            None => None,
+            // 新しい種類の定義（今は飛べない）
+            Some(_) | None => None,
         };
         match location {
             Some(l) => json(GotoDefinitionResponse::Scalar(l)),

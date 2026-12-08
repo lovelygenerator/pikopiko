@@ -90,7 +90,7 @@ synth-va-param-fm_uni = FM unison voices (1-4, 1 = one voice, the same sound as 
 synth-va-param-fm_det = FM unison detune (0-100). How far the unison voices are spread in pitch (up to about 60 cents)
 synth-va-param-fm_drift = FM drift (0-100, 0 = none). Each voice slowly wanders in pitch (up to about 12 cents) so the sound is not too clean
 synth-va-param-smp = Sampler slot (0-7). Which recording registered with set_sample the @14 tone plays
-synth-va-param-smp_loop = Sampler loop (0 = play once, 1 = loop the whole recording)
+synth-va-param-smp_loop = Sampler loop (0 = play once, 1 = loop the whole recording; a recording with loop points loops between them either way)
 synth-va-param-smp_start = Sampler start position (0-100%). Skips the head of the recording
 synth-va-option-rrev_lead = Reverse reverb look-ahead (0-500 ms, 0 = off). The whole song starts sounding twice that late (playback cancels it, so notes stay in place). Also the maximum rrev_len
 synth-va-param-wt_warp = Wavetable phase warp (0-100, 0 = none). Bends the phase to add harmonics

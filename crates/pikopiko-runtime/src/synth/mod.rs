@@ -8,10 +8,22 @@ pub mod apu2a03;
 pub mod ay;
 #[cfg(feature = "buzzer")]
 pub mod buzzer;
-#[cfg(any(feature = "apu2a03", feature = "scc", feature = "dmg"))]
+#[cfg(any(
+    feature = "ay",
+    feature = "sn76489",
+    feature = "apu2a03",
+    feature = "scc",
+    feature = "dmg",
+    feature = "fm4",
+    feature = "pcm"
+))]
 pub mod common;
 #[cfg(feature = "dmg")]
 pub mod dmg;
+#[cfg(feature = "fm4")]
+pub mod fm4;
+#[cfg(feature = "pcm")]
+pub mod pcm;
 #[cfg(feature = "scc")]
 pub mod scc;
 #[cfg(feature = "sfx")]

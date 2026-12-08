@@ -18,13 +18,14 @@ fn section21_1_library() {
     assert_ne!(pcm, kick);
 
     // 自分の CompileOptions と synth::create で鳴らす
-    let opts = pikopiko::CompileOptions {
-        synths: pikopiko::synth::ALL,
-        ..pikopiko::CompileOptions::default()
-    };
+    let opts = pikopiko::CompileOptions::default().with_synths(pikopiko::synth::ALL);
     let song = pikopiko::compile_with(src, &opts).0.unwrap();
-    let synth =
-        pikopiko::synth::create(pikopiko::synth::ALL, &song.synth, 48_000, song.tracks.len());
+    let synth = pikopiko::synth::create(
+        pikopiko::synth::ALL,
+        song.primary_synth(),
+        48_000,
+        song.tracks.len(),
+    );
     let a = pikopiko::render_to_vec_with(&song, 48_000, synth);
     assert_eq!(a, pikopiko::synth::render(&song, 48_000, 0));
 }
@@ -128,7 +129,7 @@ fn section21_5_drum_samples() -> Result<(), Box<dyn std::error::Error>> {
     // 取扱説明書では std::fs::read("kick.wav") で読む
     let wav = pikopiko::export::wav::encode_pcm16(&[[0.5, -0.5]; 2400], 44_100);
     let kick = DrumSample::from_wav(&wav)?;
-    let mut synth = VaSynth::new(&song.synth, 48_000, song.tracks.len());
+    let mut synth = VaSynth::new(song.primary_synth(), 48_000, song.tracks.len());
     synth.set_drum_sample(tone::KICK, Some(kick))?;
     let pcm = pikopiko::render_to_vec_looped_with(&song, 48_000, Box::new(synth), 0);
     assert!(!pcm.is_empty());

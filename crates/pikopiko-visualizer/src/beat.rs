@@ -23,6 +23,7 @@ pub struct BeatClock {
 
 /// ある再生位置の、拍・小節・セクションでの位置。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct BeatPosition {
     /// 小節の番号（0 始まり）。
     pub bar: u32,
@@ -36,6 +37,14 @@ pub struct BeatPosition {
     /// 番号は `markers` を昇順にした並びの添字。
     pub section: Option<usize>,
 }
+
+crate::with_setters!(impl BeatPosition {
+    with_bar => bar: u32,
+    with_beat => beat: u32,
+    with_beat_phase => beat_phase: f32,
+    with_bar_phase => bar_phase: f32,
+    with_section => section: Option<usize>,
+});
 
 impl BeatClock {
     /// `beat_ticks`：1 拍の tick 数（0 は 1 として扱う）。`beats_per_bar`：1 小節の拍の数（0 は 1）。
@@ -105,6 +114,7 @@ const BAR_FLASH_SECS: f32 = 0.35;
 
 /// [`BeatTracker::update`] の結果。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct BeatFrame {
     /// いまの位置。
     pub position: BeatPosition,
@@ -121,6 +131,16 @@ pub struct BeatFrame {
     /// 小節の頭で 1 になり、消えていく印（0〜1）。
     pub bar_flash: f32,
 }
+
+crate::with_setters!(impl BeatFrame {
+    with_position => position: BeatPosition,
+    with_beat_started => beat_started: bool,
+    with_bar_started => bar_started: bool,
+    with_section_changed => section_changed: bool,
+    with_jumped => jumped: bool,
+    with_beat_flash => beat_flash: f32,
+    with_bar_flash => bar_flash: f32,
+});
 
 /// 再生位置を順に受け取り、拍・小節・セクションの切り替わりの印を作る。
 #[derive(Debug, Clone)]

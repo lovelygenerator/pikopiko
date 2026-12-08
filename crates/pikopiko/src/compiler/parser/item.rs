@@ -352,6 +352,10 @@ impl<'a> Parser<'a> {
                 name: name.clone(),
                 span,
             }),
+            T::Fm(name) => Some(Node::Fm {
+                name: name.clone(),
+                span,
+            }),
             T::Wavetable(name) => Some(Node::Wavetable {
                 name: name.clone(),
                 span,

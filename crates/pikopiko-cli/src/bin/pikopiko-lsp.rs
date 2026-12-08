@@ -53,11 +53,10 @@ fn main() -> ExitCode {
                 &parsed.tones,
                 std::env::var_os("PIKOPIKO_TONES").as_deref(),
             );
-            let config = Config {
-                lang: parsed.lang,
-                tones,
-                tone_dirs,
-            };
+            let config = Config::default()
+                .with_lang(parsed.lang)
+                .with_tones(tones)
+                .with_tone_dirs(tone_dirs);
             if let Err(e) = serve_stdio(config) {
                 let detail = match e.downcast_ref::<std::io::Error>() {
                     Some(io) => texts.io_error(io),
@@ -181,7 +180,7 @@ fn load_defs(parsed: &Parsed<'_>, texts: &Texts) -> Result<Vec<UserLibrary>, Str
     let synths_env = std::env::var_os("PIKOPIKO_SYNTHS");
     pikopiko_cli::synthdefs::register_all(&parsed.synth_defs, synths_env.as_deref()).map_err(
         |e| {
-            let (key, vals) = e.parts(|io| texts.io_error(io));
+            let (key, vals) = e.parts(|io| texts.io_error(io), |d| texts.error(d));
             let args: Vec<(&str, Arg)> = vals
                 .iter()
                 .map(|(k, v)| (*k, Arg::from(v.as_str())))
@@ -191,23 +190,12 @@ fn load_defs(parsed: &Parsed<'_>, texts: &Texts) -> Result<Vec<UserLibrary>, Str
     )?;
     let env = std::env::var_os("PIKOPIKO_TONES");
     let libs = pikopiko_cli::tones::load_all(&parsed.tones, env.as_deref()).map_err(|e| {
-        use pikopiko_cli::tones::TonesError;
-        let path = |p: &std::path::Path| Arg::from(p.display().to_string());
-        match e {
-            TonesError::Read(p, e) => texts.tr_args(
-                "lsp-err-tones-read",
-                &[("path", path(&p)), ("error", texts.io_error(&e).into())],
-            ),
-            TonesError::BadToml(p) => texts.tr_args("lsp-err-tones-toml", &[("path", path(&p))]),
-            TonesError::Field(p, f) => texts.tr_args(
-                "lsp-err-tones-field",
-                &[("path", path(&p)), ("field", f.into())],
-            ),
-            TonesError::BadName(p, n) => texts.tr_args(
-                "lsp-err-tones-name",
-                &[("path", path(&p)), ("name", n.into())],
-            ),
-        }
+        let (key, vals) = e.parts(|io| texts.io_error(io));
+        let args: Vec<(&str, Arg)> = vals
+            .iter()
+            .map(|(k, v)| (*k, Arg::from(v.as_str())))
+            .collect();
+        texts.tr_args(&format!("lsp-err-tones-{key}"), &args)
     })?;
     for l in &libs {
         if l.clashes(pikopiko::synth::all()) {

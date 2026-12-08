@@ -103,11 +103,9 @@ fn write_recording(dir: &Path, file: &str, f0: f32, salt: u32) {
 }
 
 fn compile(src: &str, files: &Files) -> pikopiko::Song {
-    let opts = CompileOptions {
-        synths: pikopiko::synth::ALL,
-        include: Some(files as &dyn Include),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default()
+        .with_synths(pikopiko::synth::ALL)
+        .with_include(Some(files as &dyn Include));
     let (song, diags) = pikopiko::compile_with(src, &opts);
     song.unwrap_or_else(|| panic!("解析できない：{:?}", diags.first().map(|d| d.message())))
 }

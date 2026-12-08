@@ -42,6 +42,12 @@ impl<C: Synth + ?Sized, const CH: usize, const K: usize> Synth for SfxSynth<'_, 
         }
     }
 
+    fn set_patch(&mut self, t: usize, patch: &[u8]) {
+        if let Some(c) = self.ch(t) {
+            self.synth.set_patch(c, patch);
+        }
+    }
+
     fn set_param(&mut self, t: usize, param: u8, value: u32) {
         let Some(c) = self.ch(t) else { return };
         // 効果音が初めて書く前の音源の値を覚える（返すときに戻す）

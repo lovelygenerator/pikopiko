@@ -89,7 +89,7 @@ fn binary_uses_the_frame_flag_and_matches_player() {
     assert_ne!(bytes[0] & FLAG_FRAME_50, 0);
     let mut seq = Sequencer::<4>::new(&bytes, SR).unwrap();
     assert_eq!(seq.header().frame_hz, 50);
-    let mut synth = create_builtin(&song.synth, SR, song.tracks.len());
+    let mut synth = create_builtin(song.primary_synth(), SR, song.tracks.len());
     let mut a = vec![[0.0f32; 2]; SR as usize * 3];
     for chunk in a.chunks_mut(257) {
         seq.render(synth.as_mut(), chunk);

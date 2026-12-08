@@ -79,6 +79,7 @@ pub const SN76489: SynthSpec = SynthSpec {
     unpitched_tones: &[],
     duty_tones: false,
     wave_memory: false,
+    fm_patches: false,
     params: chip_params!(PARAMS),
     options: OPTIONS,
     presets: &[],
@@ -99,9 +100,7 @@ pub const SN76489: SynthSpec = SynthSpec {
 
 /// `#synth` の設定を `pikopiko_runtime::synth::sn76489` の設定に直す。
 pub fn sn76489_config(cfg: &SynthConfig) -> Sn76489Config {
-    Sn76489Config {
-        clock_hz: cfg.get_u32("clock").unwrap_or(DEFAULT_CLOCK_HZ),
-    }
+    Sn76489Config::new().with_clock_hz(cfg.get_u32("clock").unwrap_or(DEFAULT_CLOCK_HZ))
 }
 
 #[cfg(test)]

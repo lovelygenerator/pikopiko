@@ -77,6 +77,12 @@ pub(super) fn read_header(
         waves: 0,
         duty: pos,
         duties: 0,
+        synth_names: pos,
+        synth_map: pos,
+        synths: 0,
+        fm: pos,
+        fms: 0,
+        pcm: [(pos, pos); MAX_SYNTHS],
         markers: markers_at,
     };
     // 音量エンベロープ表
@@ -181,6 +187,68 @@ pub(super) fn read_header(
                     return Err(DecodeError::Header);
                 }
                 tables.duties = n as u8;
+            } else if id == EXT_BLOCK_SYNTHS {
+                // 音源の割り当て表：音源の数（1〜4）、音源ごとの名前、トラックごとの番号。ブロックは 1 つだけ
+                if tables.synths != 0 {
+                    return Err(DecodeError::Header);
+                }
+                let block = &data[..end];
+                let mut p = pos;
+                let n = read_varint(block, &mut p).ok_or(DecodeError::Header)? as usize;
+                if n == 0 || n > MAX_SYNTHS {
+                    return Err(DecodeError::Header);
+                }
+                tables.synth_names = p;
+                for _ in 0..n {
+                    let len = read_varint(block, &mut p).ok_or(DecodeError::Header)? as usize;
+                    let name = p
+                        .checked_add(len)
+                        .and_then(|e| block.get(p..e))
+                        .ok_or(DecodeError::Header)?;
+                    if len == 0 || len > MAX_SYNTH_NAME || core::str::from_utf8(name).is_err() {
+                        return Err(DecodeError::Header);
+                    }
+                    p += len;
+                }
+                let map = block.get(p..end).ok_or(DecodeError::Header)?;
+                if map.len() != tracks as usize
+                    || map
+                        .iter()
+                        .any(|&s| s != crate::rack::NO_SYNTH && s as usize >= n)
+                {
+                    return Err(DecodeError::Header);
+                }
+                tables.synth_map = p;
+                tables.synths = n as u8;
+            } else if id == EXT_BLOCK_FM_PATCHES {
+                // FM 音色表：個数（1〜255）と、音色ごとの PATCH_LEN バイト。ブロックは 1 つだけ
+                if tables.fms != 0 {
+                    return Err(DecodeError::Header);
+                }
+                let mut p = pos;
+                let n = read_varint(&data[..end], &mut p).ok_or(DecodeError::Header)? as usize;
+                if n == 0 || n > MAX_FM_PATCHES || p + n * crate::PATCH_LEN != end {
+                    return Err(DecodeError::Header);
+                }
+                tables.fm = p;
+                tables.fms = n as u8;
+            } else if id == EXT_BLOCK_PCM_BANK {
+                // 録音の表：音源の番号と、録音の表のバイト列。同じ音源の表は 1 つだけ
+                let synth = usize::from(*data.get(pos).ok_or(DecodeError::Header)?);
+                let (a, b) = (pos + 1, end);
+                // 割り当て表（番号が小さいので先に読んである）がなければ音源は 0 だけ
+                if synth >= usize::from(tables.synths.max(1))
+                    || tables.pcm[synth].0 != tables.pcm[synth].1
+                    || b - a > MAX_PCM_BANK
+                    || b.saturating_sub(a) < 3
+                {
+                    return Err(DecodeError::Header);
+                }
+                #[cfg(feature = "pcm")]
+                if crate::synth::pcm::Bank::parse(&data[a..b]).is_none() {
+                    return Err(DecodeError::Header);
+                }
+                tables.pcm[synth] = (a, b);
             } else if id & EXT_BLOCK_REQUIRED != 0 {
                 // 知らない必須のブロックは断る
                 return Err(DecodeError::Header);
@@ -214,6 +282,9 @@ pub(super) fn read_header(
             waves: tables.waves,
             duties: tables.duties,
             extensions,
+            synths: tables.synths,
+            fm_patches: tables.fms,
+            pcm_bank: tables.pcm.iter().map(|(a, b)| (b - a) as u32).sum(),
             frame_hz: if flags & FLAG_FRAME_50 != 0 { 50 } else { 60 },
             markers,
             meter,

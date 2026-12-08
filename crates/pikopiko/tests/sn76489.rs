@@ -27,11 +27,11 @@ fn compile(src: &str) -> Result<Song, Vec<&'static str>> {
 #[test]
 fn synth_directive_options_and_limits() {
     let s = compile("#synth sn76489\nA c").unwrap();
-    assert_eq!(s.synth.name, "sn76489");
-    assert_eq!(s.synth.get_u32("clock"), Some(3_579_545));
+    assert_eq!(s.primary_synth().name, "sn76489");
+    assert_eq!(s.primary_synth().get_u32("clock"), Some(3_579_545));
     let s = compile("#synth psg clock=4000000\nA c").unwrap();
-    assert_eq!(s.synth.name, "sn76489");
-    assert_eq!(sn76489_config(&s.synth).clock_hz, 4_000_000);
+    assert_eq!(s.primary_synth().name, "sn76489");
+    assert_eq!(sn76489_config(s.primary_synth()).clock_hz, 4_000_000);
     assert_eq!(codes("#synth sn76489 clock=1\nA c"), ["E0502"]);
     assert!(codes("#synth sn76489\nA c\nB c\nC c\nD c\nE c").contains(&"E0503"));
     assert_eq!(codes("#synth sn76489\nA @1 c"), ["E0505"]);
@@ -97,7 +97,11 @@ fn sequencer_reproduces_the_player() {
     let bin = encode(&song).unwrap();
     let rate = 22_050;
     let mut p = player(Arc::new(song.clone()), rate);
-    let mut synth = Sn76489Synth::new(sn76489_config(&song.synth), rate, song.tracks.len());
+    let mut synth = Sn76489Synth::new(
+        sn76489_config(song.primary_synth()),
+        rate,
+        song.tracks.len(),
+    );
     let mut seq = Sequencer::<4>::new(&bin, rate).unwrap();
     for i in 0..rate as usize * 3 {
         let mut want = [[0.0f32; 2]; 1];

@@ -86,6 +86,7 @@ fn clamp_delay(d: f32) -> f32 {
 
 /// [`Frame`] の複製（借用ではなく持つ形）。[`Delay`] に入れて遅らせるときに使う。
 #[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
 pub struct FrameSnapshot {
     /// [`Frame::bars`] と同じ。
     pub bars: Vec<f32>,
@@ -106,6 +107,18 @@ pub struct FrameSnapshot {
     /// [`Frame::chroma`] と同じ。
     pub chroma: [f32; PITCH_CLASSES],
 }
+
+crate::with_setters!(impl FrameSnapshot {
+    with_bars => bars: Vec<f32>,
+    with_peaks => peaks: Vec<f32>,
+    with_pulse => pulse: f32,
+    with_bands => bands: [f32; BANDS],
+    with_hits => hits: [f32; BANDS],
+    with_onsets => onsets: [bool; BANDS],
+    with_centroid => centroid: f32,
+    with_flux => flux: f32,
+    with_chroma => chroma: [f32; PITCH_CLASSES],
+});
 
 impl Frame<'_> {
     /// 値を複製して持つ形にする（遅らせて使うとき）。

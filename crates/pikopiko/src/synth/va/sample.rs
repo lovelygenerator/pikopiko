@@ -13,7 +13,7 @@
 //!
 //! let (song, _) = pikopiko::synth::compile("#synth va\nA t140 @5 o2 c4 c4 c4 c4");
 //! let song = song.unwrap();
-//! let mut synth = VaSynth::new(&song.synth, 48_000, song.tracks.len());
+//! let mut synth = VaSynth::new(song.primary_synth(), 48_000, song.tracks.len());
 //! synth.set_drum_sample(tone::KICK, Some(kick)).unwrap();
 //! let pcm = pikopiko::render_to_vec_looped_with(&song, 48_000, Box::new(synth), 0);
 //! assert!(!pcm.is_empty());
@@ -28,6 +28,9 @@ pub struct DrumSample {
     pub(crate) data: Arc<[f32]>,
     pub(crate) rate: u32,
     pub(crate) root_key: Option<u8>,
+    /// ループ点（フレームの位置で、始まりと終わり（含まない）。録音の中に収めてあり、始まり < 終わり）。
+    /// サンプラー（`@14`）だけが使い、押している間この間を繰り返す。ドラムの差し替えは使わない（1 回だけ鳴らす）。
+    pub(crate) loop_points: Option<(u32, u32)>,
 }
 
 impl DrumSample {
@@ -47,12 +50,14 @@ impl fmt::Debug for DrumSample {
             .field("frames", &self.data.len())
             .field("rate", &self.rate)
             .field("root_key", &self.root_key)
+            .field("loop_points", &self.loop_points)
             .finish()
     }
 }
 
 /// 録音した音を読めなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SampleError {
     /// WAV（RIFF / WAVE）ではない、または壊れている。
     NotWav,
@@ -124,35 +129,25 @@ pub(crate) fn check_wav(
     path: &str,
     bytes: &[u8],
 ) -> Result<(), crate::compiler::diagnostic::Message> {
-    DrumSample::from_wav(bytes)
-        .map(|_| ())
-        .map_err(|e| wav_error_message(&e, path))
+    crate::synth::wavfile::check(path, bytes)
 }
 
-/// WAV として読めない理由の診断の文（E0604）。
-fn wav_error_message(e: &SampleError, path: &str) -> crate::compiler::diagnostic::Message {
-    use crate::msg;
-    match *e {
-        SampleError::NotWav => msg!("E0604-not-wav", path = path),
-        SampleError::Unsupported { format, bits } => {
-            msg!(
-                "E0604-unsupported",
-                path = path,
-                format = format,
-                bits = bits
-            )
+impl From<crate::synth::wavfile::WavError> for SampleError {
+    fn from(e: crate::synth::wavfile::WavError) -> Self {
+        use crate::synth::wavfile::WavError as W;
+        match e {
+            W::NotWav => SampleError::NotWav,
+            W::Unsupported { format, bits } => SampleError::Unsupported { format, bits },
+            W::NoChannels => SampleError::NoChannels,
+            W::Empty => SampleError::Empty,
+            W::TooLong => SampleError::TooLong,
+            W::BadRate => SampleError::BadRate,
         }
-        SampleError::NoChannels => msg!("E0604-no-channels", path = path),
-        SampleError::Empty => msg!("E0604-empty", path = path),
-        SampleError::TooLong => msg!("E0604-too-long", path = path, max = MAX_SAMPLE_SECS),
-        SampleError::BadRate => msg!("E0604-bad-rate", path = path),
-        // `from_wav` が返さないもの（登録のときの誤り）
-        SampleError::NotDrum(_) | SampleError::BadSlot(_) => msg!("E0604-not-wav", path = path),
     }
 }
 
 /// 登録できる録音の長さの上限（秒）。
-pub const MAX_SAMPLE_SECS: u32 = 10;
+pub const MAX_SAMPLE_SECS: u32 = crate::synth::wavfile::MAX_SECS;
 
 impl DrumSample {
     /// モノラルの音（-1〜1）とそのサンプルレートから作る。範囲の外の値は -1〜1 に収める。
@@ -180,6 +175,7 @@ impl DrumSample {
             data,
             rate: sample_rate,
             root_key: None,
+            loop_points: None,
         })
     }
 
@@ -194,6 +190,22 @@ impl DrumSample {
     pub fn with_root_key(mut self, key: u8) -> Self {
         self.root_key = Some(key.min(127));
         self
+    }
+
+    /// ループ点を決める（フレームの位置。`start` から `end` の手前までを、サンプラー `@14` で押している間繰り返す）。
+    ///
+    /// 一般的なサンプラーと同じく、頭から鳴らしてループの終わりまで来たらループの始まりへ戻り、離した後も
+    /// 音量エンベロープで下がりきるまで繰り返す。`%smp_loop` は要らない。`end` は録音の長さに収め、
+    /// 収めた後に `start` が `end` 以上ならループしない。ドラムの差し替え（`set_drum_sample`）では使わない。
+    pub fn with_loop(mut self, start: u32, end: u32) -> Self {
+        let end = end.min(self.data.len() as u32);
+        self.loop_points = (start < end).then_some((start, end));
+        self
+    }
+
+    /// ループ点（フレームの位置で、始まりと終わり（含まない））。ループしなければ `None`。
+    pub fn loop_points(&self) -> Option<(u32, u32)> {
+        self.loop_points
     }
 
     /// フレーム数。
@@ -217,14 +229,6 @@ impl DrumSample {
     }
 }
 
-fn u16le(b: &[u8], i: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(b.get(i..i + 2)?.try_into().ok()?))
-}
-
-fn u32le(b: &[u8], i: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?))
-}
-
 /// WAV を読んでモノラルの音とサンプルレートにする（長さは [`MAX_SAMPLE_SECS`] 秒まで）。
 fn decode_wav(b: &[u8]) -> Result<(Vec<f32>, u32), SampleError> {
     decode_wav_limited(b, None)
@@ -236,66 +240,5 @@ pub(crate) fn decode_wav_limited(
     b: &[u8],
     max_frames: Option<usize>,
 ) -> Result<(Vec<f32>, u32), SampleError> {
-    if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
-        return Err(SampleError::NotWav);
-    }
-    let mut fmt: Option<(u16, u16, u32, u16)> = None;
-    let mut data: Option<&[u8]> = None;
-    let mut i = 12;
-    while i + 8 <= b.len() {
-        let id = &b[i..i + 4];
-        let size = u32le(b, i + 4).ok_or(SampleError::NotWav)? as usize;
-        let body = b.get(i + 8..(i + 8).saturating_add(size).min(b.len()));
-        let body = body.ok_or(SampleError::NotWav)?;
-        match id {
-            b"fmt " => {
-                let mut format = u16le(body, 0).ok_or(SampleError::NotWav)?;
-                let channels = u16le(body, 2).ok_or(SampleError::NotWav)?;
-                let rate = u32le(body, 4).ok_or(SampleError::NotWav)?;
-                let bits = u16le(body, 14).ok_or(SampleError::NotWav)?;
-                if format == 0xFFFE {
-                    // WAVE_FORMAT_EXTENSIBLE：サブフォーマットの GUID の先頭 2 バイトが形式
-                    format = u16le(body, 24).ok_or(SampleError::NotWav)?;
-                }
-                fmt = Some((format, channels, rate, bits));
-            }
-            b"data" => data = Some(body),
-            _ => {}
-        }
-        // チャンクは 2 バイト境界にそろう
-        i = i + 8 + size + (size & 1);
-    }
-    let (format, channels, rate, bits) = fmt.ok_or(SampleError::NotWav)?;
-    let data = data.ok_or(SampleError::NotWav)?;
-    if channels == 0 {
-        return Err(SampleError::NoChannels);
-    }
-    if rate == 0 {
-        return Err(SampleError::BadRate);
-    }
-    let read: fn(&[u8]) -> f32 = match (format, bits) {
-        (1, 8) => |s| (s[0] as f32 - 128.0) / 128.0,
-        (1, 16) => |s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0,
-        (1, 24) => |s| (i32::from_le_bytes([0, s[0], s[1], s[2]]) >> 8) as f32 / 8_388_608.0,
-        (1, 32) => |s| i32::from_le_bytes([s[0], s[1], s[2], s[3]]) as f32 / 2_147_483_648.0,
-        (3, 32) => |s| f32::from_le_bytes([s[0], s[1], s[2], s[3]]),
-        _ => return Err(SampleError::Unsupported { format, bits }),
-    };
-    let width = bits as usize / 8;
-    let frame = width * channels as usize;
-    let limit = max_frames.unwrap_or(rate as usize * MAX_SAMPLE_SECS as usize);
-    if data.len() / frame > limit {
-        return Err(SampleError::TooLong);
-    }
-    let out: Vec<f32> = data
-        .chunks_exact(frame)
-        .map(|f| {
-            let sum: f32 = f.chunks_exact(width).map(read).sum();
-            sum / channels as f32
-        })
-        .collect();
-    if out.is_empty() {
-        return Err(SampleError::Empty);
-    }
-    Ok((out, rate))
+    Ok(crate::synth::wavfile::decode(b, max_frames)?)
 }

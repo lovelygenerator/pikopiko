@@ -12,6 +12,45 @@
 - The number of events after expansion is at most 1 million (beyond that, E0404).
 - A small pop noise may be heard at the moment a sound switches or a volume-envelope step changes greatly (because volume changes in steps, as on real hardware).
 
+## Rules of the Rust API
+
+How to build and read the types when you use the library. So that adding synths and notation does not break your code, many public types can gain fields and variants later (Rust's `#[non_exhaustive]`). Outside the crate, write them as follows.
+
+- **Build settings from `Default::default()` and chain `with_field(value)`.** Struct literals (`CompileOptions { … }`) and `..Default::default()` cannot be used. This covers `CompileOptions`, `PlayOptions`, `ClipOptions`, `SwitchOptions`, `OutputOptions`, `FormatOptions`, `CompleteOptions`, `Dialect`, `VoiceParams`, `Character`, `PikoSoundSettings`, the visualizer `Config` and so on; each field has a `with_…` of the same name. You may also set a field after building (`let mut o = CompileOptions::default(); o.include = Some(&files);`).
+
+  ```rust
+  let opts = CompileOptions::default()
+      .with_synths(pikopiko::synth::ALL)
+      .with_include(Some(&files));
+  ```
+
+- **Build chip synth configs from `new()` (or `AyConfig::ay()` / `ym()`) and chain `with_…`.** They are `const fn`, so they work in `const` and `static` on microcontrollers (`BuzzerConfig::new().with_slot_ms(20)`, `Fm4Config::new().with_clock_hz(4_000_000)`).
+- **Build types without defaults with `new`:** `SampleAsset::new`, `HoverContext::new`, `UserLibrary::new`, `UserKind::new`, `Catalog::new`, `HttpOptions::new` and so on.
+- **Describe a custom synth with `SynthSpec::new(name, max_tracks, create)` and chain `with_…`** ([Adding your own synth](05-synths.md#adding-your-own-synth-synth)). Build the parts with `ToneInfo::new`, `ParamInfo::new`, `SynthPreset::new`, `Knob::new` and `ToneFile::new`, all `const fn`. To base a synth on an existing one, chain from it, as in `pikopiko::synth::BASIC.with_name("mine")`.
+- **Write a `_` arm when you `match` an enum.** `EventKind`, `Notice`, `Command`, `SeqNotice`, `TokenKind`, the syntax tree `Node` and the error types (`DecodeError`, `MixerError` and so on) may gain variants in later releases.
+- **Result and report types are for reading** (`SongInfo`, `CheckReport`, `Diagnostic`, `SongMeta`, the visualizer `Frame` and so on). In tests, compare fields instead of building a struct literal. The visualizer result types can be built with `Default::default().with_…` for trying out drawing.
+- **Errors can be shown in the display language:** every error type implements `pikopiko::text::Localized`; `InLang(&e, "ja")` gives Japanese and `Display` gives English.
+
+## Moving from 0.2
+
+What changed in 0.3.
+
+| 0.2 | 0.3 |
+| --- | --- |
+| `CompileOptions { synths: &s, ..Default::default() }` | `CompileOptions::default().with_synths(&s)` (the same for the other settings) |
+| `Dialect { name: "mine", ..Dialect::PIKOPIKO }` | `Dialect::PIKOPIKO.with_name("mine")` |
+| `SynthSpec { name: "mine", max_tracks: 4, create, … }` | `SynthSpec::new("mine", 4, create).with_…` |
+| `SynthSpec { name: "poly", polyphony: 8, ..BASIC }` | `BASIC.with_name("poly").with_polyphony(8)` |
+| `ToneInfo { id: 0 }`, `ParamInfo { name, min, max, default, scope }` | `ToneInfo::new(0)`, `ParamInfo::new(name, min, max, default)` (add `.with_scope(Scope::Synth)` for synth-wide) |
+| `Catalog { lang: "en", entries: &[…] }` | `Catalog::new("en", &[…])` (sort by key; otherwise compilation stops) |
+| `AyConfig { variant, clock_hz, pan }`, `BuzzerConfig { slot_ms: 20 }` | `AyConfig::ay().with_clock_hz(…).with_pan(…)`, `BuzzerConfig::new().with_slot_ms(20)` |
+| `HoverContext { lang, synths, text }` | `HoverContext::new(lang, synths, text)` |
+| `HttpOptions { addr, token, allowed_hosts, max_concurrency }` | `HttpOptions::new(addr, max_concurrency).with_token(token).with_allowed_hosts(hosts)` |
+| `song.synth` | `song.primary_synth()` (`song.synths` and `song.track_synths` when a song combines synths) |
+| A `match` listing every variant | Add `_ => …` at the end |
+
+For the other changes, see the 0.3.0 section of [CHANGELOG.md](../../../CHANGELOG.md) (the "Breaking" items).
+
 ## FAQ
 
 **Q. I wrote `C D E` in capitals and got an error.**

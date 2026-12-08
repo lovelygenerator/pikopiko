@@ -11,11 +11,18 @@ use pikopiko::report::tone;
 use pikopiko::synth::tones as library;
 use pikopiko::synth::{SynthSpec, AY_3_8912, BASIC, BUZZER};
 
-const CHIPS: [&SynthSpec; 3] = [&BASIC, &AY_3_8912, &BUZZER];
+/// 音色集を持つチップの音源（`fm4` は機能があるときだけ）。
+fn chips() -> Vec<&'static SynthSpec> {
+    #[allow(unused_mut)]
+    let mut v: Vec<&'static SynthSpec> = vec![&BASIC, &AY_3_8912, &BUZZER];
+    #[cfg(feature = "fm4")]
+    v.push(&pikopiko::synth::fm4::FM4);
+    v
+}
 
 #[test]
 fn chip_library_files_compile_and_names_are_unique() {
-    for spec in CHIPS {
+    for spec in chips() {
         let tones = library::tones(spec);
         assert!(!tones.is_empty(), "{}", spec.name);
         let mut names: Vec<&str> = tones.iter().map(|t| t.name).collect();
@@ -50,7 +57,7 @@ fn ay_library_is_usable_from_ym2149() {
 
 #[test]
 fn chip_library_tones_fit_the_shape_targets_and_are_not_too_close() {
-    for spec in CHIPS {
+    for spec in chips() {
         // `buzzer` は音量が変わらず、離すと音が止まるので、余韻（`TailS`）・立ち上がりなど、
         // 時間の形の目安に合わない（音源の仕組みの限界）。ここでは測らず、音色集に入れるのは
         // 読めて・説明があって・名前が重ならないことだけを見る。
@@ -96,7 +103,8 @@ fn user_guide_lists_the_chip_libraries() {
     let guide = include_str!("../../../../docs/guide/05-synths.md");
     let ch =
         &guide[guide.find("### 音色集").unwrap()..guide.find("## AY-3-8912 / YM2149").unwrap()];
-    for spec in CHIPS {
+    // `fm4` の音色集は「FM4」の節に書く（`tests/fm4.rs` が見張る）
+    for spec in chips().into_iter().filter(|s| s.name != "fm4") {
         let prefix = match spec.name {
             "basic" => "basic",
             "buzzer" => "buzzer",
@@ -173,7 +181,7 @@ fn ym2149_finds_tones_in_the_ay_library() {
 /// まとめて読むファイルは、中の `#include` を短い名前（`@ay/…`）で書いていても全部をたどる。
 #[test]
 fn tones_in_follows_includes_written_with_the_short_name() {
-    for spec in CHIPS {
+    for spec in chips() {
         let all = library::tones_in(spec, "all").unwrap();
         assert_eq!(all.len(), library::tones(spec).len(), "{}", spec.name);
     }

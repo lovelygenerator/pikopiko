@@ -4,10 +4,7 @@ use pikopiko::compiler::include::{Files, Source, Sources};
 use pikopiko::{compile, compile_with, CompileOptions, Diagnostic, EventKind};
 
 fn with(sources: &Sources, src: &str) -> (Option<pikopiko::Song>, Vec<Diagnostic>) {
-    let opts = CompileOptions {
-        include: Some(sources),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default().with_include(Some(sources));
     compile_with(src, &opts)
 }
 
@@ -46,10 +43,7 @@ fn prelude_is_read_before_the_song() {
         name: "common",
         text: "$riff = c d e",
     }];
-    let opts = CompileOptions {
-        prelude: &prelude,
-        ..Default::default()
-    };
+    let opts = CompileOptions::default().with_prelude(&prelude);
     let (song, diags) = compile_with("A $riff", &opts);
     assert!(song.is_some(), "{diags:?}");
 }
@@ -127,10 +121,7 @@ fn files_resolve_relative_to_the_including_file() {
     .unwrap();
     std::fs::write(sub.join("env.mml"), "@env k = 15 9 3 0").unwrap();
     let files = Files::new(&dir);
-    let opts = CompileOptions {
-        include: Some(&files),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default().with_include(Some(&files));
     let (song, diags) = compile_with("#include \"lib/drums.mml\"\nA $kick", &opts);
     assert!(song.is_some(), "{diags:?}");
     let (_, diags) = compile_with("#include \"lib/none.mml\"\nA c", &opts);

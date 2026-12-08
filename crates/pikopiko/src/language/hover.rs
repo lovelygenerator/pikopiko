@@ -18,6 +18,7 @@ const MAX_TIMES: usize = 8;
 
 /// ホバーの文を作るのに要るもの。
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub struct HoverContext<'a> {
     /// 表示の言語（`en`・`ja`。対応しない言語は英語）。
     pub lang: &'a str,
@@ -25,6 +26,17 @@ pub struct HoverContext<'a> {
     pub synths: &'a [&'a SynthSpec],
     /// 使う側の文の上書き：キーを受け取り、上書きの文があれば返す。なければ `None`。
     pub text: &'a dyn Fn(&str) -> Option<String>,
+}
+
+impl<'a> HoverContext<'a> {
+    /// 表示の言語・音源の一覧・文の上書きから作る（上書きがなければ `&|_| None`）。
+    pub fn new(
+        lang: &'a str,
+        synths: &'a [&'a SynthSpec],
+        text: &'a dyn Fn(&str) -> Option<String>,
+    ) -> Self {
+        Self { lang, synths, text }
+    }
 }
 
 impl core::fmt::Debug for HoverContext<'_> {
@@ -38,6 +50,7 @@ impl core::fmt::Debug for HoverContext<'_> {
 
 /// ホバーの結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Hover {
     /// 説明している字句の位置（本文）。
     pub location: Location,

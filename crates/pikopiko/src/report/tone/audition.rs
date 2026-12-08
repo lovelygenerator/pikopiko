@@ -29,7 +29,9 @@ pub fn audition_mml(category: Category, synth: &str, timbre: &str) -> String {
         None => body,
     };
     let mut mml = format!("#synth {synth}\n");
-    for d in defs {
+    // `#` で始まる行（`#include`・`#sample`）は定義より前にしか置けないので先に並べる
+    let (heads, rest): (Vec<&&str>, Vec<&&str>) = defs.iter().partition(|d| d.starts_with('#'));
+    for d in heads.into_iter().chain(rest) {
         mml.push_str(d);
         mml.push('\n');
     }
@@ -211,7 +213,7 @@ pub fn report_with(
         metrics.rate_diff = rate_diff;
     }
     let mut deviations = category.check(&metrics);
-    let gain_param = crate::synth::find(crate::synth::ALL, &song.synth.name)
+    let gain_param = crate::synth::find(crate::synth::ALL, &song.primary_synth().name)
         .and_then(|spec| Some((spec.param_index(GAIN_PARAM)?, spec)));
     let mut layer_gains = Vec::new();
     let (gain_db, gain_factor, gain) = match gain_param {

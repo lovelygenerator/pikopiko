@@ -76,6 +76,10 @@ pub(super) struct Shadow<const K: usize> {
     /// 音色か波形メモリを最後に書いた順番（[`super::Interrupt`] の通し番号。0 は書いていない）。
     /// 波形メモリを共有するチャンネルどうしで、どちらが後に書いたかを比べる。
     pub(super) wave_seq: u32,
+    /// BGM が最後に書いた FM 音源の音色（`@fm`）。
+    pub(super) patch: Option<[u8; crate::PATCH_LEN]>,
+    /// FM 音源の音色を音色の番号（`@n`）より後に書いたか（どちらも音色を決めるので、戻す順を合わせる）。
+    pub(super) patch_after_tone: bool,
     pub(super) params: ParamTable<K>,
     /// BGM が初めて書く前の音源の値（`Synth::param` で読めたものだけ）。
     pub(super) initial: ParamTable<K>,
@@ -92,6 +96,8 @@ impl<const K: usize> Shadow<K> {
         wave: None,
         wave_before_tone: false,
         wave_seq: 0,
+        patch: None,
+        patch_after_tone: false,
         params: ParamTable::EMPTY,
         initial: ParamTable::EMPTY,
         on: false,

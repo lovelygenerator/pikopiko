@@ -22,6 +22,7 @@ use pikopiko::synth::tones::user::{UserKind, UserLibrary};
 
 /// 音色集のフォルダーを読めなかった理由。表示の文は呼ぶ側が言語に合わせて作る。
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum TonesError {
     /// ファイルを読めない（パス、入出力のエラー）。
     Read(PathBuf, std::io::Error),
@@ -34,6 +35,25 @@ pub enum TonesError {
 }
 
 impl TonesError {
+    /// 文のキーの後ろの部分と、文に入れる値。キーは呼ぶ側が実行ファイルごとの前置き（`cli-err-tones-`・`mcp-err-tones-`・`lsp-err-tones-`）を付ける。
+    ///
+    /// 種類ごとの文の決め方をここ（型を定めるクレート）に置くのは、種類を足したときにこの `match` が
+    /// コンパイルで知らせるようにするため（実行ファイルは別のクレートなので、`#[non_exhaustive]` の型を
+    /// `match` すると `_` の腕が要り、知らせが来ない）。全部の種類に文があることは `error_keys` のテストが見張る。
+    /// 入出力のエラーの文は呼ぶ側の言語で `io` が作る。
+    pub fn parts(
+        &self,
+        io: impl Fn(&std::io::Error) -> String,
+    ) -> (&'static str, Vec<(&'static str, String)>) {
+        let p = |path: &Path| ("path", path.display().to_string());
+        match self {
+            TonesError::Read(path, e) => ("read", vec![p(path), ("error", io(e))]),
+            TonesError::BadToml(path) => ("toml", vec![p(path)]),
+            TonesError::Field(path, f) => ("field", vec![p(path), ("field", (*f).to_string())]),
+            TonesError::BadName(path, n) => ("name", vec![p(path), ("name", n.clone())]),
+        }
+    }
+
     /// 読めなかったファイルのパス。
     pub fn path(&self) -> &Path {
         match self {
@@ -106,19 +126,19 @@ pub fn load_with(
         }
         let file = dir.join(format!("{kind}.mml"));
         let text = read(&file).map_err(|e| TonesError::Read(file, e))?;
-        kinds.push(UserKind {
-            name: kind.clone(),
-            description: descriptions(v.get("description")),
+        kinds.push(UserKind::new(
+            kind.clone(),
+            descriptions(v.get("description")),
             text,
-        });
+        ));
     }
-    Ok(UserLibrary {
+    Ok(UserLibrary::new(
         name,
         synth,
         version,
-        description: descriptions(table.get("description")),
+        descriptions(table.get("description")),
         kinds,
-    })
+    ))
 }
 
 /// 探すフォルダー：`--tones` の指定と、環境変数 `PIKOPIKO_TONES`（OS のパス区切り）の順。

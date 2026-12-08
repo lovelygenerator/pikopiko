@@ -497,6 +497,11 @@ impl Player {
                         self.synth.set_wave(ti, w);
                     }
                 }
+                EventKind::FmPatch(i) => {
+                    if let Some(p) = self.song.fm_patches.get(i as usize) {
+                        self.synth.set_patch(ti, p);
+                    }
+                }
                 EventKind::Param { id, value } => {
                     pikopiko_runtime::set_param_id(&mut self.synth, ti, id, value)
                 }

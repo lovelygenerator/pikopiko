@@ -11,7 +11,7 @@
 
 ```toml
 [dependencies]
-pikopiko-runtime = { version = "0.2", default-features = false, features = ["ay"] }
+pikopiko-runtime = { version = "0.3", default-features = false, features = ["ay"] }
 ```
 
 PC のプログラムでランタイムの部品（`envelope`・`pitch`・`binary` など）を使うときは、`pikopiko-runtime` を別に書かなくても `pikopiko::runtime` で使える（`pikopiko` と同じ版になる）。
@@ -104,6 +104,33 @@ while let Some(n) = seq.poll_notice() {
 }
 ```
 
+## 音源を組み合わせた曲を鳴らす
+
+範囲つきの `#synth` で音源を組み合わせた曲（[音源](05-synths.md#音源を組み合わせるpc)）のバイナリは、音源の割り当て表を持つ。表の名前を見て音源を作り、音源の束 `Rack` に並べて `Sequencer` に渡す。
+
+```rust
+use pikopiko_runtime::binary::Sequencer;
+use pikopiko_runtime::rack::Rack;
+use pikopiko_runtime::synth::ay::{AyConfig, AySynth};
+use pikopiko_runtime::synth::sn76489::{Sn76489Synth, Sn76489Config};
+use pikopiko_runtime::Synth;
+
+let mut seq: Sequencer<'_, 8> = Sequencer::new(BGM, 22_050).unwrap();
+// 音源は表の順に作る（チャンネルの数は synth_channels）。音源ごとに型が違うので、ここでは借りた参照で束ねる
+let mut ay = AySynth::new(AyConfig::ay(), 22_050, seq.synth_channels(0));
+let mut psg = Sn76489Synth::new(Sn76489Config::default(), 22_050, seq.synth_channels(1));
+let mut rack: Rack<&mut dyn Synth> = Rack::new();
+rack.push(&mut ay).unwrap();   // 表の 0 番（seq.synth_name(0) == Some("ay-3-8912")）
+rack.push(&mut psg).unwrap();  // 表の 1 番
+seq.route_rack(&mut rack).unwrap();
+seq.render(&mut rack, &mut buf);
+```
+
+- 表を持たないバイナリ（音源が 1 つの曲）は `header().synths` が 0。今までどおり音源を 1 つ渡せばよい。
+- 遅れのある音源（PC の拡張音源）を混ぜたときは、`Rack::delay_needed` の長さの場所を `Rack::set_delay_buffer` で渡す。マイコンの内蔵音源は遅れがないので要らない。
+- 音源のオプション（クロックなど）はバイナリに入らない。音源を作るときに決める。
+- 効果音の割り込みは、組み合わせた曲ではまだ使えない。
+
 ## 出力の EQ（ランタイム）
 
 鳴らし終えた音に帯域の補正をかける（`libm` 機能）。曲は変えずに、実機の出力回路を模したり、機器のスピーカーに合わせたりする。中身は PC のミキサーの出力の EQ（[出力の EQ](03-playback.md#出力の-eq)）と同じで、バンドの種類と用意してある補正も同じ。
@@ -174,7 +201,7 @@ use pikopiko_runtime::synth::buzzer::{BuzzerSynth, BuzzerConfig};
 use pikopiko_runtime::binary::Sequencer;
 
 const RATE: u32 = 1_000; // 1 ミリ秒ごとのタイマーで進める
-let mut synth = BuzzerSynth::new(BuzzerConfig { slot_ms: 20 }, RATE, 2); // #synth buzzer slot=20、2 トラック
+let mut synth = BuzzerSynth::new(BuzzerConfig::new().with_slot_ms(20), RATE, 2); // #synth buzzer slot=20、2 トラック
 let mut seq: Sequencer<'_, 2> = Sequencer::new(SONG, RATE).unwrap();
 
 // 1 ミリ秒ごとのタイマー割り込みで

@@ -48,6 +48,7 @@ pub struct SynthConfig {
 /// （[`WAVETABLE_SLOTS`] 個）を分け合い、音源は同じ形の表にする（`va` は `%wt=9 %wt_slot=スロット`）。
 /// `@wavetable` の表は、曲の中で使われたときに空いているスロットへ翻訳が置く。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct WavetableAsset {
     /// 登録先のスロット（0〜[`WAVETABLE_SLOTS`] 未満）。
     pub slot: u8,
@@ -111,8 +112,28 @@ pub const WAVETABLE_MEMORY_LIMIT: usize = 64 << 20;
 /// `#wavetable … extract=N` で録音から取り出せる列の数の上限（下限は 2。表の列の上限と同じ）。
 pub const WAVETABLE_EXTRACT_MAX: u16 = 256;
 
-/// `#sample スロット "パス" [元の高さ]` で読み込んだ録音。
+/// 録音のループ点の決め方（`#sample … loop=`）。ループするのは、ループを使う音源（`pcm`）だけ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SampleLoop {
+    /// WAV の `smpl` チャンクにループがあればそれを使う（書かないときの既定。音を作るソフトが
+    /// 書き込むループをそのまま使えるように）。
+    #[default]
+    Auto,
+    /// ループしない（`loop=off`。WAV にループがあっても使わない）。
+    Off,
+    /// 元の WAV のサンプル（フレーム）の位置で決める（`loop=始まり` か `loop=始まり,終わり`。終わりは
+    /// 含まない。省略すると録音の終わりまで）。
+    Frames {
+        /// ループの始まり。
+        start: u32,
+        /// ループの終わり（含まない）。`None` は録音の終わり。
+        end: Option<u32>,
+    },
+}
+
+/// `#sample スロット "パス" [元の高さ] [loop=…]` で読み込んだ録音。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SampleAsset {
     /// 登録先のスロット（0〜[`SAMPLE_SLOTS`] 未満）。
     pub slot: u8,
@@ -122,12 +143,49 @@ pub struct SampleAsset {
     pub root_key: Option<u8>,
     /// WAV ファイルの中身。
     pub data: std::sync::Arc<[u8]>,
+    /// ループ点の決め方。
+    pub looping: SampleLoop,
+    /// 渡す音源（`on=トラック`。そのトラックを受け持つ音源だけに渡す。トラックの番号 `A` = 0 〜 `Z` = 25）。
+    /// `None` は曲の全部の音源に渡す（書かないときの既定）。
+    pub on: Option<u8>,
     /// `#sample` の位置（診断に使う）。
     pub span: crate::compiler::diagnostic::Span,
 }
 
 /// `#sample` で使えるスロットの数（0〜7）。
 pub const SAMPLE_SLOTS: u8 = 8;
+
+impl SampleAsset {
+    /// 録音を作る（元の高さなし・ループは WAV に従う・どの音源にも渡す・位置なし）。
+    ///
+    /// 曲から読むときはコンパイラが作る。使う側が [`SynthConfig::samples`] に録音を直接足すときの口
+    /// （項目が増えても使う側のコードが壊れないよう、型は `#[non_exhaustive]` にしてこの口から作る）。
+    /// ほかの項目は作った後で書き換える。`data` は WAV のファイルの中身。
+    pub fn new(slot: u8, path: impl Into<String>, data: impl Into<std::sync::Arc<[u8]>>) -> Self {
+        Self {
+            slot,
+            path: path.into(),
+            root_key: None,
+            data: data.into(),
+            looping: SampleLoop::default(),
+            on: None,
+            span: Default::default(),
+        }
+    }
+
+    /// ループ点（元の WAV のフレームの位置で、始まりと終わり（含まない））。`loop=off`・ループのない WAV は `None`。
+    ///
+    /// `loop=始まり` の終わりは `src_len`（録音のフレーム数）。書かなければ WAV の `smpl` チャンクのループを使う。
+    /// 録音の中に収めるのは使う側（音源ごとに読み込んだ後の長さが違うため）。`pcm` と `va` のサンプラーが同じ決め方を使う。
+    #[cfg(any(feature = "va", feature = "pcm"))]
+    pub(crate) fn loop_frames(&self, src_len: u32) -> Option<(u32, u32)> {
+        match self.looping {
+            SampleLoop::Off => None,
+            SampleLoop::Frames { start, end } => Some((start, end.unwrap_or(src_len))),
+            SampleLoop::Auto => crate::synth::wavfile::smpl_loop(&self.data),
+        }
+    }
+}
 
 impl SynthConfig {
     pub fn get(&self, key: &str) -> Option<&str> {

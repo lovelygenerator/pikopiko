@@ -34,6 +34,10 @@ apu2a03 = ["pikopiko-runtime/apu2a03"]
 scc = ["pikopiko-runtime/scc"]
 # 音源 `dmg`（ゲームボーイの APU）。実体は pikopiko-runtime の synth::dmg
 dmg = ["pikopiko-runtime/dmg"]
+# 音源 `fm4`（16 ビット機向けの 4 オペレーター FM 音源、架空のチップ）。実体は pikopiko-runtime の synth::fm4
+fm4 = ["pikopiko-runtime/fm4"]
+# 音源 `pcm`（録音を鳴らす 8 ビットの PCM 音源）。実体は pikopiko-runtime の synth::pcm
+pcm = ["pikopiko-runtime/pcm", "pikopiko-runtime/libm"]
 # 効果音音源 `sfx`（レトロ系、synth::sfx）。合成エンジンは pikopiko-runtime の synth::sfx
 sfx = ["pikopiko-runtime/sfx", "pikopiko-runtime/alloc", "pikopiko-runtime/libm"]
 # 効果音音源 `sfx-hd`（現代系、synth::sfx_hd）

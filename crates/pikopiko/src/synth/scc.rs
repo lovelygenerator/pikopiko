@@ -84,6 +84,7 @@ pub const SCC: SynthSpec = SynthSpec {
     unpitched_tones: &[],
     duty_tones: true,
     wave_memory: true,
+    fm_patches: false,
     params: chip_params!(PARAMS),
     options: OPTIONS,
     presets: &[],
@@ -104,9 +105,7 @@ pub const SCC: SynthSpec = SynthSpec {
 
 /// `#synth` の設定を `pikopiko_runtime::synth::scc` の設定に直す。
 pub fn scc_config(cfg: &SynthConfig) -> SccConfig {
-    SccConfig {
-        clock_hz: cfg.get_u32("clock").unwrap_or(DEFAULT_CLOCK_HZ),
-    }
+    SccConfig::new().with_clock_hz(cfg.get_u32("clock").unwrap_or(DEFAULT_CLOCK_HZ))
 }
 
 #[cfg(test)]

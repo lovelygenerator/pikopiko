@@ -70,6 +70,7 @@ pub struct Analysis {
 
 /// 補完の結果。置き換える範囲を文字とバイトの両方で持つ。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Completion {
     /// 置き換えるバイト範囲（末尾はカーソル）。
     pub replace: Range<usize>,
@@ -215,7 +216,7 @@ impl Analysis {
 
     /// 解析に使った音源（`#synth`、なければ `basic`）を `synths` から探す。
     pub fn synth_spec<'s>(&self, synths: &[&'s SynthSpec]) -> Option<&'s SynthSpec> {
-        let name = self.ast.synth.as_ref().map_or("basic", |s| s.name.as_str());
+        let name = self.ast.synths.first().map_or("basic", |s| s.name.as_str());
         crate::synth::find(synths, name)
     }
 }

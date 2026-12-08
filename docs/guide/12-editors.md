@@ -110,7 +110,7 @@ let _ = (c.replace, c.replace_chars, c.items);
 
 // ホバー（文の上書きは、画面の .ftl を引く関数を渡す）
 let over = |_: &str| None;
-let ctx = HoverContext { lang: "ja", synths: pikopiko::synth::BUILTIN, text: &over };
+let ctx = HoverContext::new("ja", pikopiko::synth::BUILTIN, &over);
 let h = a.hover(src.find("o4").unwrap(), &ctx).unwrap();
 assert!(h.markdown.contains("オクターブ"));
 

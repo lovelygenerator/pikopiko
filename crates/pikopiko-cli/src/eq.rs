@@ -27,11 +27,26 @@ use pikopiko::runtime::output::{profile, Band, EqSettings, MAX_BANDS};
 
 /// 書き方の誤り。文は持たず、使う側（CLI・MCP）が自分の `.ftl` のキーで表示の言語の文にする。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EqTextError {
     /// 読めない項目（その項目の文字）。
     Item(String),
     /// バンドが [`MAX_BANDS`] 個より多い。
     TooMany,
+}
+
+impl EqTextError {
+    /// 文のキーの後ろの部分と、文に入れる値。キーは呼ぶ側が実行ファイルごとの前置き（`cli-err-eq-`）を付ける。
+    ///
+    /// 種類ごとの文の決め方をここ（型を定めるクレート）に置くのは、種類を足したときにこの `match` が
+    /// コンパイルで知らせるようにするため（実行ファイルは別のクレートなので、`#[non_exhaustive]` の型を
+    /// `match` すると `_` の腕が要り、知らせが来ない）。全部の種類に文があることは `error_keys` のテストが見張る。
+    pub fn parts(&self) -> (&'static str, Vec<(&'static str, String)>) {
+        match self {
+            EqTextError::Item(item) => ("item", vec![("item", item.clone()), ("names", names())]),
+            EqTextError::TooMany => ("too-many", vec![("max", MAX_BANDS.to_string())]),
+        }
+    }
 }
 
 /// 書き方の例として案内する名前（用意した補正と `flat`）を `, ` でつないだもの。

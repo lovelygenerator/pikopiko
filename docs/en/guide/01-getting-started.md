@@ -21,9 +21,9 @@ Use it from crates.io.
 
 ```toml
 [dependencies]
-pikopiko = "0.2"
+pikopiko = "0.3"
 # To add features (example: the mixer with cpal output, and the sfx synth)
-# pikopiko = { version = "0.2", features = ["output", "sfx"] }
+# pikopiko = { version = "0.3", features = ["output", "sfx"] }
 ```
 
 There are six crates.

@@ -46,10 +46,10 @@ pub(super) fn render_shots(song: &Song, sample_rate: u32) -> Vec<Arc<[[f32; 2]]>
         .iter()
         .map(|shot| {
             let s = &shot.song;
-            let Some(spec) = synth::find(synth::all(), &s.synth.name) else {
+            let Some(spec) = synth::find(synth::all(), &s.primary_synth().name) else {
                 return Arc::from(Vec::new());
             };
-            let synth = (spec.create)(&s.synth, sample_rate, s.tracks.len());
+            let synth = (spec.create)(s.primary_synth(), sample_rate, s.tracks.len());
             let mut pcm = render_inner(s, sample_rate, synth, 0);
             pcm.truncate(max);
             Arc::from(pcm)

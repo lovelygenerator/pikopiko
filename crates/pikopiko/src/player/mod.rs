@@ -63,6 +63,7 @@ pub struct SfxId(pub u8);
 
 /// 効果音を登録・再生できなかった理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SfxError {
     /// 効果音の曲の音源（`#synth`）が BGM と違う。
     SynthMismatch,
@@ -110,6 +111,7 @@ pub use pikopiko_runtime::notice::{JumpAt, NoticeMask};
 
 /// 再生中に起きたことの通知（[`Player::poll_notice`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Notice {
     /// マーカー（`@mark 名前`）を通った。`index` は [`Song::markers`] の番号。
     Marker { index: u8 },
@@ -134,6 +136,7 @@ pub enum Notice {
 
 /// 再生中の操作。オーディオスレッドへはロックフリーのキューなどで送る。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Command {
     /// 再生する（一時停止からの再開、終了後なら頭から）。
     Play,
@@ -316,10 +319,13 @@ pub(crate) fn announce_params(synth: &mut dyn Synth, song: &Song, all_channels: 
 }
 
 impl Player {
-    /// 曲が指定した内蔵音源（`song.synth`）で再生する。内蔵にない音源なら `basic` で鳴らす。
+    /// 曲が指定した内蔵音源（`song.synths`）で再生する。内蔵にない音源なら `basic` で鳴らす。
+    /// 音源を組み合わせた曲は、音源ごとに作って束ねる（[`synth::create_for_song`]）。
     pub fn new(song: Arc<Song>, sample_rate: u32) -> Self {
-        let synth = synth::create_builtin(&song.synth, sample_rate, song.tracks.len());
-        let spec = synth::find(synth::BUILTIN, &song.synth.name);
+        let synth = synth::create_for_song(synth::BUILTIN, &song, sample_rate);
+        // 効果音の割り込みが使う既定値は、音源が 1 つの曲だけ（組み合わせた曲は効果音を登録できない）
+        let spec = synth::find(synth::BUILTIN, &song.primary_synth().name)
+            .filter(|_| !song.has_synth_ranges());
         let mut p = Self::with_synth(song, sample_rate, synth);
         if let Some(spec) = spec {
             p.set_spec_info(spec);
@@ -328,8 +334,16 @@ impl Player {
     }
 
     /// 音源の説明 `spec` から実体を作って再生する（独自音源用）。
+    ///
+    /// 音源を組み合わせた曲では、`spec` と全部の音源（[`synth::all`]）から曲の音源を探して束ねる。
     pub fn with_spec(song: Arc<Song>, sample_rate: u32, spec: &SynthSpec) -> Self {
-        let synth = (spec.create)(&song.synth, sample_rate, song.tracks.len());
+        if song.has_synth_ranges() {
+            let mut list = vec![spec];
+            list.extend_from_slice(synth::all());
+            let synth = synth::create_for_song(&list, &song, sample_rate);
+            return Self::with_synth(song, sample_rate, synth);
+        }
+        let synth = (spec.create)(song.primary_synth(), sample_rate, song.tracks.len());
         let mut p = Self::with_synth(song, sample_rate, synth);
         p.set_spec_info(spec);
         p
@@ -535,14 +549,14 @@ impl Player {
 
 /// 曲全体をサンプル配列に事前レンダリングする（効果音、WAV出力用）。内蔵音源で鳴らす。
 pub fn render_to_vec(song: &Song, sample_rate: u32) -> Vec<[f32; 2]> {
-    let synth = synth::create_builtin(&song.synth, sample_rate, song.tracks.len());
+    let synth = synth::create_for_song(synth::BUILTIN, song, sample_rate);
     render_to_vec_with(song, sample_rate, synth)
 }
 
 /// ループ点（`*`、なければ先頭）へ `loops` 回戻りながら事前レンダリングする。
 /// BGM の試聴用。`loops` が 0 なら [`render_to_vec`] と同じ。
 pub fn render_to_vec_looped(song: &Song, sample_rate: u32, loops: u32) -> Vec<[f32; 2]> {
-    let synth = synth::create_builtin(&song.synth, sample_rate, song.tracks.len());
+    let synth = synth::create_for_song(synth::BUILTIN, song, sample_rate);
     render_inner(song, sample_rate, synth, loops)
 }
 

@@ -20,7 +20,7 @@ MML テキストを解析してチップチューンを鳴らす pure Rust ラ�
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.2", features = ["cpal"] }
+pikopiko = { version = "0.3", features = ["cpal"] }
 ```
 
 ```rust

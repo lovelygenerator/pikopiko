@@ -41,6 +41,24 @@ fn check_ok_and_error_exit_codes() {
     assert!(err.contains("修正候補: v15"), "{err}");
 }
 
+/// `check --peak`：書き出して、音割れしている区間を W0124 にする。
+#[test]
+fn check_peak_renders_and_warns() {
+    if !cfg!(feature = "fm4") {
+        return;
+    }
+    let src = "#synth fm4\nA t120 @7 v15 c1\nB @7 v15 c1\nC @7 v15 c1\nD @7 v15 c1\nE @7 v15 c1";
+    let o = run(&["check", "-"], src);
+    assert!(!String::from_utf8_lossy(&o.stderr).contains("W0124"));
+    let o = run(&["check", "-", "--peak"], src);
+    assert_eq!(o.status.code(), Some(0));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.contains("W0124") && err.contains("1 小節目からの区間"),
+        "{err}"
+    );
+}
+
 #[test]
 fn check_json() {
     let o = run(&["check", "-", "--json"], "A c#\ncdef");
@@ -162,6 +180,12 @@ fn synths_lists_builtin_synths() {
     }
     if cfg!(feature = "dmg") {
         expected.push("dmg");
+    }
+    if cfg!(feature = "fm4") {
+        expected.push("fm4");
+    }
+    if cfg!(feature = "pcm") {
+        expected.push("pcm");
     }
     if cfg!(feature = "va") {
         expected.push("va");
@@ -742,6 +766,8 @@ fn synth_translation_keys_match_the_synths() {
         include_str!("../../pikopiko/locales/synths-2a03-en.ftl"),
         include_str!("../../pikopiko/locales/synths-scc-en.ftl"),
         include_str!("../../pikopiko/locales/synths-dmg-en.ftl"),
+        include_str!("../../pikopiko/locales/synths-fm4-en.ftl"),
+        include_str!("../../pikopiko/locales/synths-pcm-en.ftl"),
         include_str!("../../pikopiko/locales/synths-sfx-en.ftl"),
         include_str!("../../pikopiko/locales/synths-sfx-hd-en.ftl"),
     ]
@@ -767,6 +793,8 @@ fn synth_translation_keys_match_the_synths() {
         feature = "apu2a03",
         feature = "scc",
         feature = "dmg",
+        feature = "fm4",
+        feature = "pcm",
         feature = "va",
         feature = "sfx",
         feature = "sfx-hd"
@@ -988,6 +1016,24 @@ fn tone_measures_a_timbre() {
         "{v}"
     );
     assert!(v.get("gain").is_none(), "{v}");
+    // `pcm` の録音を選ぶ `#sample` の行も置ける（組み込みのドラムキットはファイルなしで読める）
+    if cfg!(feature = "pcm") {
+        let o = run(
+            &["tone", "kick", "-", "--synth", "pcm", "--json"],
+            "@env k = 15 15 12\n#sample 0 \"@pcm/kick\" 33\n@0 @env k\n",
+        );
+        assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+        let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+        // `#sample` は定義より前に並べ直す
+        assert!(
+            v["mml"]
+                .as_str()
+                .unwrap()
+                .starts_with("#synth pcm\n#sample 0"),
+            "{v}"
+        );
+        assert!(v["metrics"]["loud_db"].as_f64().unwrap() > -60.0, "{v}");
+    }
     let o = run(&["tone", "pluck", "-", "--synth", "basic"], "$pulse_pluck");
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     assert!(

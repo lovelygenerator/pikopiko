@@ -17,7 +17,7 @@ fn render(src: &str, setup: impl FnOnce(&mut VaSynth)) -> Vec<f32> {
     let (song, diags) = pikopiko::synth::compile(src);
     assert!(diags.is_empty(), "{diags:?}");
     let song = song.unwrap();
-    let mut synth = VaSynth::new(&song.synth, SR, song.tracks.len());
+    let mut synth = VaSynth::new(song.primary_synth(), SR, song.tracks.len());
     setup(&mut synth);
     pikopiko::render_to_vec_with(&song, SR, Box::new(synth))
         .iter()
@@ -149,7 +149,7 @@ fn an_empty_slot_is_silent_and_bad_slots_are_errors() {
     assert!(pcm.iter().all(|x| x.abs() < 1e-6));
     let (song, _) = pikopiko::synth::compile("#synth va\nA @14 o4 c4");
     let song = song.unwrap();
-    let mut synth = VaSynth::new(&song.synth, SR, 1);
+    let mut synth = VaSynth::new(song.primary_synth(), SR, 1);
     assert_eq!(
         synth.set_sample(8, Some(sample())),
         Err(SampleError::BadSlot(8))
@@ -230,4 +230,115 @@ fn chord_notes_restart_the_recording_on_each_chord() {
             );
         }
     }
+}
+
+/// 無音 0.25 秒 → 音 0.25 秒 → 無音 0.25 秒（録音は 0.75 秒）。ループ点は音の部分（12000〜24000 フレーム）。
+fn island() -> Vec<f32> {
+    let mut data = vec![0.0; SR as usize / 4];
+    data.extend(sine(0.25));
+    data.extend(vec![0.0; SR as usize / 4]);
+    data
+}
+
+/// ループ点があれば、`%smp_loop` なしでも押している間ループの中を繰り返す（一般的なサンプラーと同じ）。
+/// `smp_loop`・`smp_end` はループ点の前では効かず、`smp_start` は鳴らし始める位置として効く。
+#[test]
+fn loop_points_sustain_without_smp_loop() {
+    let s = DrumSample::from_mono(&island(), SR)
+        .unwrap()
+        .with_root_key(60)
+        .with_loop(12_000, 24_000);
+    assert_eq!(s.loop_points(), Some((12_000, 24_000)));
+    let set = |syn: &mut VaSynth| syn.set_sample(0, Some(s.clone())).unwrap();
+    let held = render(&song("", "o4 c1"), set);
+    // 頭の無音から鳴らし、0.25 秒で音に入り、その後は音の部分だけを繰り返す（後ろの無音へ行かない）
+    assert!(rms(&held, 0.0, 0.2) < 0.01);
+    // 1 回目の音の部分と同じ大きさで続く
+    let (first, later) = (rms(&held, 0.3, 0.45), rms(&held, 1.0, 1.9));
+    assert!(first > 0.05 && later > first * 0.9, "{first} {later}");
+    // ループ点があれば `smp_loop`・`smp_end` は同じ音
+    assert_eq!(held, render(&song("%smp_loop=1", "o4 c1"), set));
+    assert_eq!(held, render(&song("%smp_end=50", "o4 c1"), set));
+    // `smp_start` は鳴らし始める位置（音の部分から鳴らす）
+    let skipped = render(&song("%smp_start=40", "o4 c1"), set);
+    assert!(rms(&skipped, 0.0, 0.1) > first * 0.8);
+    // ループ点がなければ今までどおり 1 回だけ
+    let plain = DrumSample::from_mono(&island(), SR)
+        .unwrap()
+        .with_root_key(60);
+    let once = render(&song("", "o4 c1"), |syn| {
+        syn.set_sample(0, Some(plain.clone())).unwrap()
+    });
+    assert!(rms(&once, 1.0, 1.9) < 0.01);
+}
+
+/// ループ点は録音の中に収め、始まりが終わり以上ならループしない。
+#[test]
+fn loop_points_are_clamped() {
+    let s = || DrumSample::from_mono(&sine(0.1), SR).unwrap();
+    assert_eq!(
+        s().with_loop(100, 1_000_000).loop_points(),
+        Some((100, 4_800))
+    );
+    assert_eq!(s().with_loop(500, 500).loop_points(), None);
+    assert_eq!(s().with_loop(9_000, 9_500).loop_points(), None);
+}
+
+/// ドラムの差し替えはループ点があっても 1 回だけ鳴らす。
+#[test]
+fn drum_samples_ignore_loop_points() {
+    use pikopiko::synth::va::engine::tone;
+    let s = DrumSample::from_mono(&island(), SR)
+        .unwrap()
+        .with_loop(12_000, 24_000);
+    let pcm = render("#synth va\nA t120 @5 o2 c1", |syn| {
+        syn.set_drum_sample(tone::KICK, Some(s.clone())).unwrap()
+    });
+    assert!(rms(&pcm, 1.0, 1.9) < 0.01);
+}
+
+/// `#sample` の `loop=`・WAV の `smpl` チャンク・`loop=off` が va のサンプラーに渡る。
+#[test]
+fn sample_directive_sets_the_loop_points() {
+    use pikopiko::compiler::include::Files;
+    let d = std::env::temp_dir().join(format!("pikopiko-va-loop-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let frames: Vec<[f32; 2]> = island().iter().map(|&v| [v, v]).collect();
+    let wav = pikopiko::export::wav::encode_pcm16(&frames, SR);
+    std::fs::write(d.join("island.wav"), &wav).unwrap();
+    // `smpl` チャンク（ループ 1 つ。終わりは含む位置）を足した WAV
+    let mut smpl = wav.clone();
+    let mut chunk = vec![0u8; 36 + 24];
+    chunk[28..32].copy_from_slice(&1u32.to_le_bytes());
+    chunk[44..48].copy_from_slice(&12_000u32.to_le_bytes());
+    chunk[48..52].copy_from_slice(&23_999u32.to_le_bytes());
+    smpl.extend_from_slice(b"smpl");
+    smpl.extend_from_slice(&(chunk.len() as u32).to_le_bytes());
+    smpl.extend_from_slice(&chunk);
+    let riff = (smpl.len() - 8) as u32;
+    smpl[4..8].copy_from_slice(&riff.to_le_bytes());
+    std::fs::write(d.join("smpl.wav"), &smpl).unwrap();
+
+    let files = Files::new(&d);
+    let points = |head: &str| {
+        let opts = pikopiko::CompileOptions::default()
+            .with_synths(pikopiko::synth::ALL)
+            .with_include(Some(&files));
+        let src = format!("#synth va\n{head}\nA @14 o4 c4");
+        let (song, diags) = pikopiko::compile_with(&src, &opts);
+        assert!(diags.is_empty(), "{head}: {diags:?}");
+        let song = song.unwrap();
+        let synth = VaSynth::new(song.primary_synth(), SR, song.tracks.len());
+        synth.sample(0).unwrap().loop_points()
+    };
+    let both = Some((12_000, 24_000));
+    assert_eq!(points("#sample 0 \"island.wav\" loop=12000,24000"), both);
+    assert_eq!(
+        points("#sample 0 \"island.wav\" loop=12000"),
+        Some((12_000, 36_000))
+    );
+    assert_eq!(points("#sample 0 \"smpl.wav\""), both);
+    assert_eq!(points("#sample 0 \"smpl.wav\" loop=off"), None);
+    assert_eq!(points("#sample 0 \"island.wav\""), None);
+    std::fs::remove_dir_all(&d).ok();
 }

@@ -16,6 +16,15 @@ fn structured(r: &CallToolResult) -> &Value {
     r.structured_content.as_ref().expect("structured_content")
 }
 
+fn check_args(src: &str) -> CheckArgs {
+    CheckArgs {
+        mml: src.into(),
+        dialect: None,
+        includes: None,
+        peak: None,
+    }
+}
+
 fn mml(src: &str) -> MmlArgs {
     MmlArgs {
         mml: src.into(),
@@ -124,7 +133,7 @@ fn base64_matches_known_values() {
 
 #[test]
 fn check_reports_diagnostics_without_failing() {
-    let r = server().do_check(&mml("A c# v99"));
+    let r = server().do_check(&check_args("A c# v99"));
     assert_eq!(r.is_error, Some(false));
     let v = structured(&r);
     assert_eq!(v["ok"], false);
@@ -138,32 +147,56 @@ fn check_reports_diagnostics_without_failing() {
 
 #[test]
 fn check_ok_has_warnings_only() {
-    let r = server().do_check(&mml("$unused = c\nA d"));
+    let r = server().do_check(&check_args("$unused = c\nA d"));
     let v = structured(&r);
     assert_eq!(v["ok"], true);
     assert_eq!(v["warnings"], 1);
     assert_eq!(v["diagnostics"][0]["code"], "W0101");
 }
 
+/// `peak: true` で書き出して、音割れしている区間を W0124 にする（書き出さないときは出ない）。
+#[cfg(feature = "fm4")]
+#[test]
+fn check_with_peak_warns_about_clipping() {
+    let src = "#synth fm4\nA t120 @7 v15 c1\nB @7 v15 c1\nC @7 v15 c1\nD @7 v15 c1\nE @7 v15 c1";
+    let codes = |r: &CallToolResult| -> Vec<String> {
+        structured(r)["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["code"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert!(codes(&server().do_check(&check_args(src))).is_empty());
+    let r = server().do_check(&CheckArgs {
+        peak: Some(true),
+        ..check_args(src)
+    });
+    assert_eq!(codes(&r), ["W0124"]);
+    assert_eq!(structured(&r)["ok"], true);
+}
+
 #[test]
 fn dialect_and_size_are_validated() {
-    let r = server().do_check(&MmlArgs {
+    let r = server().do_check(&CheckArgs {
         mml: "A C D".into(),
         dialect: Some("classic".into()),
         includes: None,
+        peak: None,
     });
     assert_eq!(structured(&r)["ok"], true);
-    let r = server().do_check(&MmlArgs {
+    let r = server().do_check(&CheckArgs {
         mml: "A c".into(),
         dialect: Some("clasic".into()),
         includes: None,
+        peak: None,
     });
     assert_eq!(r.is_error, Some(true));
     assert!(structured(&r)["error"]
         .as_str()
         .unwrap()
         .contains("classic-reversed"));
-    let r = server().do_check(&mml(&"A c\n".repeat(MAX_SOURCE_BYTES)));
+    let r = server().do_check(&check_args(&"A c\n".repeat(MAX_SOURCE_BYTES)));
     assert_eq!(r.is_error, Some(true));
 }
 
@@ -497,6 +530,12 @@ fn spec_and_synths_tools() {
     }
     if cfg!(feature = "dmg") {
         expected.push("dmg");
+    }
+    if cfg!(feature = "fm4") {
+        expected.push("fm4");
+    }
+    if cfg!(feature = "pcm") {
+        expected.push("pcm");
     }
     if cfg!(feature = "va") {
         expected.push("va");

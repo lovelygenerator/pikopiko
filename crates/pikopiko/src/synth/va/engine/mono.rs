@@ -170,6 +170,7 @@ impl VaSynth {
                     cut: sampler && c.raw(param::SMP_END) < 100,
                     start: c.raw(param::SMP_START),
                     end: c.raw(param::SMP_END),
+                    loops: sampler,
                 };
                 let (v, ended) = read_sample(s, &range, &mut c.sample_pos);
                 if ended {

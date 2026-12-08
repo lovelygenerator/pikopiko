@@ -19,14 +19,15 @@
 //! let mut player = pikopiko::synth::player(bgm, out.sample_rate());
 //! player.handle(pikopiko::Command::SetLooping(true));
 //! // BGM は先読みして鳴らす（重い音源でも途切れにくい。操作は先読みの分だけ遅れて効く）
-//! let id = out.play_with(player, PlayOptions {
-//!     bus: MUSIC,
-//!     lookahead: Duration::from_millis(200),
-//!     ..Default::default()
-//! })?;
+//! let id = out.play_with(
+//!     player,
+//!     PlayOptions::default()
+//!         .with_bus(MUSIC)
+//!         .with_lookahead(Duration::from_millis(200)),
+//! )?;
 //! // 効果音は作っておいた音（クリップ）を、遅れなく混ぜる
 //! let coin = Clip::render(&pikopiko::compile("A t240 o6 l32 b>e4").unwrap(), out.sample_rate());
-//! out.play_clip(&coin, ClipOptions { bus: SFX, rate: 1.2, pan: -0.5, ..Default::default() })?;
+//! out.play_clip(&coin, ClipOptions::default().with_bus(SFX).with_rate(1.2).with_pan(-0.5))?;
 //! // ダッキング：BGM のバスだけを下げる
 //! out.set_bus_volume(MUSIC, 0.5, Duration::from_millis(300))?;
 //! out.send(id, pikopiko::Command::SetTempoScale(1.2))?;
@@ -180,6 +181,7 @@ impl Default for BusId {
 /// 曲を鳴らすときの設定（[`MixerHandle::play_with`]）。作るときは `..Default::default()` で残りを埋める
 /// （フィールドは増えることがある）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PlayOptions {
     /// 鳴らすバス。既定は [`BusId::MAIN`]。
     pub bus: BusId,
@@ -192,6 +194,12 @@ pub struct PlayOptions {
     /// 途中で変えられるのは長さだけ（[`MixerHandle::set_lookahead`]）。
     pub lookahead: Duration,
 }
+
+pikopiko_runtime::with_setters!(impl PlayOptions {
+    with_bus => bus: BusId,
+    with_fade_in => fade_in: Duration,
+    with_lookahead => lookahead: Duration,
+});
 
 impl Default for PlayOptions {
     fn default() -> Self {
@@ -206,6 +214,7 @@ impl Default for PlayOptions {
 /// クリップを鳴らすときの設定（[`MixerHandle::play_clip`]）。作るときは `..Default::default()` で
 /// 残りを埋める（フィールドは増えることがある）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ClipOptions {
     /// 音量（1.0 が等倍、0 以上）。
     pub volume: f32,
@@ -222,6 +231,14 @@ pub struct ClipOptions {
     pub looping: bool,
 }
 
+pikopiko_runtime::with_setters!(impl ClipOptions {
+    with_volume => volume: f32,
+    with_rate => rate: f32,
+    with_pan => pan: f32,
+    with_bus => bus: BusId,
+    with_looping => looping: bool,
+});
+
 impl Default for ClipOptions {
     fn default() -> Self {
         ClipOptions {
@@ -236,6 +253,7 @@ impl Default for ClipOptions {
 
 /// 曲の切り替えで、次の曲を鳴らし始める時点（[`SwitchOptions::at`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum SwitchAt {
     /// すぐ。
     #[default]
@@ -247,6 +265,7 @@ pub enum SwitchAt {
 
 /// 曲の切り替えの設定（[`MixerHandle::switch`]）。作るときは `..Default::default()` で残りを埋める。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct SwitchOptions {
     /// クロスフェードの長さ（次の曲を上げ、前の曲を下げる長さ）。0 ならすぐ入れ替わる。
     pub fade: Duration,
@@ -255,6 +274,12 @@ pub struct SwitchOptions {
     /// 次の曲の先読みの長さ（[`PlayOptions::lookahead`] と同じ）。先読みするなら、待っている間に溜めておく。
     pub lookahead: Duration,
 }
+
+pikopiko_runtime::with_setters!(impl SwitchOptions {
+    with_fade => fade: Duration,
+    with_at => at: SwitchAt,
+    with_lookahead => lookahead: Duration,
+});
 
 /// 作っておいたステレオの音（効果音など）。[`MixerHandle::play_clip`] で鳴らす。
 ///
@@ -310,6 +335,7 @@ impl Clip {
 
 /// ミキサーへの操作が失敗した理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MixerError {
     /// コマンドのキューがいっぱい（オーディオスレッドが止まっている可能性がある）。
     QueueFull,

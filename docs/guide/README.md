@@ -18,7 +18,7 @@ MML の書き方そのものは [文法仕様（spec.md）](../spec.md) を参�
 | [マイコン・Wasm で鳴らす](08-embedded.md) | イベント列バイナリへの変換と、`no_std` のランタイム `pikopiko-runtime` での再生・割り込み・出力の EQ・ブザー |
 | [CLI](09-cli.md) | コマンド `pikopiko` |
 | [生成AIと組み合わせる](10-ai.md) | MCP サーバー `pikopiko-mcp`、検査と修正の往復 |
-| [注意点とよくある質問](11-notes-and-faq.md) | 制限と FAQ |
+| [注意点とよくある質問](11-notes-and-faq.md) | 制限、Rust の API の決まり、0.2 からの移行、FAQ |
 | [エディタで書く](12-editors.md) | 言語サーバー `pikopiko-lsp`（色付け・診断・補完・ホバー・定義へ移動・位置と tick の対応）、言語サービスの層 `pikopiko::language` |
 
 関連する文書：

@@ -17,6 +17,8 @@ use std::path::Path;
 const FEATURE_TABLES: &[(&[&str], &str)] = &[
     (&["synths-va", "errors-va"], "text-va.rs"),
     (&["synths-sn76489"], "text-sn76489.rs"),
+    (&["synths-fm4"], "text-fm4.rs"),
+    (&["synths-pcm"], "text-pcm.rs"),
     (&["synths-2a03"], "text-2a03.rs"),
     (&["synths-scc"], "text-scc.rs"),
     (&["synths-dmg"], "text-dmg.rs"),

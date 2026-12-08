@@ -11,7 +11,7 @@ For the use "parse on the PC, and the runtime only plays", a song can be convert
 
 ```toml
 [dependencies]
-pikopiko-runtime = { version = "0.2", default-features = false, features = ["ay"] }
+pikopiko-runtime = { version = "0.3", default-features = false, features = ["ay"] }
 ```
 
 When a PC program uses runtime components (`envelope`, `pitch`, `binary` and so on), it can use them as `pikopiko::runtime` without listing `pikopiko-runtime` separately (it is the same version as `pikopiko`).
@@ -104,6 +104,33 @@ while let Some(n) = seq.poll_notice() {
 }
 ```
 
+## Playing songs that combine synths
+
+The binary of a song that combines synths with ranged `#synth` lines ([Synths](05-synths.md#combining-synths-pc)) carries a synth assignment table. Create the synths named in the table, put them in a synth bundle (`Rack`), and pass that to the `Sequencer`.
+
+```rust
+use pikopiko_runtime::binary::Sequencer;
+use pikopiko_runtime::rack::Rack;
+use pikopiko_runtime::synth::ay::{AyConfig, AySynth};
+use pikopiko_runtime::synth::sn76489::{Sn76489Synth, Sn76489Config};
+use pikopiko_runtime::Synth;
+
+let mut seq: Sequencer<'_, 8> = Sequencer::new(BGM, 22_050).unwrap();
+// Create the synths in table order (channel counts from synth_channels). They have different types, so bundle borrowed references here
+let mut ay = AySynth::new(AyConfig::ay(), 22_050, seq.synth_channels(0));
+let mut psg = Sn76489Synth::new(Sn76489Config::default(), 22_050, seq.synth_channels(1));
+let mut rack: Rack<&mut dyn Synth> = Rack::new();
+rack.push(&mut ay).unwrap();   // entry 0 (seq.synth_name(0) == Some("ay-3-8912"))
+rack.push(&mut psg).unwrap();  // entry 1
+seq.route_rack(&mut rack).unwrap();
+seq.render(&mut rack, &mut buf);
+```
+
+- A binary without the table (a song with one synth) has `header().synths == 0`. Pass a single synth as before.
+- When synths with latency (the PC extension synths) are mixed in, pass a buffer of `Rack::delay_needed` frames with `Rack::set_delay_buffer`. The built-in microcontroller synths have no latency and do not need it.
+- Synth options (clock and so on) are not in the binary. Decide them when you create the synth.
+- Sound-effect interruption is not available yet for songs that combine synths.
+
 ## Output EQ (runtime)
 
 Applies a band correction to the sound after it has been played out (the `libm` feature). Without changing the song, it imitates the output circuit of real hardware or adapts to a device's speaker. The content is the same as the PC mixer's output EQ ([Output EQ](03-playback.md#output-eq)), with the same kinds of bands and the same prepared corrections.
@@ -174,7 +201,7 @@ use pikopiko_runtime::synth::buzzer::{BuzzerSynth, BuzzerConfig};
 use pikopiko_runtime::binary::Sequencer;
 
 const RATE: u32 = 1_000; // advance with a timer every 1 millisecond
-let mut synth = BuzzerSynth::new(BuzzerConfig { slot_ms: 20 }, RATE, 2); // #synth buzzer slot=20, 2 tracks
+let mut synth = BuzzerSynth::new(BuzzerConfig::new().with_slot_ms(20), RATE, 2); // #synth buzzer slot=20, 2 tracks
 let mut seq: Sequencer<'_, 2> = Sequencer::new(SONG, RATE).unwrap();
 
 // In the timer interrupt every 1 millisecond

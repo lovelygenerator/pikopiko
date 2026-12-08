@@ -8,6 +8,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+#[non_exhaustive]
 pub enum PresetKind {
     /// 音量エンベロープ（`@env`）。
     Env,
@@ -34,6 +35,7 @@ impl PresetKind {
 /// 1つのプリセット。`name` は定義の名前で、画面の表示名は利用側で `name` から引く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Preset {
     pub kind: PresetKind,
     /// 定義の名前（英小文字と数字）。同じ種類の中で重ならない。

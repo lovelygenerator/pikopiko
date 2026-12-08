@@ -36,14 +36,9 @@ pub(super) fn counts(d: &[Diagnostic]) -> (usize, usize) {
     (e, d.len() - e)
 }
 
-/// 曲が選んだ音源の実体を作る（`pikopiko::synth::all()` の中から）。
+/// 曲が選んだ音源の実体を作る（`pikopiko::synth::all()` の中から。組み合わせた曲は束ねる）。
 pub(super) fn create_synth(song: &pikopiko::Song, sample_rate: u32) -> Box<dyn pikopiko::Synth> {
-    pikopiko::synth::create(
-        pikopiko::synth::all(),
-        &song.synth,
-        sample_rate,
-        song.tracks.len(),
-    )
+    pikopiko::synth::create_for_song(pikopiko::synth::all(), song, sample_rate)
 }
 
 pub(super) fn compile(src: &str, o: &Opts) -> (Option<pikopiko::Song>, Vec<Diagnostic>) {
@@ -54,12 +49,10 @@ pub(super) fn compile(src: &str, o: &Opts) -> (Option<pikopiko::Song>, Vec<Diagn
     };
     // 利用者の音色集（`#include "@名前/種類"`）は、ファイルの読み込みの口に包んで渡す
     let with_libs = pikopiko::synth::tones::user::WithLibraries::new(Some(&files), &o.libs);
-    let opts = CompileOptions {
-        dialect: o.dialect,
-        synths: pikopiko::synth::all(),
-        include: Some(&with_libs),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default()
+        .with_dialect(o.dialect)
+        .with_synths(pikopiko::synth::all())
+        .with_include(Some(&with_libs));
     compile_with(src, &opts)
 }
 

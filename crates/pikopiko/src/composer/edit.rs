@@ -439,6 +439,7 @@ impl Ctx<'_> {
                 | Node::Arp { .. }
                 | Node::Duty { .. }
                 | Node::Wave { .. }
+                | Node::Fm { .. }
                 | Node::Wavetable { .. }
                 | Node::Layer { .. } => {}
                 Node::Loop { body, break_at, .. } => {

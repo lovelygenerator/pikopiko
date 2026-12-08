@@ -30,7 +30,7 @@
 #![forbid(unsafe_code)]
 
 use super::common::{
-    builtin_wave, load_wave, pan_gains, BUILTIN_WAVES, PAN_CENTER, PAN_MAX, WAVE_LEN,
+    builtin_wave, load_wave, mix, spread, BUILTIN_WAVES, PAN_CENTER, PAN_MAX, WAVE_LEN,
 };
 use crate::kit::Blep;
 use crate::pitch::pitch_ratio;
@@ -185,15 +185,29 @@ impl SccSynth {
 
 /// 生成時の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SccConfig {
     pub clock_hz: u32,
 }
 
-impl Default for SccConfig {
-    fn default() -> Self {
-        SccConfig {
+impl SccConfig {
+    /// 既定の設定（[`DEFAULT_CLOCK_HZ`]）。`Default` と同じで、`const` で使える。
+    pub const fn new() -> Self {
+        Self {
             clock_hz: DEFAULT_CLOCK_HZ,
         }
+    }
+
+    /// クロック周波数（Hz）。
+    pub const fn with_clock_hz(mut self, clock_hz: u32) -> Self {
+        self.clock_hz = clock_hz;
+        self
+    }
+}
+
+impl Default for SccConfig {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -352,27 +366,16 @@ impl Synth for SccSynth {
     }
 
     fn next(&mut self, audible: u32) -> [f32; 2] {
-        let out = self.channel_out(audible);
-        let mut l = 0.0f32;
-        let mut r = 0.0f32;
-        for (i, s) in out.iter().enumerate() {
-            if let Some(s) = s {
-                let (gl, gr) = pan_gains(self.pans[i]);
-                l += s * gl;
-                r += s * gr;
-            }
-        }
-        [l, r]
+        // 倍率（`CHANNEL_GAIN`）はチャンネルの音の中で掛けてあるので、ここでは 1（掛けても値は変わらない）。
+        // 鳴らないチャンネル（`None`）は 0 として混ぜる（0 を足しても和は変わらない）
+        let out = self.channel_out(audible).map(|s| s.unwrap_or(0.0));
+        mix(&out, self.pans, 1.0)
     }
 
     fn next_tracks(&mut self, audible: u32, dst: &mut [[f32; 2]]) -> bool {
         // `next` と同じ音を、パンを掛けたまま混ぜずにチャンネルごとに出す
-        let out = self.channel_out(audible);
-        for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(self.pans.iter()) {
-            let s = s.unwrap_or(0.0);
-            let (gl, gr) = pan_gains(*pan);
-            *d = [s * gl, s * gr];
-        }
+        let out = self.channel_out(audible).map(|s| s.unwrap_or(0.0));
+        spread(&out, self.pans, 1.0, dst);
         true
     }
 }

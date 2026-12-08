@@ -23,11 +23,9 @@ fn waves() -> String {
 }
 
 fn compile(src: &str, files: Option<&Files>) -> (Option<pikopiko::Song>, Vec<String>) {
-    let opts = CompileOptions {
-        synths: pikopiko::synth::ALL,
-        include: files.map(|f| f as &dyn pikopiko::compiler::include::Include),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default()
+        .with_synths(pikopiko::synth::ALL)
+        .with_include(files.map(|f| f as &dyn pikopiko::compiler::include::Include));
     let (song, diags) = pikopiko::compile_with(src, &opts);
     (song, diags.iter().map(|d| d.code.to_string()).collect())
 }
@@ -136,7 +134,7 @@ fn tables_take_free_slots_when_first_used() {
     assert_eq!(codes, ["W0105"], "{codes:?}");
     let tables: Vec<(u8, String, bool)> = song
         .unwrap()
-        .synth
+        .primary_synth()
         .wavetables
         .iter()
         .map(|a| match &a.source {

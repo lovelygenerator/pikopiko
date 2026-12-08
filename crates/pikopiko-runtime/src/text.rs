@@ -34,7 +34,11 @@ impl fmt::Display for TextArg<'_> {
 }
 
 /// 文の部品。
+///
+/// 書き方（複数形の選び分けなど）を足すと種類が増えるので `#[non_exhaustive]`。使う側で `match` するときは
+/// `_` の腕が要る（作るのは今までどおり `Seg::Lit(…)`・`Seg::Var(…)` でよい）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Seg {
     /// そのまま出す文字列。
     Lit(&'static str),
@@ -42,8 +46,12 @@ pub enum Seg {
     Var(&'static str),
 }
 
-/// 1 つの言語の文の表。`entries` はキーで並べてある。
+/// 1 つの言語の文の表。`entries` はキーで並べてある（[`Catalog::get`] は二分探索で引く）。
+///
+/// 項目は今後も増えるので `#[non_exhaustive]` にしてあり、このクレートの外では [`Catalog::new`] で作る
+/// （`pikopiko-textgen` が書き出すコードもそうしている）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Catalog {
     /// 言語（`en`、`ja`）。
     pub lang: &'static str,
@@ -51,7 +59,39 @@ pub struct Catalog {
     pub entries: &'static [(&'static str, &'static [Seg])],
 }
 
+/// `a` が `b` より後ろ（バイトの辞書順）か。`const` で比べるための自前の比較（`str` の比較は `const` にできない）。
+const fn after(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut i = 0;
+    while i < a.len() && i < b.len() {
+        if a[i] != b[i] {
+            return a[i] > b[i];
+        }
+        i += 1;
+    }
+    a.len() > b.len()
+}
+
 impl Catalog {
+    /// 言語と（キー, 文）の並びから作る。
+    ///
+    /// 並びはキーの順（バイトの辞書順。`str` の `Ord` と同じ）でなければならない（二分探索で引くため）。
+    /// 順でなければ止まる：`static`・`const` で書いたときはコンパイルのときに、実行のときに作ったときは
+    /// その場で。
+    pub const fn new(
+        lang: &'static str,
+        entries: &'static [(&'static str, &'static [Seg])],
+    ) -> Self {
+        let mut i = 1;
+        while i < entries.len() {
+            if after(entries[i - 1].0, entries[i].0) {
+                panic!("Catalog::new: entries must be sorted by key");
+            }
+            i += 1;
+        }
+        Self { lang, entries }
+    }
+
     /// キーの文。
     pub fn get(&self, key: &str) -> Option<&'static [Seg]> {
         self.entries
@@ -141,6 +181,29 @@ pub(crate) mod table {
 
 #[cfg(test)]
 mod tests {
+    /// `Catalog::new` はキーの順を確かめる（順なら作れ、引ける）。
+    #[test]
+    fn catalog_new_accepts_sorted_entries() {
+        const C: Catalog = Catalog::new(
+            "en",
+            &[
+                ("a", &[Seg::Lit("A")]),
+                ("a-b", &[Seg::Lit("AB")]),
+                ("b", &[]),
+            ],
+        );
+        assert_eq!(C.get("a-b"), Some(&[Seg::Lit("AB")][..]));
+        assert_eq!(C.get("c"), None);
+    }
+
+    /// 順でない並びは止まる（二分探索で引けなくなるため）。
+    #[test]
+    #[should_panic(expected = "sorted by key")]
+    fn catalog_new_rejects_unsorted_entries() {
+        let entries: &'static [(&'static str, &'static [Seg])] = &[("b", &[]), ("a", &[])];
+        let _ = Catalog::new(core::hint::black_box("en"), core::hint::black_box(entries));
+    }
+
     use super::*;
 
     struct E(i64);

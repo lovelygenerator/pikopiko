@@ -1,0 +1,8 @@
+; fm4 の音色集：全部をまとめて読む（#include "@fm4/all"）
+#include "@fm4/lead"
+#include "@fm4/pluck"
+#include "@fm4/bell"
+#include "@fm4/bass"
+#include "@fm4/brass"
+#include "@fm4/strings"
+#include "@fm4/drums"

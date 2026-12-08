@@ -138,16 +138,16 @@ use pikopiko::{compile_with, CompileOptions};
 
 // ファイルから（曲のファイルのあるフォルダーを基準に）
 let files = Files::beside("music/stage1.mml");
-let opts = CompileOptions { include: Some(&files), ..Default::default() };
+let opts = CompileOptions::default().with_include(Some(&files));
 
 // ファイルを読まずに、名前と本文の組から
 let lib = Sources::new([("common.mml", "$riff = c d e")]);
-let opts = CompileOptions { include: Some(&lib), ..Default::default() };
+let opts = CompileOptions::default().with_include(Some(&lib));
 let (song, diags) = compile_with("#include \"common.mml\"\nA $riff", &opts);
 
 // ゲームが定義の文字列を持っているなら、前置きとして渡す（本文の前に読み込んだのと同じ）
 let prelude = [Source { name: "common", text: "$riff = c d e" }];
-let opts = CompileOptions { prelude: &prelude, ..Default::default() };
+let opts = CompileOptions::default().with_prelude(&prelude);
 let (song, diags) = compile_with("A $riff", &opts);
 ```
 
@@ -247,7 +247,7 @@ A T150 O4 L8 C# D E [F G]
 ```rust
 use pikopiko::{compile_with, CompileOptions, Dialect};
 
-let opts = CompileOptions { dialect: Dialect::CLASSIC, ..CompileOptions::default() };
+let opts = CompileOptions::default().with_dialect(Dialect::CLASSIC);
 let (song, diags) = compile_with(src, &opts);
 ```
 
@@ -258,11 +258,9 @@ let (song, diags) = compile_with(src, &opts);
 `Dialect` のフィールドを組み合わせる。
 
 ```rust
-let mine = pikopiko::Dialect {
-    name: "mine",
-    hash_sharp: true,           // # だけ許す
-    ..pikopiko::Dialect::PIKOPIKO
-};
+let mine = pikopiko::Dialect::PIKOPIKO
+    .with_name("mine")
+    .with_hash_sharp(true); // # だけ許す
 ```
 
 | フィールド | 内容 |

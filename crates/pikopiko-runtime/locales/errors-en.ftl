@@ -22,3 +22,7 @@ err-params-unknown-param = Unknown parameter: { $word }
 err-params-bad-value = The value is not a number: { $word }
 err-params-out-of-range = The value is out of range: { $word }
 err-params-bad-token = Cannot read: { $word }
+err-rack-too-many-synths = Up to { $max } synths can be combined
+err-rack-too-many-tracks = Up to { $max } tracks can be routed
+err-rack-no-such-synth = There is no synth number { $synth }
+err-rack-no-free-channel = Synth number { $synth } has no free channel

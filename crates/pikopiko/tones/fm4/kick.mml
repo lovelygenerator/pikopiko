@@ -1,0 +1,4 @@
+; fm4 の音色集：kick（#include "@fm4/kick"）。o1〜o2 で鳴らすキック
+; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
+@fm fm4_kick = 0 6 / 31 18  0 15 15 22  0  0  0  0 / 31 20  0 15 15 28  0  0  0  0 / 31 14  0 15 15 20  0  1  0  0 / 31 10  0  9 15  0  0  1  0  0
+$fm4_kick = @fm fm4_kick @vib off @arp off @detune off

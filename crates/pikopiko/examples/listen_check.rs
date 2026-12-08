@@ -68,14 +68,8 @@ fn stop(out: &mut Output) {
 
 fn play(out: &mut Output, src: &str, rate: u32) -> pikopiko::mixer::SoundId {
     let p = pikopiko::synth::player(song(src), rate);
-    out.play_with(
-        p,
-        PlayOptions {
-            bus: MUSIC,
-            ..Default::default()
-        },
-    )
-    .expect("曲を鳴らせない")
+    out.play_with(p, PlayOptions::default().with_bus(MUSIC))
+        .expect("曲を鳴らせない")
 }
 
 const CHECKS: &[Check] = &[
@@ -135,11 +129,7 @@ const CHECKS: &[Check] = &[
             for pan in [-1.0, -0.5, 0.0, 0.5, 1.0] {
                 let _ = out.play_clip(
                     &clip,
-                    ClipOptions {
-                        pan,
-                        volume: 0.7,
-                        ..Default::default()
-                    },
+                    ClipOptions::default().with_pan(pan).with_volume(0.7),
                 );
                 wait(Duration::from_millis(900));
             }
@@ -165,10 +155,7 @@ const CHECKS: &[Check] = &[
             p.handle(Command::SetLooping(true));
             out.play_with(
                 p,
-                PlayOptions {
-                    bus: MUSIC,
-                    ..Default::default()
-                },
+                PlayOptions::default().with_bus(MUSIC),
             )
             .expect("曲を鳴らせない");
             let start = Instant::now();

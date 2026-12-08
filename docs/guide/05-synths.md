@@ -14,6 +14,8 @@
 | `2a03` | ファミコン / NES の APU（Ricoh 2A03。DPCM なし）。パルス 2・三角波 1・ノイズ 1、スイープ（[2A03](#2a03)）。別名 `apu`・`nes`・`famicom`。`pikopiko` の `apu2a03` 機能か、CLI・MCP の `apu2a03` 機能（既定で入る）で使える |
 | `scc` | コナミ SCC（MSX のカートリッジ）。5 チャンネルの波形メモリ音源で、波形を `@wave` で作れる（[SCC](#scc)）。`pikopiko` の `scc` 機能か、CLI・MCP の `scc` 機能（既定で入る）で使える |
 | `dmg` | ゲームボーイ（DMG）の APU。パルス 2（A はスイープつき）・波形メモリ 1・ノイズ 1（[ゲームボーイ（dmg）](#ゲームボーイdmg)）。別名 `gameboy`・`gb`。`pikopiko` の `dmg` 機能か、CLI・MCP の `dmg` 機能（既定で入る）で使える |
+| `fm4` | 16 ビット機向けの 4 オペレーター FM 音源（架空のチップ）。FM 6 チャンネル、FM 音源の一般的な 8 つのアルゴリズムとエンベロープ、内蔵の音色 8 つ（[FM4](#fm4)）。`pikopiko` の `fm4` 機能か、CLI・MCP の `fm4` 機能（既定で入る）で使える |
+| `pcm` | 録音を鳴らす 8 ビットの PCM 音源。4 チャンネル、`#sample` の録音を `@0`〜`@7` で選び、鍵盤の高さで再生の速さを変える（[PCM](#pcm)）。`pikopiko` の `pcm` 機能か、CLI・MCP の `pcm` 機能（既定で入る）で使える |
 | `va` | 拡張音源（任意）。バーチャルアナログ（アナログシンセを模した）のシンセ音源。トランスなどのシンセ音楽向け。`pikopiko` の `va` 機能か、CLI・MCP の `va` 機能（既定で入る）で使える（[拡張音源 va（バーチャルアナログ）](06-va.md)） |
 | `sfx` | 効果音音源（任意）。レトロ系（8bit 風）の効果音を sfxr 系のパラメータで 1 回鳴らす。`pikopiko` の `sfx` 機能か、CLI・MCP の `sfx` 機能（既定で入る）で使える（[効果音音源 sfx（レトロ系）](07-sfx.md#効果音音源-sfxレトロ系)） |
 | `sfx-hd` | 効果音音源（任意）。現代系の効果音を 4 つの層を重ねたパッチで 1 回鳴らす。`pikopiko` の `sfx-hd` 機能か、CLI・MCP の `sfx-hd` 機能（既定で入る）で使える（[効果音音源 sfx-hd（現代系）](07-sfx.md#効果音音源-sfx-hd現代系)） |
@@ -30,8 +32,8 @@
 
 ```rust
 let song = pikopiko::compile("#synth ay\nA t150 o5 l8 cdefgab>c")?;
-assert_eq!(song.synth.name, "ay-3-8912");          // 別名は正式名に直る
-assert_eq!(song.synth.get("clock"), Some("1773400")); // 省いたオプションは既定値で埋まる
+assert_eq!(song.primary_synth().name, "ay-3-8912");          // 別名は正式名に直る
+assert_eq!(song.primary_synth().get("clock"), Some("1773400")); // 省いたオプションは既定値で埋まる
 let mut player = pikopiko::Player::new(std::sync::Arc::new(song), 48_000);
 ```
 
@@ -103,6 +105,23 @@ C @1 %dly=20 l16 [c r]4
 - リミッターは掛けない（今までと同じ）。ゲーム全体のミキサーで鳴らせば、そちらの最後で 1 回掛かる。
 - マイコン向けのバイナリ（`build`）では、ミキサーの値とバスは使われず、音源の中で混ぜた音になる。
 
+### 音源を組み合わせる（PC）
+
+`#synth` にトラック名の範囲を書くと、1 曲で音源を 4 つまで組み合わせられる（文法仕様の 8 章）。FM 音源と PSG のような実機の組み合わせや、チップの音と `va` を 1 曲で鳴らすときに使う。
+
+```text
+#synth ay A-C
+#synth va D
+A t140 o5 l8 c e g e
+D @1 o3 l2 c g
+```
+
+- 範囲の先頭の名前が、その音源のチャンネル 0（上の `D` は `va` の 1 本目）。`%`・`@` はトラックの音源のもので書く。
+- 鳴らす側は何も変えなくてよい：`pikopiko::synth::player`・`Player::new`・`render` 系は、曲の音源を作って束ねる（`pikopiko::synth::create_for_song`。中身はランタイムの `pikopiko_runtime::rack::Rack`）。音源ごとの遅れ（`va` の先読みのリミッターなど）はそろえて鳴らす。
+- 曲の情報は `Song::synths`（音源の一覧）と `Song::track_synths`（トラックごとの音源の番号）。音源が 1 つの曲は今までどおり 1 つで、`Song::primary_synth` で取り出せる。
+- 今は、組み合わせた曲で `#bus`・`#out` を使えない。VGM にもできず、効果音の割り込みも使えない。マイコン向けのバイナリ（`build`）には書き出せる（鳴らし方は [マイコンで鳴らす](08-embedded.md#音源を組み合わせた曲を鳴らす)）。
+- 音源ごとに仕上げ（リミッターなど）をかけてから足すので、音量はトラックの `v` と `%mix.trim` で合わせる。
+
 ## AY-3-8912 / YM2149
 
 ### AY-3-8912 で書く
@@ -144,7 +163,86 @@ let frame = ay.next(0b111);  // 1フレーム
 ```
 
 - R13 に書くと、実機と同じくエンベロープが頭から始まる。R14・R15（I/O ポート）は値を保持するだけ。
-- `AyConfig { variant, clock_hz, pan }` でクロックとステレオ配置を決める。既定のクロックは `pikopiko_runtime::synth::ay::DEFAULT_CLOCK_HZ`（1,773,400 Hz）。
+- `AyConfig::ay()`（YM2149 は `AyConfig::ym()`）に `with_clock_hz`・`with_pan` をつないでクロックとステレオ配置を決める。既定のクロックは `pikopiko_runtime::synth::ay::DEFAULT_CLOCK_HZ`（1,773,400 Hz）。
+
+## FM4
+
+16 ビットの 2D ゲーム向けの FM 音源（架空のチップ）。FM 6 チャンネル（トラック A〜F）で、1 チャンネルは 4 つのオペレーター。パラメータの並び・8 つのアルゴリズム・エンベロープは FM 音源の一般的な形（OPN 系）にそろえてある。PSG は持たないので、実機のような構成にするときは範囲つきの `#synth` で組み合わせる（[音源を組み合わせる](#音源を組み合わせるpc)）。
+
+```text
+#synth fm4 A-F
+#synth sn76489 G-J
+A t140 @2 o2 l8 [c c >c< c]4
+B @1 o4 l4 [e g >c< g]2
+G v9 o6 l16 [c e g >c<]8
+```
+
+- 内蔵の音色は `@0` サイン波・`@1` エレクトリックピアノ・`@2` ベース・`@3` ブラス・`@4` ベル・`@5` オルガン・`@6` ストリングス・`@7` リード。
+- 音量 `v`（0〜15）はキャリアの大きさだけを変える（1 段 3dB、`v0` は無音）。
+- 音程は 11 ビットの F ナンバーと 3 ビットのブロックで量子化する（クロックは `clock=`、既定 8000000）。
+- パラメータ：`%pan`（0〜16）、`%lfo`（音源全体の LFO の速さ。0 = 止める、1〜8 = 約 4〜72Hz）、`%ams`（音量の揺れの深さ 0〜3。音色の AM が 1 のオペレーターだけ揺れる）、`%pms`（音程の揺れの深さ 0〜7、最大 80 セント）、`%bits`（音源全体の出力の分解能 9〜14 ビット。9 で実機の DAC のような粗さ）。PC ではほかのチップの音源と同じく、トラックのミキサーの値（`%fader` など）も書ける。
+- 実体は `pikopiko-runtime` の `synth::fm4::Fm4Synth`（`fm4` 機能、`no_std`・ヒープなし、整数だけで計算）。`load_patch` で好きな音色（`Patch`：アルゴリズム・帰還・4 つのオペレーターの AR・DR・SR・RR・SL・TL・KS・ML・DT・AM）を入れられる。
+- 自分の音色は `@fm 名前 = …` で作り、トラックで `@fm 名前` と書いて使う。値はアルゴリズム・フィードバックと、4 つのオペレーターの `AR DR SR RR SL TL KS ML DT AM`（全部で 42 個。`/` は区切りで、なくてもよい）。
+
+```text
+#synth fm4
+@fm bell = 4 5 / 31 10 0 7 4 30 0 2 3 0 / 31 12 2 6 5 0 0 1 3 0 / 31 10 0 7 4 30 0 7 3 0 / 31 14 3 6 6 0 0 1 3 0
+A t120 @fm bell o5 l8 c e g >c
+```
+
+- LFO の例：`A %lfo=5 %pms=4 @6 o4 c1`（ストリングスに軽いビブラート。はっきり揺らすなら `%pms=6`）。`%lfo` は音源全体の値なので、どのトラックで書いても全部のチャンネルに効く。
+- 音色集：`#include "@fm4/bass"` のように読み、`$fm4_bass` で呼ぶ（`@fm4/drums` はドラム、`@fm4/all` は全部）。内蔵の `@1`〜`@7` は同じ名前の音色と同じ値なので、`@fm` の値の手本にもなる。
+
+| ファイル | 音色 |
+| --- | --- |
+| `@fm4/lead` | `fm4_lead`・`fm4_square_lead`・`fm4_organ` |
+| `@fm4/pluck` | `fm4_epiano`・`fm4_clav` |
+| `@fm4/bell` | `fm4_bell`・`fm4_glock` |
+| `@fm4/bass` | `fm4_bass`・`fm4_sub_bass` |
+| `@fm4/brass` | `fm4_brass`・`fm4_syn_brass` |
+| `@fm4/strings` | `fm4_strings` |
+| `@fm4/kick` | `fm4_kick` |
+| `@fm4/snare` | `fm4_snare` |
+| `@fm4/tom` | `fm4_tom` |
+
+```text
+#synth fm4
+#include "@fm4/all"
+A t140 $fm4_bass o2 l8 [c c >c< c]4
+B $fm4_epiano o4 l4 [e g >c< g]2
+C $fm4_kick o1 l4 [a $fm4_snare a $fm4_kick]4
+```
+
+- 続けて弾いた音（前の音のリリースの途中）は、波形を続きから鳴らし、大きさも飛ばさずに最速で近づける（プチノイズを防ぐ）。止まった状態から弾いた音は毎回同じ立ち上がり。
+- 組み合わせた曲の見本は `crates/pikopiko/songs/fm4/demo_16bit_stage.mml`（140 BPM、32 小節、約 55 秒。`fm4` のベース・リード・和音・ブラス、`sn76489` のアルペジオと対旋律、`pcm` の組み込みのドラムキット）。音量は `v` で、3 つの音源がほぼ同じ大きさに聞こえ、重なっても音割れしないように合わせてある。
+- 帰還 7 は雑音が多く、音割れのように聞こえる。曲に書いた `@fm` の帰還が 7 なら警告 W0123（音色集のスネアのように、わざと雑音にするときは無視してよい）。音源を組み合わせて音量を上げた曲は、`pikopiko check --peak` で音割れも調べられる（W0124）。
+- まだないもの：SSG-EG、3 チャンネル目のオペレーターごとの音程。
+
+## PCM
+
+録音（WAV）を 8 ビットにして鳴らす音源。4 チャンネル（トラック A〜D）。16 ビット機のドラム（ハイハット・音程の下がるキック・スネア）のように、FM や PSG では作りにくい音を録音で足す。マイコンでも同じ音で鳴る（整数で鳴らし、ヒープを使わない）。
+
+```text
+#synth fm4 A-F
+#synth pcm G-H
+#sample 0 "@pcm/kick"
+#sample 1 "@pcm/snare"
+#sample 2 "@pcm/hat"
+A t140 @2 o2 l8 [c c >c< c]4
+G @0 l4 [c @1 c @0 c @1 c]4
+H @2 l8 [c c c c c c c c]4
+```
+
+- 組み込みのドラムキット：WAV がなくても `#sample 0 "@pcm/kick"` のように書けば鳴る。`kick`（キック）・`snare`（スネア）・`hat`（クローズのハイハット）・`open_hat`（オープンのハイハット）・`clap`（クラップ）・`tom`（タム。高さを変えて鳴らし分ける）・`crash`（クラッシュ）・`rim`（リム）の 8 つ。合成して作った音で、利用者の WAV と同じように変換・バイナリへの埋め込みをする。
+- 自分の録音は `#sample スロット "パス" [元の高さ]` で読み、`@0`〜`@7` でスロット 0〜7 を選ぶ。`#sample` のないスロットを選ぶと鳴らない（警告 W0115）。
+- 録音は音源を作るときに、モノラル・直流なし・`rate=` の速さ（既定 16000Hz、8000〜32000）・8 ビットに変換する。1 つの録音は 65535 サンプル（16kHz で約 4 秒）までで、超えた分は切り捨てる。
+- 鍵盤の高さで再生の速さを変える（元の高さ（既定 `o4 c`）で元の速さ、1 オクターブ上で 2 倍）。ドラムは元の高さで鳴らせば録音どおり。
+- 音量 `v`（0〜15）は 1 段 2dB、`v0` は無音。
+- ループ：`#sample 0 "pad.wav" 60 loop=4410,8820` のように元の WAV のサンプルの位置でループ点を書くと、押している間ループの中を繰り返す（`loop=4410` は終わりまで、`loop=off` はループしない）。書かなければ、WAV に書き込まれたループ（`smpl` チャンク）を使う。離すと `%release`（ミリ秒）の長さで下げて止める。
+- パラメータ：`%pan`（0〜16）、`%oneshot`（1 = 最後まで鳴らす（既定、ドラム向け）、0 = 音を離したら止める）、`%interp`（0 = サンプルの間を補わない（既定、8 ビットらしい粗さ）、1 = 直線で補う）、`%release`（離したときに下げる長さ、ミリ秒、0〜2000。0 は約 1ms。ループする録音と `%oneshot=0` に効く）。止めるときと、同じチャンネルで弾き直すときは、前の音を約 1ms で下げる（プチノイズを防ぐ）。
+- 実体は `pikopiko-runtime` の `synth::pcm::PcmSynth`（`pcm` 機能、`no_std`・ヒープなし）。録音の表（バイト列）を借りて鳴らす。表は本体の `pikopiko::synth::pcm::bank_bytes` で作れる。
+- `pikopiko build` で作るイベント列バイナリ（マイコン向け）には録音が入る。マイコンでは `Sequencer::pcm_bank_of(音源の番号)`（`pcm` が 1 つなら `pcm_bank()`）で取り出した録音の表を `PcmSynth::new` に貸して鳴らす（コピーしない）。録音の表は `pcm` の音源ごとに 1 つで、それぞれ 1MB まで。効果音は BGM の録音の表で鳴る。
+- `pcm` を 2 つ組み合わせるときは、`#sample 0 "kick.wav" on=G` のように、録音を渡す音源をそのトラックで指す（`on=` がなければ全部の音源に渡る）。
 
 ## SN76489
 
@@ -243,10 +341,10 @@ B @1 o3 l4 c g a f
 
 ## 独自の音源（Synth）を足す
 
-使う側のクレート（ゲームなど）から音源を足せる。`Synth`（音を作る実体）と `SynthSpec`（検査用の説明）を用意し、`CompileOptions::synths` に音源の一覧（`synth::ALL`）と合わせて渡す。`Player` は `Player::with_spec` で作る（ミキサー・kira には、その `Player` を `play_player` などで渡す）。事前レンダリングは `render_to_vec_with(&song, sr, (MY_SYNTH.create)(&song.synth, sr, トラック数))`。
+使う側のクレート（ゲームなど）から音源を足せる。`Synth`（音を作る実体）と `SynthSpec`（検査用の説明）を用意し、`CompileOptions::synths` に音源の一覧（`synth::ALL`）と合わせて渡す。`Player` は `Player::with_spec` で作る（ミキサー・kira には、その `Player` を `play_player` などで渡す）。事前レンダリングは `render_to_vec_with(&song, sr, (MY_SYNTH.create)(song.primary_synth(), sr, トラック数))`。
 
 ```rust
-use pikopiko::synth::{self, ParamInfo, Scope, Synth, SynthConfig, SynthSpec, ToneInfo};
+use pikopiko::synth::{self, ParamInfo, Synth, SynthConfig, SynthSpec, ToneInfo};
 use pikopiko::text::{Catalog, Seg};
 
 /// 矩形波だけの音源。チャンネル（= トラック）ごとに 1 音。
@@ -330,50 +428,28 @@ impl Synth for MySynth {
 }
 
 /// 説明の文（`pikopiko synths`・MCP の `list_synths` に出る）。キーは `synth::text_key` の形。
-/// 文を出さないなら `texts: &[]` でよい。
+/// 文を出さないなら `with_texts` を書かなくてよい。キーの順に並べる（順でないとコンパイルで止まる）。
 static TEXTS: [Catalog; 2] = [
-    Catalog {
-        lang: "en",
-        entries: &[
+    Catalog::new(
+        "en",
+        &[
             ("synth-mysynth", &[Seg::Lit("My pulse synth")]),
             ("synth-mysynth-param-duty", &[Seg::Lit("Duty cycle")]),
         ],
-    },
-    Catalog {
-        lang: "ja",
-        entries: &[
+    ),
+    Catalog::new(
+        "ja",
+        &[
             ("synth-mysynth", &[Seg::Lit("自作の矩形波の音源")]),
             ("synth-mysynth-param-duty", &[Seg::Lit("デューティ比")]),
         ],
-    },
+    ),
 ];
 
-static MY_SYNTH: SynthSpec = SynthSpec {
-    name: "mysynth",
-    aliases: &[],
-    texts: &TEXTS,
-    max_tracks: 4,
-    polyphony: 1, // 2 以上なら和音 'c e g' を書ける（chord_on を実装する）
-    tones: &[ToneInfo { id: 0 }],
-    default_tone: 0,
-    unpitched_tones: &[],
-    duty_tones: false,
-    wave_memory: false,
-    params: &[ParamInfo {
-        name: "duty",
-        min: 0,
-        max: 3,
-        default: 2,
-        scope: Scope::Track,
-    }],
-    options: &[],
-    presets: &[],
-    knobs: &[],            // 大まかなつまみ（明るさなど）。なければ空
-    tone_files: &[],       // 組み込みの音色集（`#include "@音源/名前"` で読む）。なければ空
-    check_sample: None,    // `#sample` の録音を調べる口。なければ `None`
-    check_wavetable: None, // `#wavetable` の表を調べる口。なければ `None`
-    key_range: |_| (24, 108),
-    create: |_cfg: &SynthConfig, sample_rate, channels| {
+static MY_SYNTH: SynthSpec = SynthSpec::new(
+    "mysynth",
+    4, // トラック数の上限（= チャンネル数）
+    |_cfg: &SynthConfig, sample_rate, channels| {
         let mut s = MySynth {
             sample_rate: sample_rate as f32,
             ch: vec![Channel::default(); channels],
@@ -381,16 +457,20 @@ static MY_SYNTH: SynthSpec = SynthSpec {
         s.reset();
         Box::new(s)
     },
-};
+)
+.with_texts(&TEXTS)
+.with_tones(&[ToneInfo::new(0)], 0) // 音色の一覧と既定の音色
+.with_params(&[ParamInfo::new("duty", 0, 3, 2)]) // 名前・最小・最大・既定。音源全体に効くなら .with_scope(Scope::Synth)
+.with_key_range(|_| (24, 108));
+// ほかに with_polyphony（2 以上で和音 'c e g'。chord_on を実装する）・with_knobs（大まかなつまみ）・
+// with_tone_files（組み込みの音色集）・with_check_sample（`#sample` の録音を調べる）などがある。
+// 書かない項目は SynthSpec::new の既定の値になる
 
 fn play() -> pikopiko::Player {
     // 内蔵の音源と機能で入れた音源（synth::ALL）に足す
     let mut synths: Vec<&SynthSpec> = synth::ALL.to_vec();
     synths.push(&MY_SYNTH);
-    let opts = pikopiko::CompileOptions {
-        synths: &synths,
-        ..Default::default()
-    };
+    let opts = pikopiko::CompileOptions::default().with_synths(&synths);
     let (song, diags) =
         pikopiko::compile_with("#synth mysynth\nA t150 %duty=1 o5 l8 c e g >c", &opts);
     assert!(diags.is_empty(), "{diags:?}");
@@ -418,7 +498,7 @@ fn play() -> pikopiko::Player {
 - **音色の置き場所**：`pikopiko::composer::edit::timbres(src, &opts)` が、マクロの定義（音符を含まず `@n` か `%` を含む `$名前 = …`）と、トラックの頭（最初の音符・休符・和音・ループなどより前の `@n`・`%`・`$名前`）を返す。今の音色 `tone`・`params`（トラックは頭で呼ぶマクロの値の上に自分の値を重ねたもの）と、呼んでいるマクロ `macros` も持つ。`#include` で読み込んだ定義は含まない。
 - **値の書き換え**：`edit::set_timbre_params(src, &target, &[("cutoff", 80)], &opts)`。置き場所に同じ名前があれば最後のものを書き換え、なければ置き場所の最後に足す（トラックに書けば、呼んでいるマクロの値を上書きする）。途中で時間をかけて動かす `%cutoff=100,2` は書き換えない。
 - **候補への差し替え**：`edit::replace_timbre(src, &target, preset.body, &opts)`。置き場所の `@n`・`%`・`$名前` を消し、最初の位置に新しい中身を入れる（間にある `o4` `v12` などは残す）。
-- **大まかなつまみ**：`SynthSpec::knobs`（`Knob`）。つまみは動かすパラメータと 1 段あたりの変化量を持ち、`knob.values(spec, 段, &今の値)` が新しい値を返す（段は -`KNOB_STEPS`〜+`KNOB_STEPS` の相対、パラメータの範囲の端で止める）。表示名と説明は `knob_label`・`knob_description`（キーは `synth-<音源>-knob-<名前>` と `…-help`）。独自の音源でも、`knobs` に並べれば同じ画面で使える（なければ `&[]`）。
+- **大まかなつまみ**：`SynthSpec::knobs`（`Knob`）。つまみは動かすパラメータと 1 段あたりの変化量を持ち、`knob.values(spec, 段, &今の値)` が新しい値を返す（段は -`KNOB_STEPS`〜+`KNOB_STEPS` の相対、パラメータの範囲の端で止める）。表示名と説明は `knob_label`・`knob_description`（キーは `synth-<音源>-knob-<名前>` と `…-help`）。独自の音源でも、`SynthSpec::with_knobs` で渡せば同じ画面で使える。
 
 元のテキストか書き換えた結果に誤りがあると、診断を `Err` で返す（範囲の外の値など）。
 

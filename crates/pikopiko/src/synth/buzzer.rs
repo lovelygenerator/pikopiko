@@ -17,6 +17,7 @@ pub const BUZZER: SynthSpec = SynthSpec {
     unpitched_tones: &[],
     duty_tones: true,
     wave_memory: false,
+    fm_patches: false,
     params: &[ParamInfo {
         name: "alias",
         min: 0,
@@ -43,9 +44,7 @@ pub const BUZZER: SynthSpec = SynthSpec {
 
 /// `#synth` の設定を `pikopiko_runtime::synth::buzzer` の設定に直す。
 pub fn buzzer_config(cfg: &SynthConfig) -> BuzzerConfig {
-    BuzzerConfig {
-        slot_ms: cfg.get_u32("slot").unwrap_or(DEFAULT_SLOT_MS),
-    }
+    BuzzerConfig::new().with_slot_ms(cfg.get_u32("slot").unwrap_or(DEFAULT_SLOT_MS))
 }
 
 #[cfg(test)]

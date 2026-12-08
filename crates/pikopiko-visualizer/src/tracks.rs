@@ -23,6 +23,7 @@ const LEVEL_FALL_SECS: f32 = 0.18;
 
 /// 1 トラックのある瞬間の演奏の状態（描く側が本体から読んで渡す）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct TrackSample {
     /// 音が出ているか（ミュートされていない・鳴っている、または余韻の最中）。
     pub sounding: bool,
@@ -40,8 +41,19 @@ pub struct TrackSample {
     pub note_offs: u32,
 }
 
+crate::with_setters!(impl TrackSample {
+    with_sounding => sounding: bool,
+    with_key => key: u8,
+    with_volume => volume: u8,
+    with_note_ons => note_ons: u32,
+    with_chord_len => chord_len: u8,
+    with_chord_pcs => chord_pcs: u16,
+    with_note_offs => note_offs: u32,
+});
+
 /// 1 トラックの表示用の値。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct TrackView {
     /// 大きさ（0〜1。上がるときは即座、落ちるときは滑らか）。
     pub level: f32,
@@ -64,6 +76,18 @@ pub struct TrackView {
     /// 音が出なくなってからの経過（秒）。休符で立ち止まる動きに使う。音が出ている間は 0。
     pub rest_secs: f32,
 }
+
+crate::with_setters!(impl TrackView {
+    with_level => level: f32,
+    with_hit => hit: f32,
+    with_key => key: u8,
+    with_sounding => sounding: bool,
+    with_jump => jump: i8,
+    with_chord_len => chord_len: u8,
+    with_chord_pcs => chord_pcs: u16,
+    with_release => release: f32,
+    with_rest_secs => rest_secs: f32,
+});
 
 /// 全トラックの表示の状態。
 #[derive(Debug, Clone, Default)]

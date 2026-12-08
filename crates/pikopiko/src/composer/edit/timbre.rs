@@ -29,6 +29,7 @@ pub enum TimbreTarget {
 
 /// 置き場所と、今の音色。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Timbre {
     pub target: TimbreTarget,
     /// 今の音色 `@n`（なければ `None`）。トラックは頭で呼ぶマクロの値の上に自分の値を重ねたもの。

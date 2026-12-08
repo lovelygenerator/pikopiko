@@ -56,6 +56,9 @@ fn no_text_is_left_for_comments_that_are_gone() {
     if cfg!(feature = "sfx") {
         sources.push(include_str!("../../locales/synths-sfx-en.ftl"));
     }
+    if cfg!(feature = "fm4") {
+        sources.push(include_str!("../../locales/synths-fm4-en.ftl"));
+    }
     let mut want: Vec<String> = Vec::new();
     for spec in specs() {
         for f in spec.tone_files {
@@ -107,11 +110,7 @@ fn file_text_swaps_only_the_comment_lines() {
 /// 表を持たない音源（文がない）では本文がそのまま返る。
 #[test]
 fn file_text_keeps_lines_without_text() {
-    let f = ToneFile {
-        name: "nothing",
-        kind: None,
-        text: "; そのまま\n$x = @0\n",
-    };
+    let f = ToneFile::new("nothing", "; そのまま\n$x = @0\n");
     let spec = &pikopiko::synth::BASIC;
     assert_eq!(library::file_text(spec, &f, "en"), f.text);
 }

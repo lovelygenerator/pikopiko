@@ -89,12 +89,10 @@ fn compile_watched(
     Vec<std::path::PathBuf>,
 ) {
     let files = pikopiko::player::watch::WatchedFiles::beside(path);
-    let opts = CompileOptions {
-        dialect: o.dialect,
-        synths: pikopiko::synth::all(),
-        include: Some(&files),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default()
+        .with_dialect(o.dialect)
+        .with_synths(pikopiko::synth::all())
+        .with_include(Some(&files));
     let (song, diags) = compile_with(src, &opts);
     let mut paths = vec![std::path::PathBuf::from(path)];
     paths.extend(files.paths());
@@ -106,10 +104,7 @@ pub(super) fn play_device(
     song: &std::sync::Arc<pikopiko::Song>,
     o: &Opts,
 ) -> Result<ExitCode, String> {
-    let opts = pikopiko::output::OutputOptions {
-        buffer_frames: o.buffer,
-        ..Default::default()
-    };
+    let opts = pikopiko::output::OutputOptions::default().with_buffer_frames(o.buffer);
     let mut out = pikopiko::output::Output::open(&opts)
         .map_err(|e| ta("cli-err-audio", &[("error", err_text(&e).into())]))?;
     let p = prepare_player(song, out.sample_rate(), o)?;
@@ -133,7 +128,7 @@ pub(super) fn play_device(
             &[
                 ("secs", format!("{len:.2}").into()),
                 ("rate", out.sample_rate().to_string().into()),
-                ("synth", song.synth.name.as_str().into()),
+                ("synth", song.primary_synth().name.as_str().into()),
                 ("mode", mode.into()),
                 ("buffer", buffer.into()),
             ]
@@ -161,10 +156,7 @@ fn watch_device(
     use pikopiko::player::watch::{resume_tick, Watcher};
     use std::time::Duration;
     const FADE: Duration = Duration::from_millis(30);
-    let opts = pikopiko::output::OutputOptions {
-        buffer_frames: o.buffer,
-        ..Default::default()
-    };
+    let opts = pikopiko::output::OutputOptions::default().with_buffer_frames(o.buffer);
     let mut out = pikopiko::output::Output::open(&opts)
         .map_err(|e| ta("cli-err-audio", &[("error", err_text(&e).into())]))?;
     let rate = out.sample_rate();

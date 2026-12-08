@@ -60,6 +60,7 @@ pub const NOTICE_CAPACITY: usize = 128;
 
 /// [`PikoSoundData`] の設定。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PikoSoundSettings {
     /// 音量（kira の値。トゥイーンやモジュレータも使える）。
     pub volume: Value<Decibels>,
@@ -72,6 +73,14 @@ pub struct PikoSoundSettings {
     /// ループで戻る回数の上限（`None` なら無限）。
     pub loop_limit: Option<u32>,
 }
+
+pikopiko_runtime::with_setters!(impl PikoSoundSettings {
+    with_volume => volume: Value<Decibels>,
+    with_panning => panning: Value<Panning>,
+    with_fade_in_tween => fade_in_tween: Option<Tween>,
+    with_looping => looping: bool,
+    with_loop_limit => loop_limit: Option<u32>,
+});
 
 impl Default for PikoSoundSettings {
     fn default() -> Self {

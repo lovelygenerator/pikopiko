@@ -12,6 +12,7 @@ use super::*;
 
 /// トラック 1 つの、いまの発音の状態。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TrackActivity {
     /// 音を鳴らしている（離していない、または余韻の途中）。ミュートされていれば `false`。
     pub sounding: bool,

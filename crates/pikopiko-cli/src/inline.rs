@@ -6,6 +6,7 @@
 
 /// 文字列にする書き方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Inline {
     Hex,
     Base64,

@@ -14,6 +14,8 @@ Choose the synth to play with `#synth` at the top of the song. If nothing is wri
 | `2a03` | The APU of the Famicom / NES (Ricoh 2A03. No DPCM). 2 pulse, 1 triangle, 1 noise, with sweep ([2A03](#2a03)). Aliases `apu`, `nes`, `famicom`. Available with the `apu2a03` feature of `pikopiko`, or the `apu2a03` feature of the CLI and MCP (on by default) |
 | `scc` | Konami SCC (an MSX cartridge). A 5-channel wave-memory synth whose waveforms you can make with `@wave` ([SCC](#scc)). Available with the `scc` feature of `pikopiko`, or the `scc` feature of the CLI and MCP (on by default) |
 | `dmg` | The APU of the Game Boy (DMG). 2 pulse (A has sweep), 1 wave memory, 1 noise ([Game Boy (dmg)](#game-boy-dmg)). Aliases `gameboy`, `gb`. Available with the `dmg` feature of `pikopiko`, or the `dmg` feature of the CLI and MCP (on by default) |
+| `fm4` | 4-operator FM synth for 16-bit games (a fictional chip). 6 FM channels, the usual 8 FM algorithms and envelopes, and 8 built-in tones ([FM4](#fm4)). Available with the `fm4` feature of `pikopiko`, or the `fm4` feature of the CLI and MCP (on by default) |
+| `pcm` | 8-bit PCM synth that plays recordings. 4 channels; `@0`–`@7` choose a `#sample` recording, and the key changes the playback speed ([PCM](#pcm)). Available with the `pcm` feature of `pikopiko`, or the `pcm` feature of the CLI and MCP (on by default) |
 | `va` | An extension synth (optional). A virtual-analog synth (imitating an analog synthesizer). For synth music such as trance. Available with the `va` feature of `pikopiko`, or the `va` feature of the CLI and MCP (on by default) ([The `va` extension synth](06-va.md)) |
 | `sfx` | A sound-effect synth (optional). Plays retro (8-bit style) sound effects once, from sfxr-style parameters. Available with the `sfx` feature of `pikopiko`, or the `sfx` feature of the CLI and MCP (on by default) ([Sound-effect synth sfx (retro)](07-sfx.md#sound-effect-synth-sfx-retro)) |
 | `sfx-hd` | A sound-effect synth (optional). Plays modern sound effects once, from a patch of 4 stacked layers. Available with the `sfx-hd` feature of `pikopiko`, or the `sfx-hd` feature of the CLI and MCP (on by default) ([Sound-effect synth sfx-hd (modern)](07-sfx.md#sound-effect-synth-sfx-hd-modern)) |
@@ -30,8 +32,8 @@ For a song that has `#synth`, `Player::new()` and `render_to_vec()` use that syn
 
 ```rust
 let song = pikopiko::compile("#synth ay\nA t150 o5 l8 cdefgab>c")?;
-assert_eq!(song.synth.name, "ay-3-8912");          // an alias is turned into the official name
-assert_eq!(song.synth.get("clock"), Some("1773400")); // omitted options are filled with defaults
+assert_eq!(song.primary_synth().name, "ay-3-8912");          // an alias is turned into the official name
+assert_eq!(song.primary_synth().get("clock"), Some("1773400")); // omitted options are filled with defaults
 let mut player = pikopiko::Player::new(std::sync::Arc::new(song), 48_000);
 ```
 
@@ -103,6 +105,23 @@ C @1 %dly=20 l16 [c r]4
 - No limiter is applied (as before). Played through the game-wide mixer, its limiter applies once at the end.
 - In the binary for microcontrollers (`build`), mixer values and buses are not used; the synth mixes the channels itself.
 
+### Combining synths (PC)
+
+Give `#synth` a range of track names to combine up to four synths in one song (chapter 8 of the grammar). Use it for real-hardware pairs such as an FM chip with a PSG, or to play chip sounds and `va` in the same song.
+
+```text
+#synth ay A-C
+#synth va D
+A t140 o5 l8 c e g e
+D @1 o3 l2 c g
+```
+
+- The first name of a range is that synth's channel 0 (`D` above is the first channel of `va`). Write `%` and `@` for the track's own synth.
+- Nothing changes on the playing side: `pikopiko::synth::player`, `Player::new`, and the `render` functions build the song's synths and bundle them (`pikopiko::synth::create_for_song`, built on the runtime's `pikopiko_runtime::rack::Rack`). Different latencies (such as `va`'s look-ahead limiter) are aligned.
+- The song tells you its synths through `Song::synths` (the list) and `Song::track_synths` (each track's synth index). A song with one synth still has exactly one, available as `Song::primary_synth`.
+- For now, songs that combine synths cannot use `#bus` or `#out`, cannot be converted to VGM, and cannot use sound-effect interruption. They can be built into the microcontroller binary (`build`); see [Playing songs that combine synths](08-embedded.md#playing-songs-that-combine-synths).
+- Each synth applies its own final processing (limiter and so on) before the outputs are added, so balance them with each track's `v` and `%mix.trim`.
+
 ## AY-3-8912 / YM2149
 
 ### Writing for the AY-3-8912
@@ -144,7 +163,86 @@ let frame = ay.next(0b111);  // one frame
 ```
 
 - Writing to R13 restarts the envelope from the beginning, as on real hardware. R14 and R15 (the I/O ports) only hold values.
-- `AyConfig { variant, clock_hz, pan }` decides the clock and stereo placement. The default clock is `pikopiko_runtime::synth::ay::DEFAULT_CLOCK_HZ` (1,773,400 Hz).
+- Start from `AyConfig::ay()` (`AyConfig::ym()` for YM2149) and chain `with_clock_hz` and `with_pan` to decide the clock and stereo placement. The default clock is `pikopiko_runtime::synth::ay::DEFAULT_CLOCK_HZ` (1,773,400 Hz).
+
+## FM4
+
+An FM synth for 16-bit 2D games (a fictional chip). It has 6 FM channels (tracks A to F), each with 4 operators. The parameter layout, the 8 algorithms and the envelopes follow the usual FM-chip conventions (the OPN family). It has no PSG; to build a hardware-like setup, combine it with ranged `#synth` lines ([Combining synths](#combining-synths-pc)).
+
+```text
+#synth fm4 A-F
+#synth sn76489 G-J
+A t140 @2 o2 l8 [c c >c< c]4
+B @1 o4 l4 [e g >c< g]2
+G v9 o6 l16 [c e g >c<]8
+```
+
+- Built-in tones: `@0` sine, `@1` electric piano, `@2` bass, `@3` brass, `@4` bell, `@5` organ, `@6` strings, `@7` lead.
+- Volume `v` (0–15) changes only the carriers (3 dB per step; `v0` is silent).
+- Pitch is quantized by an 11-bit F-number and a 3-bit block (clock via `clock=`, default 8000000).
+- Parameters: `%pan` (0–16), `%lfo` (LFO speed for the whole synth; 0 = off, 1–8 = about 4–72 Hz), `%ams` (volume wobble depth 0–3; only operators whose AM is 1 wobble), `%pms` (pitch wobble depth 0–7, up to 80 cents), `%bits` (output resolution of the whole synth, 9–14 bits; 9 is coarse like a hardware DAC). On a PC, the track mixer values (`%fader` and so on) work as with the other chip synths.
+- The engine is `synth::fm4::Fm4Synth` in `pikopiko-runtime` (`fm4` feature, `no_std`, no heap, integer-only). `load_patch` loads any tone (`Patch`: algorithm, feedback, and AR, DR, SR, RR, SL, TL, KS, ML, DT, AM for each of the 4 operators).
+- Make your own patch with `@fm name = …` and use it with `@fm name` in a track. The values are the algorithm, the feedback and, for each of the 4 operators, `AR DR SR RR SL TL KS ML DT AM` (42 values in all; `/` is a separator and may be left out).
+
+```text
+#synth fm4
+@fm bell = 4 5 / 31 10 0 7 4 30 0 2 3 0 / 31 12 2 6 5 0 0 1 3 0 / 31 10 0 7 4 30 0 7 3 0 / 31 14 3 6 6 0 0 1 3 0
+A t120 @fm bell o5 l8 c e g >c
+```
+
+- LFO example: `A %lfo=5 %pms=4 @6 o4 c1` (a light vibrato on the strings; `%pms=6` for a clear wobble). `%lfo` is a whole-synth value, so writing it on any track affects every channel.
+- Tone library: load it with `#include "@fm4/bass"` and call `$fm4_bass` (`@fm4/drums` loads the drums, `@fm4/all` everything). The built-in `@1`–`@7` have the same values as the tones of the same name, so they also serve as examples of `@fm` values.
+
+| File | Tones |
+| --- | --- |
+| `@fm4/lead` | `fm4_lead`, `fm4_square_lead`, `fm4_organ` |
+| `@fm4/pluck` | `fm4_epiano`, `fm4_clav` |
+| `@fm4/bell` | `fm4_bell`, `fm4_glock` |
+| `@fm4/bass` | `fm4_bass`, `fm4_sub_bass` |
+| `@fm4/brass` | `fm4_brass`, `fm4_syn_brass` |
+| `@fm4/strings` | `fm4_strings` |
+| `@fm4/kick` | `fm4_kick` |
+| `@fm4/snare` | `fm4_snare` |
+| `@fm4/tom` | `fm4_tom` |
+
+```text
+#synth fm4
+#include "@fm4/all"
+A t140 $fm4_bass o2 l8 [c c >c< c]4
+B $fm4_epiano o4 l4 [e g >c< g]2
+C $fm4_kick o1 l4 [a $fm4_snare a $fm4_kick]4
+```
+
+- A note played while the previous one is still releasing continues the waveform where it was and reaches full level at the fastest rate instead of jumping (no clicks). A note played from silence always starts the same way.
+- A sample song that combines synths is `crates/pikopiko/songs/fm4/demo_16bit_stage.mml` (140 BPM, 32 bars, about 55 seconds; bass, lead, chords and brass on `fm4`, arpeggio and counter-melody on `sn76489`, and drums from the built-in `pcm` kit). The volumes are set with `v` so that the three synths sound about equally loud and do not clip where they overlap.
+- Feedback 7 is noisy and sounds like distortion. An `@fm` written in the song with feedback 7 gets warning W0123 (ignore it when you want noise on purpose, as the library snare does). For songs that combine synths and raise the volume, `pikopiko check --peak` also checks for clipping (W0124).
+- Not yet available: SSG-EG and per-operator pitches on channel 3.
+
+## PCM
+
+A synth that plays recordings (WAV) at 8 bits. 4 channels (tracks A to D). It adds sounds that are hard to make with FM or a PSG, such as 16-bit era drums (hi-hats, kicks that drop in pitch, snares). It sounds the same on a microcontroller (integer playback, no heap).
+
+```text
+#synth fm4 A-F
+#synth pcm G-H
+#sample 0 "@pcm/kick"
+#sample 1 "@pcm/snare"
+#sample 2 "@pcm/hat"
+A t140 @2 o2 l8 [c c >c< c]4
+G @0 l4 [c @1 c @0 c @1 c]4
+H @2 l8 [c c c c c c c c]4
+```
+
+- Built-in drum kit: without any WAV, `#sample 0 "@pcm/kick"` and the like just work. There are 8: `kick`, `snare`, `hat` (closed hi-hat), `open_hat`, `clap`, `tom` (play it at different pitches), `crash` and `rim`. They are synthesized sounds, converted and embedded in the binary in the same way as your own WAV files.
+- Load your own recordings with `#sample slot "path" [root key]`, and choose slots 0–7 with `@0`–`@7`. A slot without `#sample` plays nothing (warning W0115).
+- When the synth is created, each recording is converted to mono, without DC, at the `rate=` speed (default 16000 Hz, 8000–32000), and to 8 bits. A recording is up to 65535 samples (about 4 seconds at 16 kHz); the rest is cut off.
+- The key changes the playback speed (the root key (default `o4 c`) plays at the original speed, an octave up at twice the speed). Play drums at the root key to hear them as recorded.
+- Volume `v` (0–15) is 2 dB per step; `v0` is silent.
+- Loops: write loop points in samples of the original WAV, as in `#sample 0 "pad.wav" 60 loop=4410,8820`, and the loop repeats while the note is held (`loop=4410` loops to the end, `loop=off` does not loop). Without it, a loop written in the WAV (`smpl` chunk) is used. On release it fades out over `%release` (ms).
+- Parameters: `%pan` (0–16), `%oneshot` (1 = play to the end (default, for drums), 0 = stop when the note is released), `%interp` (0 = no interpolation between samples (default, coarse 8-bit feel), 1 = linear), `%release` (fade-out length on release, ms, 0–2000; 0 is about 1 ms; applies to looping recordings and `%oneshot=0`). When a note stops, and when a channel is played again, the previous sound fades out in about 1 ms (no clicks).
+- The engine is `synth::pcm::PcmSynth` in `pikopiko-runtime` (`pcm` feature, `no_std`, no heap). It borrows the recording table (a byte string). You can build the table with `pikopiko::synth::pcm::bank_bytes` in the main crate.
+- The event-stream binary made by `pikopiko build` (for microcontrollers) includes the recordings. On a microcontroller, lend the recording table from `Sequencer::pcm_bank_of(synth number)` (or `pcm_bank()` with a single `pcm`) to `PcmSynth::new` (no copy). There is one recording table per `pcm` synth, each up to 1 MB. Sound effects play with the recording table of the BGM.
+- When combining two `pcm` synths, point each recording at its synth by one of its tracks, as in `#sample 0 "kick.wav" on=G` (without `on=` it goes to every synth).
 
 ## SN76489
 
@@ -243,10 +341,10 @@ To play on a microcontroller, see [Playing on microcontrollers and Wasm](08-embe
 
 ## Adding your own synth (Synth)
 
-You can add a synth from the calling crate (a game, say). Prepare a `Synth` (the entity that makes sound) and a `SynthSpec` (a description for checking), and pass them to `CompileOptions::synths` together with the list of synths (`synth::ALL`). Build the `Player` with `Player::with_spec` (for the mixer and kira, pass that `Player` with `play_player` and the like). For pre-rendering, use `render_to_vec_with(&song, sr, (MY_SYNTH.create)(&song.synth, sr, number of tracks))`.
+You can add a synth from the calling crate (a game, say). Prepare a `Synth` (the entity that makes sound) and a `SynthSpec` (a description for checking), and pass them to `CompileOptions::synths` together with the list of synths (`synth::ALL`). Build the `Player` with `Player::with_spec` (for the mixer and kira, pass that `Player` with `play_player` and the like). For pre-rendering, use `render_to_vec_with(&song, sr, (MY_SYNTH.create)(song.primary_synth(), sr, number of tracks))`.
 
 ```rust
-use pikopiko::synth::{self, ParamInfo, Scope, Synth, SynthConfig, SynthSpec, ToneInfo};
+use pikopiko::synth::{self, ParamInfo, Synth, SynthConfig, SynthSpec, ToneInfo};
 use pikopiko::text::{Catalog, Seg};
 
 /// A synth with only pulse waves. One note per channel (= track).
@@ -330,50 +428,28 @@ impl Synth for MySynth {
 }
 
 /// Description text (shown in `pikopiko synths` and the MCP `list_synths`). The keys have the form of `synth::text_key`.
-/// If you show no text, `texts: &[]` is fine.
+/// If you show no text, leave out `with_texts`. Sort the entries by key (otherwise compilation stops).
 static TEXTS: [Catalog; 2] = [
-    Catalog {
-        lang: "en",
-        entries: &[
+    Catalog::new(
+        "en",
+        &[
             ("synth-mysynth", &[Seg::Lit("My pulse synth")]),
             ("synth-mysynth-param-duty", &[Seg::Lit("Duty cycle")]),
         ],
-    },
-    Catalog {
-        lang: "ja",
-        entries: &[
+    ),
+    Catalog::new(
+        "ja",
+        &[
             ("synth-mysynth", &[Seg::Lit("自作の矩形波の音源")]),
             ("synth-mysynth-param-duty", &[Seg::Lit("デューティ比")]),
         ],
-    },
+    ),
 ];
 
-static MY_SYNTH: SynthSpec = SynthSpec {
-    name: "mysynth",
-    aliases: &[],
-    texts: &TEXTS,
-    max_tracks: 4,
-    polyphony: 1, // with 2 or more, chords 'c e g' can be written (implement chord_on)
-    tones: &[ToneInfo { id: 0 }],
-    default_tone: 0,
-    unpitched_tones: &[],
-    duty_tones: false,
-    wave_memory: false,
-    params: &[ParamInfo {
-        name: "duty",
-        min: 0,
-        max: 3,
-        default: 2,
-        scope: Scope::Track,
-    }],
-    options: &[],
-    presets: &[],
-    knobs: &[],            // rough knobs (brightness and so on). Empty if none
-    tone_files: &[],       // built-in tone libraries (read with `#include "@synth/name"`). Empty if none
-    check_sample: None,    // the hook that checks a `#sample` recording. `None` if none
-    check_wavetable: None, // the hook that checks a `#wavetable` table. `None` if none
-    key_range: |_| (24, 108),
-    create: |_cfg: &SynthConfig, sample_rate, channels| {
+static MY_SYNTH: SynthSpec = SynthSpec::new(
+    "mysynth",
+    4, // the maximum number of tracks (= channels)
+    |_cfg: &SynthConfig, sample_rate, channels| {
         let mut s = MySynth {
             sample_rate: sample_rate as f32,
             ch: vec![Channel::default(); channels],
@@ -381,16 +457,20 @@ static MY_SYNTH: SynthSpec = SynthSpec {
         s.reset();
         Box::new(s)
     },
-};
+)
+.with_texts(&TEXTS)
+.with_tones(&[ToneInfo::new(0)], 0) // the tone list and the default tone
+.with_params(&[ParamInfo::new("duty", 0, 3, 2)]) // name, min, max, default. Add .with_scope(Scope::Synth) for synth-wide
+.with_key_range(|_| (24, 108));
+// Others include with_polyphony (2 or more allows chords 'c e g'; implement chord_on), with_knobs
+// (rough knobs), with_tone_files (built-in tone libraries) and with_check_sample (checks `#sample`
+// recordings). Items left out keep the defaults of SynthSpec::new
 
 fn play() -> pikopiko::Player {
     // add to the built-in synths and the synths added by features (synth::ALL)
     let mut synths: Vec<&SynthSpec> = synth::ALL.to_vec();
     synths.push(&MY_SYNTH);
-    let opts = pikopiko::CompileOptions {
-        synths: &synths,
-        ..Default::default()
-    };
+    let opts = pikopiko::CompileOptions::default().with_synths(&synths);
     let (song, diags) =
         pikopiko::compile_with("#synth mysynth\nA t150 %duty=1 o5 l8 c e g >c", &opts);
     assert!(diags.is_empty(), "{diags:?}");
@@ -418,7 +498,7 @@ Entry points for a person to adjust, on a screen such as an editor, the tones of
 - **Where tones live**: `pikopiko::composer::edit::timbres(src, &opts)` returns macro definitions (a `$name = …` that contains no notes but contains `@n` or `%`) and the head of a track (the `@n`, `%` and `$name` before the first note, rest, chord, loop and so on). It also holds the current tone `tone` and `params` (for a track, its own values layered over the values of the macros called at its head) and the called macros `macros`. Definitions read by `#include` are not included.
 - **Rewriting values**: `edit::set_timbre_params(src, &target, &[("cutoff", 80)], &opts)`. If the place has the same name, the last one is rewritten, and if not it is added at the end of the place (writing it in a track overrides the value of the macro it calls). A `%cutoff=100,2` that moves over time is not rewritten.
 - **Swapping in a candidate**: `edit::replace_timbre(src, &target, preset.body, &opts)`. It removes the `@n`, `%` and `$name` of the place and puts the new content at the first position (things in between such as `o4` and `v12` are kept).
-- **Rough knobs**: `SynthSpec::knobs` (`Knob`). A knob holds the parameters it moves and the change per step, and `knob.values(spec, step, &current values)` returns the new values (the step is relative, from -`KNOB_STEPS` to +`KNOB_STEPS`, stopping at the ends of the parameter's range). The display name and description are `knob_label` and `knob_description` (the keys are `synth-<synth>-knob-<name>` and `…-help`). A custom synth can also use the same screen if you list them in `knobs` (`&[]` if none).
+- **Rough knobs**: `SynthSpec::knobs` (`Knob`). A knob holds the parameters it moves and the change per step, and `knob.values(spec, step, &current values)` returns the new values (the step is relative, from -`KNOB_STEPS` to +`KNOB_STEPS`, stopping at the ends of the parameter's range). The display name and description are `knob_label` and `knob_description` (the keys are `synth-<synth>-knob-<name>` and `…-help`). A custom synth can also use the same screen if you pass them with `SynthSpec::with_knobs`.
 
 If the original text or the rewritten result has errors, the diagnostics are returned as `Err` (such as an out-of-range value).
 

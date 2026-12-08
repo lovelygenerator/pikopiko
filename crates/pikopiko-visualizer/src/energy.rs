@@ -16,6 +16,7 @@ const LOUDNESS_HIGH: f32 = -10.0;
 
 /// エネルギーの混ぜ方と速さ。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct EnergyConfig {
     /// 上がるときの時定数（秒）。
     pub attack: f32,
@@ -30,6 +31,15 @@ pub struct EnergyConfig {
     /// 低音の脈動（[`Frame::pulse`]）の重み。
     pub w_pulse: f32,
 }
+
+crate::with_setters!(impl EnergyConfig {
+    with_attack => attack: f32,
+    with_release => release: f32,
+    with_w_loudness => w_loudness: f32,
+    with_w_flux => w_flux: f32,
+    with_w_brightness => w_brightness: f32,
+    with_w_pulse => w_pulse: f32,
+});
 
 impl Default for EnergyConfig {
     fn default() -> Self {
@@ -46,6 +56,7 @@ impl Default for EnergyConfig {
 
 /// [`Energy::update`] に渡す入力（どれも 0〜1。範囲外・NaN は端に止める・0 にする）。
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[non_exhaustive]
 pub struct EnergyInput {
     /// 短期ラウドネスの位置（[`lufs_fraction`]）。
     pub loudness: f32,
@@ -56,6 +67,13 @@ pub struct EnergyInput {
     /// 低音の脈動。
     pub pulse: f32,
 }
+
+crate::with_setters!(impl EnergyInput {
+    with_loudness => loudness: f32,
+    with_flux => flux: f32,
+    with_brightness => brightness: f32,
+    with_pulse => pulse: f32,
+});
 
 /// 演奏中の音から求めるエネルギー（0〜1）。
 #[derive(Debug, Clone)]

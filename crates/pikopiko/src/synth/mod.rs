@@ -17,7 +17,7 @@
 //! - [`derived`]：定義から作る音源（既存の音源の上にチャンネル数・音色・パラメータの範囲を絞った型紙）。
 //! - `registry`：音源の一覧（[`BUILTIN`]・[`ALL`]）と、一覧から選んで解析・再生・書き出しする口。
 //! - [`tones`]：音色集（[`ToneFile`]、音色の一覧と探し方、測る口、利用者の音色集）。
-//! - 音源の実体：`ay`・`basic`・`buzzer`（内蔵）と、機能で入る `sn76489`・`apu2a03`・`scc`・`dmg`・`sfx`・`sfx_hd`・`va`。
+//! - 音源の実体：`ay`・`basic`・`buzzer`（内蔵）と、機能で入る `sn76489`・`apu2a03`・`scc`・`dmg`・`fm4`・`pcm`・`sfx`・`sfx_hd`・`va`。
 
 /// チップの音源の `SynthSpec::params`：ミキサーを組み込むビルドでは、音源の一覧の後ろにトラックのミキサーの
 /// パラメータを並べる（`chipmix`）。組み込まないビルドでは音源の一覧のまま。
@@ -65,6 +65,15 @@ mod spec;
 pub(crate) use spec::is_mixer_param;
 pub mod text_key;
 pub mod tones;
+// WAV の読み取り（録音を使う音源が共有する）
+#[cfg(any(feature = "va", feature = "pcm"))]
+pub(crate) mod wavfile;
+// 音源 `fm4`（16 ビット機向けの 4 オペレーター FM 音源）
+#[cfg(feature = "fm4")]
+pub mod fm4;
+// 音源 `pcm`（録音を鳴らす 8 ビットの PCM 音源）
+#[cfg(feature = "pcm")]
+pub mod pcm;
 // 音源 `sn76489`（TI SN76489）
 #[cfg(feature = "sn76489")]
 pub mod sn76489;
@@ -97,12 +106,13 @@ pub use pikopiko_runtime::synth::buzzer::{BuzzerConfig, BuzzerSynth, Duty, Tone}
 pub use pikopiko_runtime::Synth;
 
 pub use config::{
-    SampleAsset, SynthConfig, WavetableAsset, WavetableSource, SAMPLE_SLOTS, WAVETABLE_EXTRACT_MAX,
-    WAVETABLE_MEMORY_LIMIT, WAVETABLE_SLOTS,
+    SampleAsset, SampleLoop, SynthConfig, WavetableAsset, WavetableSource, SAMPLE_SLOTS,
+    WAVETABLE_EXTRACT_MAX, WAVETABLE_MEMORY_LIMIT, WAVETABLE_SLOTS,
 };
 pub use knob::{Knob, KNOB_STEPS};
 pub use registry::{
-    all, compile, create, create_builtin, find, options, player, render, ALL, BUILTIN,
+    all, compile, create, create_builtin, create_for_song, find, options, player, render, ALL,
+    BUILTIN,
 };
 pub use spec::{
     CheckSample, CheckWavetable, OptionInfo, OptionKind, ParamInfo, Scope, SynthPreset, SynthSpec,

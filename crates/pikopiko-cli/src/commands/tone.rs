@@ -11,8 +11,10 @@
 //!
 //! 音色のファイルの最後の行に `@n %…` の並び（`$名前 = …` のマクロの行でもよい）を書く。その前に、
 //! 音色が使う定義（`@env 名前 = …` など。`basic`・AY の音色は定義を名前で呼ぶ）や `#include` の行を
-//! 置ける。音色集の音色は `$名前` だけでよい（読み込みの行は足す。`synth::tones::includes_for`）。
-//! 空の行・`;` で始まる行・`#include` 以外の `#` で始まる行（`#synth` は `--synth` で選ぶ）は飛ばす。
+//! 置ける。`pcm` の録音を選ぶ `#sample` の行も置ける（パスは音色のファイルのフォルダーから。
+//! 組み込みのドラムキット `"@pcm/kick"` はファイルなしで読める）。音色集の音色は `$名前` だけでよい
+//! （読み込みの行は足す。`synth::tones::includes_for`）。空の行・`;` で始まる行・`#include`・`#sample`
+//! 以外の `#` で始まる行（`#synth` は `--synth` で選ぶ）は飛ばす。
 //!
 //! 時間の動き・クリックも出す。`--alias` で折り返し雑音も測る（試聴を 4 倍のレートでも鳴らすので重い）。
 //!
@@ -23,7 +25,7 @@
 
 use super::*;
 use pikopiko::report::tone::{self, AuditionOptions, Category, ToneMetrics};
-use pikopiko_cli::reference::{self, Cut, ReferenceError, WavError};
+use pikopiko_cli::reference::{self, Cut};
 
 /// 試聴の音を書き出すサンプルレート。
 const RATE: u32 = 44_100;
@@ -37,6 +39,8 @@ pub(crate) struct ToneArgs<'a> {
     pub category: &'a str,
     /// 音色のファイルの中身（`None` なら参照音だけを測る）。
     pub src: Option<&'a str>,
+    /// 音色のファイルのパス（`#sample` の録音をそのフォルダーから読む。標準入力なら今いるフォルダー）。
+    pub file: Option<&'a str>,
     pub synth: Option<&'a str>,
     pub out: Option<&'a str>,
     pub json: bool,
@@ -90,7 +94,7 @@ pub(crate) fn tone(args: ToneArgs<'_>) -> Result<ExitCode, String> {
         .filter(|l| {
             !l.is_empty()
                 && !l.starts_with(';')
-                && (!l.starts_with('#') || l.starts_with("#include"))
+                && (!l.starts_with('#') || l.starts_with("#include") || l.starts_with("#sample"))
         })
         .collect();
     let timbre = timbre.join("\n");
@@ -100,7 +104,15 @@ pub(crate) fn tone(args: ToneArgs<'_>) -> Result<ExitCode, String> {
         Some(spec) => pikopiko::synth::tones::audition_mml_for(spec, cat, &timbre),
         None => tone::audition_mml(cat, synth, &timbre),
     };
-    let (song, diags) = pikopiko::synth::compile(&mml);
+    // `#sample` の録音は音色のファイルのフォルダーから（標準入力なら今いるフォルダーから）読む
+    let files = match args.file {
+        Some(p) if p != "-" => pikopiko::compiler::include::Files::beside(p),
+        _ => pikopiko::compiler::include::Files::new("."),
+    };
+    let opts = pikopiko::CompileOptions::default()
+        .with_synths(pikopiko::synth::all())
+        .with_include(Some(&files));
+    let (song, diags) = pikopiko::compile_with(&mml, &opts);
     let Some(song) = song else {
         print_diagnostics(&mml, "<tone>", &diags);
         return Ok(ExitCode::from(1));
@@ -111,14 +123,9 @@ pub(crate) fn tone(args: ToneArgs<'_>) -> Result<ExitCode, String> {
         pikopiko::synth::tones::compare(&mut report, spec, RATE, SIMILAR);
     }
     if let Some(path) = args.out {
-        use pikopiko_cli::audio_file::{encode, AudioFormat, EncodeError};
-        let bytes = encode(&report.samples, RATE, AudioFormat::from_path(path)).map_err(|e| {
-            let key = match e {
-                EncodeError::Mp3Unavailable => "cli-err-mp3-unavailable",
-                EncodeError::Mp3Failed => "cli-err-mp3-failed",
-            };
-            ta(key, &[("path", path.into())])
-        })?;
+        use pikopiko_cli::audio_file::{encode, AudioFormat};
+        let bytes = encode(&report.samples, RATE, AudioFormat::from_path(path))
+            .map_err(|e| ta(&format!("cli-err-{}", e.key()), &[("path", path.into())]))?;
         std::fs::write(path, bytes).map_err(|e| write_error(path, e))?;
     }
     let comparison = reference
@@ -236,23 +243,14 @@ fn read_reference(r: &ToneReference) -> Result<ToneMetrics, String> {
             &[("path", path.into()), ("error", i18n().io_error(&e).into())],
         )
     })?;
-    reference::measure_reference(&bytes, &r.cut).map_err(|e| match e {
-        ReferenceError::Wav(WavError::NotWav) => {
-            ta("cli-err-ref-not-wav", &[("path", path.into())])
-        }
-        ReferenceError::Wav(WavError::Truncated) => {
-            ta("cli-err-ref-truncated", &[("path", path.into())])
-        }
-        ReferenceError::Wav(WavError::Unsupported { format, bits }) => ta(
-            "cli-err-ref-unsupported",
-            &[
-                ("path", path.into()),
-                ("format", format.to_string().into()),
-                ("bits", bits.to_string().into()),
-            ],
-        ),
-        ReferenceError::BadNote(n) => ta("cli-err-ref-note", &[("note", n.into())]),
-        ReferenceError::BadRange => t("cli-err-ref-range"),
+    reference::measure_reference(&bytes, &r.cut).map_err(|e| {
+        let (key, vals) = e.parts();
+        let mut args: Vec<(&str, Arg)> = vals
+            .iter()
+            .map(|(k, v)| (*k, Arg::from(v.as_str())))
+            .collect();
+        args.push(("path", path.into()));
+        ta(&format!("cli-err-ref-{key}"), &args)
     })
 }
 

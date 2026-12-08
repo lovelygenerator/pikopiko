@@ -45,7 +45,7 @@ fn run(ops: &[Op]) -> Ran {
     p.handle(Command::SetNotify(NoticeMask::ALL));
     let mut seq = Sequencer::<3>::new(&bytes, SR).unwrap();
     seq.set_notify(NoticeMask::ALL);
-    let mut synth = create_builtin(&song.synth, SR, song.tracks.len());
+    let mut synth = create_builtin(song.primary_synth(), SR, song.tracks.len());
     let (mut a, mut b) = (Vec::new(), Vec::new());
     let (mut na, mut nb) = (Vec::new(), Vec::new());
     for op in ops {
@@ -269,7 +269,7 @@ fn runtime_interrupt_keeps_sfx_across_a_bgm_loop() {
 
     let bgm_bin = encode(&bgm).unwrap();
     let fx_bin = encode(&fx).unwrap();
-    let mut synth = create_builtin(&bgm.synth, SR, 3);
+    let mut synth = create_builtin(bgm.primary_synth(), SR, 3);
     let mut seq = Sequencer::<3>::new(&bgm_bin, SR).unwrap();
     seq.set_looping(true);
     let mut fx_seq = Sequencer::<1>::new(&fx_bin, SR).unwrap();

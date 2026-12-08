@@ -43,3 +43,9 @@ pub const BUZZER_FILES: &[ToneFile] = tone_files!("buzzer": "lead", "bass"; "all
 /// AY-3-8912 の音色集のファイル（一覧に出す順）。YM2149 の曲でも `@ay/…` で読める（波形と
 /// エンベロープの作りが同じなので、同じ音色がそのまま使える）。
 pub const AY_FILES: &[ToneFile] = tone_files!("ay": "lead", "pluck", "bell", "bass", "kick", "snare", "hat", "crash", "tom"; "drums", "all");
+
+/// `fm4` の音色集のファイル（一覧に出す順）。音色は `@fm` の定義と、それを呼ぶマクロ（`@vib`・`@arp`・
+/// `@detune` も `off` にする）。単音の音源なので、和音で測る種類は持たない（エレクトリックピアノは
+/// `pluck`、オルガンは `lead`）。内蔵の音色 `@1`〜`@7` は同じ名前の音色と同じ値。
+#[cfg(feature = "fm4")]
+pub const FM4_FILES: &[ToneFile] = tone_files!("fm4": "lead", "pluck", "bell", "bass", "brass", "strings", "kick", "snare", "tom"; "drums", "all");

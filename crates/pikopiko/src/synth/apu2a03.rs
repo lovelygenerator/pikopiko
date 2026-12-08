@@ -108,6 +108,7 @@ pub const APU_2A03: SynthSpec = SynthSpec {
     unpitched_tones: &[],
     duty_tones: true,
     wave_memory: false,
+    fm_patches: false,
     params: chip_params!(PARAMS),
     options: OPTIONS,
     presets: &[],
@@ -128,9 +129,7 @@ pub const APU_2A03: SynthSpec = SynthSpec {
 
 /// `#synth` の設定を `pikopiko_runtime::synth::apu2a03` の設定に直す。
 pub fn apu2a03_config(cfg: &SynthConfig) -> Apu2a03Config {
-    Apu2a03Config {
-        clock_hz: cfg.get_u32("clock").unwrap_or(DEFAULT_CLOCK_HZ),
-    }
+    Apu2a03Config::new().with_clock_hz(cfg.get_u32("clock").unwrap_or(DEFAULT_CLOCK_HZ))
 }
 
 #[cfg(test)]

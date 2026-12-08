@@ -343,7 +343,7 @@ B @14 %smp=0 %smp_loop=1 %smp_start=20 %cutoff=90 o3 l2 c g
     let (song, diags) = pikopiko::synth::compile(src);
     assert!(diags.is_empty(), "{diags:?}");
     let song = song.unwrap();
-    let mut synth = VaSynth::new(&song.synth, 48_000, song.tracks.len());
+    let mut synth = VaSynth::new(song.primary_synth(), 48_000, song.tracks.len());
     synth
         .set_sample(
             0,
@@ -484,7 +484,7 @@ B @8 o4 l4 [r c]2
     let (song, diags) = pikopiko::synth::compile(src);
     assert!(diags.is_empty(), "{diags:?}");
     let song = song.unwrap();
-    let synth = VaSynth::new(&song.synth, 48_000, song.tracks.len())
+    let synth = VaSynth::new(song.primary_synth(), 48_000, song.tracks.len())
         .with_drum_sample(tone::KICK, DrumSample::from_mono(&rec, 48_000).unwrap())
         .unwrap();
     let pcm = pikopiko::render_to_vec_with(&song, 48_000, Box::new(synth));

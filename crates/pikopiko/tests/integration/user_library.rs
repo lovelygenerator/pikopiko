@@ -5,17 +5,13 @@ use pikopiko::synth::tones::user::{UserKind, UserLibrary, WithLibraries};
 use pikopiko::{compile_with, CompileOptions};
 
 fn lib() -> UserLibrary {
-    UserLibrary {
-        name: "mytones".into(),
-        synth: "basic".into(),
-        version: "0.1.0".into(),
-        description: vec![("en".into(), "my tones".into())],
-        kinds: vec![UserKind {
-            name: "lead".into(),
-            description: vec![],
-            text: "$mine = @0\n".into(),
-        }],
-    }
+    UserLibrary::new(
+        "mytones".into(),
+        "basic".into(),
+        "0.1.0".into(),
+        vec![("en".into(), "my tones".into())],
+        vec![UserKind::new("lead".into(), vec![], "$mine = @0\n".into())],
+    )
 }
 
 fn codes(src: &str, libs: &[UserLibrary], inner: Option<&Sources>) -> Vec<&'static str> {
@@ -23,10 +19,7 @@ fn codes(src: &str, libs: &[UserLibrary], inner: Option<&Sources>) -> Vec<&'stat
         inner.map(|s| s as &dyn pikopiko::compiler::include::Include),
         libs,
     );
-    let opts = CompileOptions {
-        include: Some(&inc),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default().with_include(Some(&inc));
     compile_with(src, &opts).1.iter().map(|d| d.code).collect()
 }
 
@@ -60,10 +53,7 @@ fn completion_lists_user_library_files() {
     use pikopiko::composer::complete::{completions, ItemKind};
     let libs = [lib()];
     let inc = WithLibraries::new(None, &libs);
-    let opts = CompileOptions {
-        include: Some(&inc),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default().with_include(Some(&inc));
     let text = "#include \"@my";
     let c = completions(text, text.chars().count(), &opts);
     assert_eq!(c.items.len(), 1, "{:?}", c.items);

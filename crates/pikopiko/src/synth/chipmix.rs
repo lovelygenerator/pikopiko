@@ -38,6 +38,8 @@ const CHIPS: &[&str] = &[
     "dmg",
     "scc",
     "sn76489",
+    "fm4",
+    "pcm",
 ];
 
 /// 音源の一覧の後ろに足すミキサーのパラメータの数（同じ名前も含めて全部）。
@@ -210,6 +212,12 @@ impl Synth for ChipMix {
     fn set_wave(&mut self, ch: usize, wave: &[i8]) {
         if self.chip(ch) {
             self.inner.set_wave(ch, wave);
+        }
+    }
+
+    fn set_patch(&mut self, ch: usize, patch: &[u8]) {
+        if self.chip(ch) {
+            self.inner.set_patch(ch, patch);
         }
     }
 

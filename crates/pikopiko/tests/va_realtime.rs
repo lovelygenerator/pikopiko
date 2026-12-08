@@ -193,7 +193,7 @@ fn drum_samples_render_without_allocating() {
     );
     let song = Arc::new(song.unwrap());
     let sine: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.05).sin() * 0.8).collect();
-    let mut synth = VaSynth::new(&song.synth, 48_000, song.tracks.len());
+    let mut synth = VaSynth::new(song.primary_synth(), 48_000, song.tracks.len());
     synth
         .set_drum_sample(
             tone::KICK,
@@ -360,7 +360,7 @@ fn sampler_renders_without_allocating() {
     );
     let song = Arc::new(song.unwrap());
     let rec: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.05).sin() * 0.8).collect();
-    let mut synth = VaSynth::new(&song.synth, 48_000, song.tracks.len());
+    let mut synth = VaSynth::new(song.primary_synth(), 48_000, song.tracks.len());
     synth
         .set_sample(
             0,
@@ -420,11 +420,9 @@ fn imported_wavetable_renders_without_allocating() {
     )
     .unwrap();
     let files = Files::new(&dir);
-    let opts = pikopiko::CompileOptions {
-        synths: pikopiko::synth::ALL,
-        include: Some(&files as &dyn Include),
-        ..Default::default()
-    };
+    let opts = pikopiko::CompileOptions::default()
+        .with_synths(pikopiko::synth::ALL)
+        .with_include(Some(&files as &dyn Include));
     let (song, diags) = pikopiko::compile_with(
         "#synth va\n#wavetable 2 \"t.wav\"\n\
          A t150 @13 %wt=9 %wt_slot=2 %voices=7 %detune=40 %lfo_dest=9 %lfo_rate=40 %lfo_depth=100 \

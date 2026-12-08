@@ -23,11 +23,7 @@ fn no_override(_: &str) -> Option<String> {
 }
 
 fn ctx(lang: &str) -> HoverContext<'_> {
-    HoverContext {
-        lang,
-        synths: pikopiko::synth::BUILTIN,
-        text: &no_override,
-    }
+    HoverContext::new(lang, pikopiko::synth::BUILTIN, &no_override)
 }
 
 // ---- 色付けの字句 ----
@@ -314,14 +310,7 @@ fn hover_text_can_be_overridden() {
     let a = Analysis::new("A o4 c", 1, &opts());
     let over = |k: &str| (k == "hover-octave").then(|| "OCT".to_string());
     let h = a
-        .hover(
-            2,
-            &HoverContext {
-                lang: "en",
-                synths: pikopiko::synth::BUILTIN,
-                text: &over,
-            },
-        )
+        .hover(2, &HoverContext::new("en", pikopiko::synth::BUILTIN, &over))
         .unwrap();
     assert!(h.markdown.ends_with("OCT"));
     assert_eq!(h.location.bytes, Some(2..4));
@@ -340,11 +329,7 @@ fn guide_example() {
     let c = a.complete(src.len(), &opts, false);
     let _ = (c.replace, c.replace_chars, c.items);
     let over = |_: &str| None;
-    let ctx = HoverContext {
-        lang: "ja",
-        synths: pikopiko::synth::BUILTIN,
-        text: &over,
-    };
+    let ctx = HoverContext::new("ja", pikopiko::synth::BUILTIN, &over);
     let h = a.hover(src.find("o4").unwrap(), &ctx).unwrap();
     assert!(h.markdown.contains("オクターブ"));
     let def = a.definition(src.rfind("$riff").unwrap()).unwrap();

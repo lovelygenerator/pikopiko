@@ -24,6 +24,7 @@ use crate::text::{Catalog, Seg};
 
 /// 定義のパラメータ 1 つ。省いた項目は土台のものを使う。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct ParamDef {
     pub name: String,
     pub min: Option<u32>,
@@ -31,8 +32,16 @@ pub struct ParamDef {
     pub default: Option<u32>,
 }
 
+pikopiko_runtime::with_setters!(impl ParamDef {
+    with_name => name: String,
+    with_min => min: Option<u32>,
+    with_max => max: Option<u32>,
+    with_default => default: Option<u32>,
+});
+
 /// 派生音源の定義。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct SynthDef {
     /// `#synth` で指定する名前（英小文字で始まり、英小文字・数字・`-`・`_`）。
     pub name: String,
@@ -48,8 +57,18 @@ pub struct SynthDef {
     pub description: Vec<(String, String)>,
 }
 
+pikopiko_runtime::with_setters!(impl SynthDef {
+    with_name => name: String,
+    with_base => base: String,
+    with_channels => channels: Option<usize>,
+    with_tones => tones: Option<Vec<u8>>,
+    with_params => params: Option<Vec<ParamDef>>,
+    with_description => description: Vec<(String, String)>,
+});
+
 /// 定義から音源を作れなかった理由（表示の文は使う側が作る）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DeriveError {
     /// 名前が使えない。
     BadName(String),
@@ -68,6 +87,48 @@ pub enum DeriveError {
     /// 一覧（[`super::all`]）が使われはじめたあとで、登録できない。
     TooLate,
 }
+
+impl crate::text::Localized for DeriveError {
+    fn text_key(&self) -> &'static str {
+        match self {
+            DeriveError::BadName(_) => "err-derive-bad-name",
+            DeriveError::NameTaken(_) => "err-derive-name-taken",
+            DeriveError::UnknownBase(_) => "err-derive-unknown-base",
+            DeriveError::BadChannels { .. } => "err-derive-bad-channels",
+            DeriveError::UnknownTone(_) => "err-derive-unknown-tone",
+            DeriveError::UnknownParam(_) => "err-derive-unknown-param",
+            DeriveError::BadParamRange(_) => "err-derive-bad-param-range",
+            DeriveError::TooLate => "err-derive-too-late",
+        }
+    }
+
+    fn text_args(&self, f: &mut dyn FnMut(&'static str, crate::text::TextArg<'_>)) {
+        use crate::text::TextArg::{Int, Str};
+        match self {
+            DeriveError::BadName(n) | DeriveError::NameTaken(n) => f("name", Str(n)),
+            DeriveError::UnknownBase(b) => f("base", Str(b)),
+            DeriveError::BadChannels { value, max } => {
+                f("value", Int(*value as i64));
+                f("max", Int(*max as i64));
+            }
+            DeriveError::UnknownTone(t) => f("tone", Int(i64::from(*t))),
+            DeriveError::UnknownParam(p) | DeriveError::BadParamRange(p) => f("param", Str(p)),
+            DeriveError::TooLate => {}
+        }
+    }
+
+    fn catalogs(&self) -> &'static [crate::text::Catalog] {
+        crate::text_table::CATALOGS
+    }
+}
+
+impl core::fmt::Display for DeriveError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::text::write_localized(f, self, crate::text::DEFAULT_LANG)
+    }
+}
+
+impl std::error::Error for DeriveError {}
 
 /// 派生音源の名前から、土台の音源と、チャンネル数の上限を引く表（`create`・`key_range` が使う）。
 static DERIVED: Mutex<Vec<(&'static str, &'static SynthSpec)>> = Mutex::new(Vec::new());
@@ -201,6 +262,7 @@ fn derive(def: &SynthDef, taken: &[&SynthSpec]) -> Result<&'static SynthSpec, De
         unpitched_tones: base.unpitched_tones,
         duty_tones: base.duty_tones,
         wave_memory: base.wave_memory,
+        fm_patches: base.fm_patches,
         params: leak(params),
         options: base.options,
         presets: &[],
@@ -265,10 +327,7 @@ fn texts(
             );
         }
         entries.sort_by(|a, b| a.0.cmp(b.0));
-        out.push(Catalog {
-            lang: leak_str(lang),
-            entries: leak(entries),
-        });
+        out.push(Catalog::new(leak_str(lang), leak(entries)));
     }
     leak(out)
 }

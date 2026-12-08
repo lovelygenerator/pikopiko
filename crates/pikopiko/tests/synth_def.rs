@@ -6,19 +6,17 @@
 use pikopiko::synth::derived::{register, DeriveError, ParamDef, SynthDef};
 
 fn def() -> SynthDef {
-    SynthDef {
-        name: "mygame".into(),
-        base: "basic".into(),
-        channels: Some(2),
-        tones: Some(vec![0, 2]),
-        params: Some(vec![ParamDef {
-            name: "pan".into(),
-            min: Some(4),
-            max: Some(12),
-            default: Some(8),
-        }]),
-        description: vec![("en".into(), "My game chip".into())],
-    }
+    SynthDef::default()
+        .with_name("mygame".into())
+        .with_base("basic".into())
+        .with_channels(Some(2))
+        .with_tones(Some(vec![0, 2]))
+        .with_params(Some(vec![ParamDef::default()
+            .with_name("pan".into())
+            .with_min(Some(4))
+            .with_max(Some(12))
+            .with_default(Some(8))]))
+        .with_description(vec![("en".into(), "My game chip".into())])
 }
 
 #[test]

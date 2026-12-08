@@ -117,14 +117,7 @@ mcp-arg-synth_def = Definition file of derived synths (TOML; repeatable; also PI
 mcp-err-synthdef-read = cannot read the synth definition file { $path }: { $error }
 mcp-err-synthdef-toml = { $path } is not valid TOML
 mcp-err-synthdef-field = { $path }: the item `{ $field }` is missing or has the wrong type
-mcp-err-synthdef-bad-name = { $path }: `{ $name }` is not a valid synth name (starts with a lowercase letter; lowercase letters, digits, `-` and `_`)
-mcp-err-synthdef-name-taken = { $path }: the synth name `{ $name }` is already used
-mcp-err-synthdef-unknown-base = { $path }: `{ $name }` has an unknown base synth `{ $base }` (only built-in synths can be a base)
-mcp-err-synthdef-bad-channels = { $path }: `{ $name }` has { $value } channels (1 to { $max })
-mcp-err-synthdef-unknown-tone = { $path }: `{ $name }` lists tone { $tone }, which the base synth does not have
-mcp-err-synthdef-unknown-param = { $path }: `{ $name }` lists the parameter `{ $param }`, which the base synth does not have
-mcp-err-synthdef-bad-param-range = { $path }: `{ $name }` has a range for `{ $param }` outside the base synth's range (or min <= default <= max does not hold)
-mcp-err-synthdef-too-late = { $path }: `{ $name }` cannot be registered after the synth list is in use
+mcp-err-synthdef-derive = { $path } (`{ $name }`): { $error }
 mcp-arg-http = Serve over Streamable HTTP at this address (e.g. 127.0.0.1:8080) instead of standard input/output. Needs the mcp-http feature. Writes no files: audio is returned inside the result
 mcp-arg-token = Bearer token that HTTP clients must send (also PIKOPIKO_MCP_TOKEN). Required unless the address is loopback
 mcp-arg-allow_host = Host name the HTTP server accepts in the Host header (repeatable; needed to serve beyond localhost, e.g. example.com:8080)

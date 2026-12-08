@@ -231,17 +231,17 @@ fn semantic_tokens_hover_completion_definition() {
 /// 利用者の音色集 `mytones`（`lead` に音色 `thump` が 1 つ）。
 fn user_library() -> pikopiko::synth::tones::user::UserLibrary {
     use pikopiko::synth::tones::user::{UserKind, UserLibrary};
-    UserLibrary {
-        name: "mytones".into(),
-        synth: "basic".into(),
-        version: "0.1.0".into(),
-        description: vec![("en".into(), "mine".into())],
-        kinds: vec![UserKind {
-            name: "lead".into(),
-            description: Vec::new(),
-            text: "$thump = @0\n".into(),
-        }],
-    }
+    UserLibrary::new(
+        "mytones".into(),
+        "basic".into(),
+        "0.1.0".into(),
+        vec![("en".into(), "mine".into())],
+        vec![UserKind::new(
+            "lead".into(),
+            Vec::new(),
+            "$thump = @0\n".into(),
+        )],
+    )
 }
 
 #[test]

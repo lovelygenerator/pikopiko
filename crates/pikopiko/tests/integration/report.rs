@@ -76,25 +76,18 @@ fn synth_catalog_lists_presets_as_macros() {
     use pikopiko::synth::SynthPreset;
     use pikopiko::text::{Catalog, Seg};
     // 説明は音源の表から引く（ここでは BUILTIN[0] の名前のキーで、日本語だけの表）
-    static TEXTS: &[Catalog] = &[Catalog {
-        lang: "ja",
-        entries: &[("synth-basic-preset-soft", &[Seg::Lit("やわらかい音")])],
-    }];
-    const P: &[SynthPreset] = &[SynthPreset {
-        name: "soft",
-        kind: "lead",
-        body: "@1 %vol=10",
-        defs: &[],
-    }];
-    let spec = pikopiko::SynthSpec {
-        texts: TEXTS,
-        presets: P,
-        knobs: &[],
-        tone_files: &[],
-        check_sample: None,
-        check_wavetable: None,
-        ..*pikopiko::synth::BUILTIN[0]
-    };
+    static TEXTS: &[Catalog] = &[Catalog::new(
+        "ja",
+        &[("synth-basic-preset-soft", &[Seg::Lit("やわらかい音")])],
+    )];
+    const P: &[SynthPreset] = &[SynthPreset::new("soft", "lead", "@1 %vol=10")];
+    let spec = pikopiko::synth::BUILTIN[0]
+        .with_texts(TEXTS)
+        .with_presets(P)
+        .with_knobs(&[])
+        .with_tone_files(&[])
+        .with_check_sample(None)
+        .with_check_wavetable(None);
     let cat = pikopiko::report::synth_catalog_in(&[&spec], "ja");
     let v = serde_json::to_value(&cat[0].presets[0]).unwrap();
     assert_eq!(
@@ -132,25 +125,20 @@ fn wav_is_16bit_stereo() {
 fn synth_catalog_lists_knobs() {
     use pikopiko::synth::Knob;
     use pikopiko::text::{Catalog, Seg};
-    static TEXTS: &[Catalog] = &[Catalog {
-        lang: "ja",
-        entries: &[
+    static TEXTS: &[Catalog] = &[Catalog::new(
+        "ja",
+        &[
             ("synth-basic-knob-right", &[Seg::Lit("右へ")]),
             ("synth-basic-knob-right-help", &[Seg::Lit("右に寄せる")]),
         ],
-    }];
-    const K: &[Knob] = &[Knob {
-        name: "right",
-        targets: &[("pan", 2)],
-    }];
-    let spec = pikopiko::SynthSpec {
-        texts: TEXTS,
-        knobs: K,
-        tone_files: &[],
-        check_sample: None,
-        check_wavetable: None,
-        ..*pikopiko::synth::BUILTIN[0]
-    };
+    )];
+    const K: &[Knob] = &[Knob::new("right", &[("pan", 2)])];
+    let spec = pikopiko::synth::BUILTIN[0]
+        .with_texts(TEXTS)
+        .with_knobs(K)
+        .with_tone_files(&[])
+        .with_check_sample(None)
+        .with_check_wavetable(None);
     let cat = pikopiko::report::synth_catalog_in(&[&spec], "ja");
     let v = serde_json::to_value(&cat[0].knobs[0]).unwrap();
     assert_eq!(

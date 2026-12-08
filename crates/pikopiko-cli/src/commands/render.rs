@@ -208,6 +208,8 @@ fn print_report(
             NoteKind::LoudJump => "cli-render-report-loud-jump",
             NoteKind::NearClipping => "cli-render-report-near-clipping",
             NoteKind::LowHeavy => "cli-render-report-low-heavy",
+            // 新しい種類の気づき（まだ文を持たない）
+            _ => continue,
         };
         println!(
             "{}",

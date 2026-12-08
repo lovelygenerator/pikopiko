@@ -198,31 +198,8 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
                         let Some(b) = data.get(p).copied() else { break };
                         p += 1;
                         let (o, a) = (b >> 5, b & 31);
-                        if o == op::TONE {
-                            let tone = if a == 31 {
-                                let v = data.get(p).copied().unwrap_or(0);
-                                p += 1;
-                                v
-                            } else {
-                                a
-                            };
-                            synth.set_tone(target, tone);
-                        } else if a == ext::PARAM {
-                            let id = read_varint(data, &mut p).unwrap_or(0) as u16;
-                            let v = read_varint(data, &mut p).unwrap_or(0);
-                            crate::set_param_id(synth, target, id, v);
-                        } else if a == ext::TEMPO {
-                            let v = read_varint(data, &mut p).unwrap_or(TEMPO as u32);
-                            self.tempo = v.clamp(1, 999) * 1000;
-                        } else if a == ext::TEMPO_FINE {
-                            let v = read_varint(data, &mut p).unwrap_or(TEMPO_MILLI);
-                            self.tempo = v.clamp(MIN_TEMPO_MILLI, MAX_TEMPO_MILLI);
-                        } else if a == ext::WAVE {
-                            let i = data.get(p).copied().unwrap_or(0);
-                            p += 1;
-                            if let Some(w) = lk.wave(i) {
-                                synth.set_wave(target, &w);
-                            }
+                        if apply_setting(synth, target, o, a, &mut p, lk, &mut self.tempo) {
+                            // 音色・パラメータ・波形・FM の音色・テンポ（本体の流れと同じ処理）
                         } else if a == ext::CHANNEL {
                             target = data.get(p).copied().unwrap_or(0) as usize;
                             p += 1;
@@ -350,16 +327,8 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
                             c.next_tick += a as u64 * unit;
                         }
                     }
-                    op::TONE => {
-                        let tone = if a == 31 {
-                            let v = data.get(p).copied().unwrap_or(0);
-                            p += 1;
-                            v
-                        } else {
-                            a
-                        };
-                        synth.set_tone(t, tone);
-                    }
+                    // 音色・パラメータ・波形・FM の音色・テンポ（ループ点の復元ブロックと同じ処理）
+                    _ if apply_setting(synth, t, o, a, &mut p, lk, &mut self.tempo) => {}
                     _ => match a {
                         ext::NOTE_ABS | ext::LEGATO_ABS => {
                             let key = data.get(p).copied().unwrap_or(0).min(127);
@@ -371,26 +340,6 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
                             } else {
                                 wrapped |= note_on(synth, t, c, key, lk);
                             }
-                        }
-                        ext::PARAM => {
-                            let id = read_varint(data, &mut p).unwrap_or(0) as u16;
-                            let v = read_varint(data, &mut p).unwrap_or(0);
-                            crate::set_param_id(synth, t, id, v);
-                        }
-                        ext::WAVE => {
-                            let i = data.get(p).copied().unwrap_or(0);
-                            p += 1;
-                            if let Some(w) = lk.wave(i) {
-                                synth.set_wave(t, &w);
-                            }
-                        }
-                        ext::TEMPO => {
-                            let v = read_varint(data, &mut p).unwrap_or(TEMPO as u32);
-                            self.tempo = v.clamp(1, 999) * 1000;
-                        }
-                        ext::TEMPO_FINE => {
-                            let v = read_varint(data, &mut p).unwrap_or(TEMPO_MILLI);
-                            self.tempo = v.clamp(MIN_TEMPO_MILLI, MAX_TEMPO_MILLI);
                         }
                         ext::WAIT_LONG => {
                             let v = read_varint(data, &mut p).unwrap_or(1);
@@ -477,6 +426,74 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
             }
         }
     }
+}
+
+/// 音源と曲の設定だけを変える命令を 1 つ実行する：音色（[`op::TONE`]）と、拡張命令のパラメータ
+/// （[`ext::PARAM`]）・波形（[`ext::WAVE`]）・FM の音色（[`ext::PATCH`]）・テンポ（[`ext::TEMPO`]・
+/// [`ext::TEMPO_FINE`]）。扱った命令なら `true` を返し、`p` を引数の後ろへ進める。扱わない命令は何も
+/// せず `false`（`p` も動かさない）。
+///
+/// 何のためにあるか：本体の流れ（[`Sequencer::process_inner`]）と、ループ点へ戻るときの復元ブロック
+/// （[`Sequencer::jump_to_loop`]）は、これらの命令を同じ意味で読む。両方に書き写すと、命令を足したとき
+/// （FM の音色のように）片方の直し漏れが起きるので、ここに 1 つだけ書く。音を鳴らす・待つ・エンベロープ
+/// などを選び直す命令は、2 つの道で反映の仕方が違う（復元ブロックは最後にまとめて反映する）ので、
+/// それぞれの側に残す。
+///
+/// `o` が [`op::TONE`] でなければ拡張命令（[`op::EXT`]）として `a` を読む（復元ブロックは音色と拡張命令
+/// だけでできている。本体の流れは `op::EXT` のときだけ呼ぶ）。`target` は命令を送るチャンネル、`tempo` は
+/// 書き換えるテンポ（1/1000 BPM）。
+pub(super) fn apply_setting<C: Synth + ?Sized>(
+    synth: &mut C,
+    target: usize,
+    o: u8,
+    a: u8,
+    p: &mut usize,
+    lk: Lookup<'_>,
+    tempo: &mut u32,
+) -> bool {
+    let data = lk.data;
+    if o == op::TONE {
+        let tone = if a == 31 {
+            let v = data.get(*p).copied().unwrap_or(0);
+            *p += 1;
+            v
+        } else {
+            a
+        };
+        synth.set_tone(target, tone);
+        return true;
+    }
+    match a {
+        ext::PARAM => {
+            let id = read_varint(data, p).unwrap_or(0) as u16;
+            let v = read_varint(data, p).unwrap_or(0);
+            crate::set_param_id(synth, target, id, v);
+        }
+        ext::WAVE => {
+            let i = data.get(*p).copied().unwrap_or(0);
+            *p += 1;
+            if let Some(w) = lk.wave(i) {
+                synth.set_wave(target, &w);
+            }
+        }
+        ext::PATCH => {
+            let i = data.get(*p).copied().unwrap_or(0);
+            *p += 1;
+            if let Some(b) = lk.patch(i) {
+                synth.set_patch(target, b);
+            }
+        }
+        ext::TEMPO => {
+            let v = read_varint(data, p).unwrap_or(TEMPO as u32);
+            *tempo = v.clamp(1, 999) * 1000;
+        }
+        ext::TEMPO_FINE => {
+            let v = read_varint(data, p).unwrap_or(TEMPO_MILLI);
+            *tempo = v.clamp(MIN_TEMPO_MILLI, MAX_TEMPO_MILLI);
+        }
+        _ => return false,
+    }
+    true
 }
 
 /// 音を鳴らす（`pikopiko::Player` の `NoteOn` と同じ）。音を離していれば新しい音なので、

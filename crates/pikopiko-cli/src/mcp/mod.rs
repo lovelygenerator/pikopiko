@@ -82,6 +82,7 @@ pub const INLINE_LIMIT: usize = 32 * 1024;
 
 /// サーバーの設定。
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Config {
     /// `render_mml` が WAV を書くフォルダ。ここ以外には書かない。
     pub out_dir: PathBuf,
@@ -103,6 +104,16 @@ pub struct Config {
     /// 結果に埋めて返す（大きすぎればツールのエラー）。VGM も埋め込み（Base64）で返す。
     pub write_files: bool,
 }
+
+pikopiko::runtime::with_setters!(impl Config {
+    with_out_dir => out_dir: PathBuf,
+    with_max_render_secs => max_render_secs: f64,
+    with_lang => lang: &'static str,
+    with_max_inline => max_inline: usize,
+    with_tones => tones: Vec<pikopiko::synth::tones::user::UserLibrary>,
+    with_ref_dir => ref_dir: Option<PathBuf>,
+    with_write_files => write_files: bool,
+});
 
 impl Default for Config {
     fn default() -> Self {
@@ -134,8 +145,9 @@ pub fn schema_localization_enabled() -> bool {
     lingokit::rmcp::schema_localization_enabled(&crate::LOCALES)
 }
 
-/// `check_mml` / `describe_mml` / `build_mml` の入力。
+/// `describe_mml` / `build_mml` の入力。
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[non_exhaustive]
 pub struct MmlArgs {
     /// 検査する MML の全文。
     pub mml: String,
@@ -149,8 +161,27 @@ pub struct MmlArgs {
     pub includes: Option<std::collections::BTreeMap<String, String>>,
 }
 
+/// `check_mml` の入力（[`MmlArgs`] に、書き出して音割れを調べるかを足したもの）。
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[non_exhaustive]
+pub struct CheckArgs {
+    /// 検査する MML の全文。
+    pub mml: String,
+    /// 既定の方言（`pikopiko` / `classic` / `classic-reversed`）。省略すると `pikopiko`（厳密）。
+    /// 曲の先頭の `#dialect` があればそちらが優先される。
+    #[serde(default)]
+    pub dialect: Option<String>,
+    /// `#include "名前"` で読ませる共有の定義（名前 → MML の本文）。
+    #[serde(default)]
+    pub includes: Option<std::collections::BTreeMap<String, String>>,
+    /// `true` なら曲を書き出し、音割れしている（しそうな）区間も警告にする（W0124）。省略すると `false`。
+    #[serde(default)]
+    pub peak: Option<bool>,
+}
+
 /// `format_mml` の入力。
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[non_exhaustive]
 pub struct FormatArgs {
     /// 整形する MML の全文。
     pub mml: String,
@@ -170,6 +201,7 @@ pub struct FormatArgs {
 
 /// `build_mml` の入力。
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[non_exhaustive]
 pub struct BuildArgs {
     /// 変換する MML の全文。
     pub mml: String,
@@ -191,6 +223,7 @@ pub struct BuildArgs {
 
 /// `render_mml` の入力。
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[non_exhaustive]
 pub struct RenderArgs {
     /// 書き出す MML の全文。
     pub mml: String,
@@ -232,6 +265,7 @@ pub struct RenderArgs {
 /// `list_synths` の `library` は名前・種類・説明だけで中身を載せない（長くなりすぎるため）ので、
 /// 読みたいファイルだけをここで引く。
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[non_exhaustive]
 pub struct GetTonesArgs {
     /// 音色集の名前（`@va/bass` など。`list_synths` の `library` の `file`）。
     pub file: String,
@@ -242,6 +276,7 @@ pub struct GetTonesArgs {
 /// 全部の音源の一覧は大きい（`va` だけでパラメータが 100 を超え、全体で 80KB ほど）ので、使う音源が
 /// 決まっていれば `only` で 1 つだけ返し、生成AI の文脈を節約する。
 #[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
+#[non_exhaustive]
 pub struct ListSynthsArgs {
     /// 返す音源の名前か別名（`va`・`ay` など）。省けば全部。
     #[serde(default)]
@@ -253,6 +288,7 @@ pub struct ListSynthsArgs {
 /// AI が作った音色（`@n %…`）を、種類ごとの試聴フレーズで鳴らして数値で確かめるためのもの
 /// （耳で聴けない代わり）。測り方と目安は本体の `pikopiko::report::tone`（CLI の `pikopiko tone` と同じ）。
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[non_exhaustive]
 pub struct MeasureToneArgs {
     /// 音色の種類（`lead`・`pluck`・`pad`・`chord`・`bell`・`keys`・`vocal`・`strings`・`guitar`・`bass`・`kick`・`snare`・
     /// `hat`・`crash`・`tom`・`fx`）。試聴フレーズと目安がこれで決まる。
@@ -297,6 +333,7 @@ pub struct MeasureToneArgs {
 /// 手で書き換えるより、テキストの位置・マクロの上書き・値の範囲を間違えにくい。処理は本体の
 /// `pikopiko::composer::edit`（`timbres`・`replace_timbre`・`set_timbre_params`）とつまみの計算 `Knob::values`。
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[non_exhaustive]
 pub struct EditTimbreArgs {
     /// MML の全文。
     pub mml: String,

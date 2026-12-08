@@ -48,11 +48,9 @@ pub(crate) fn library_check(lib: &UserLibrary, json: bool) -> Result<ExitCode, S
         );
     }
     let loader = WithLibraries::new(None, std::slice::from_ref(lib));
-    let opts = CompileOptions {
-        synths: pikopiko::synth::all(),
-        include: Some(&loader),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default()
+        .with_synths(pikopiko::synth::all())
+        .with_include(Some(&loader));
     let mut seen: Vec<String> = Vec::new();
     let mut checked = 0usize;
     for kind in &lib.kinds {

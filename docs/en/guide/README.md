@@ -19,7 +19,7 @@ This is the English edition. The Japanese edition ([../../guide/](../../guide/RE
 | [Playing on microcontrollers and Wasm](08-embedded.md) | Converting to the event-sequence binary, and playback, interrupts, output EQ and the buzzer with the `no_std` runtime `pikopiko-runtime` |
 | [CLI](09-cli.md) | The `pikopiko` command |
 | [Using generative AI](10-ai.md) | The MCP server `pikopiko-mcp`, the check-and-fix loop |
-| [Notes and FAQ](11-notes-and-faq.md) | Limits and FAQ |
+| [Notes and FAQ](11-notes-and-faq.md) | Limits, rules of the Rust API, moving from 0.2, FAQ |
 | [Writing in an editor](12-editors.md) | The language server `pikopiko-lsp` (highlighting, diagnostics, completion, hover, go to definition, position ↔ tick mapping) and the language-service layer `pikopiko::language` |
 
 Related documents:

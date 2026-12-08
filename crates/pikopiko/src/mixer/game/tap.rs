@@ -30,6 +30,7 @@ const GUARD: usize = 4096;
 
 /// 音の流れを読んだ結果（[`MixerHandle::read_since`](super::MixerHandle::read_since)）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct TapRead {
     /// 読めたサンプル数（`left`・`right` の先頭から、古い順）。
     pub frames: usize,

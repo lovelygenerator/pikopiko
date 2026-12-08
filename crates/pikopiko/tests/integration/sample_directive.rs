@@ -24,11 +24,9 @@ fn write_sine(d: &std::path::Path, file: &str) {
 }
 
 fn compile(src: &str, files: Option<&Files>) -> (Option<pikopiko::Song>, Vec<String>) {
-    let opts = CompileOptions {
-        synths: pikopiko::synth::ALL,
-        include: files.map(|f| f as &dyn pikopiko::compiler::include::Include),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default()
+        .with_synths(pikopiko::synth::ALL)
+        .with_include(files.map(|f| f as &dyn pikopiko::compiler::include::Include));
     let (song, diags) = pikopiko::compile_with(src, &opts);
     (song, diags.iter().map(|d| d.code.to_string()).collect())
 }
@@ -48,9 +46,9 @@ fn a_sample_in_the_song_is_played_by_the_sampler() {
     let (song, codes) = compile(src, Some(&files));
     assert!(codes.is_empty(), "{codes:?}");
     let song = song.unwrap();
-    assert_eq!(song.synth.samples.len(), 1);
-    assert_eq!(song.synth.samples[0].slot, 2);
-    assert_eq!(song.synth.samples[0].root_key, Some(60));
+    assert_eq!(song.primary_synth().samples.len(), 1);
+    assert_eq!(song.primary_synth().samples[0].slot, 2);
+    assert_eq!(song.primary_synth().samples[0].root_key, Some(60));
     // 登録済みの音源が、そのまま鳴らす（Player が作る音源にも録音が入る）
     let pcm = pikopiko::render_to_vec(&song, SR);
     assert!(rms(&pcm, 0.05, 0.4) > 0.05);
@@ -110,9 +108,9 @@ fn the_later_sample_wins_for_the_same_slot() {
     );
     assert!(codes.is_empty(), "{codes:?}");
     let song = song.unwrap();
-    assert_eq!(song.synth.samples.len(), 1);
-    assert_eq!(song.synth.samples[0].path, "b.wav");
-    assert_eq!(song.synth.samples[0].root_key, Some(48));
+    assert_eq!(song.primary_synth().samples.len(), 1);
+    assert_eq!(song.primary_synth().samples[0].path, "b.wav");
+    assert_eq!(song.primary_synth().samples[0].root_key, Some(48));
     std::fs::remove_dir_all(&d).ok();
 }
 

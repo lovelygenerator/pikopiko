@@ -7,6 +7,7 @@ use super::VoiceError;
 /// テキストでは `pitch=350 tract=1.36 oq=0.85` のように書く（[`VoiceParams::parse`]）。書かない値は既定。
 /// 既定は成人男性の普通の声（ド＝C4 を 130Hz で歌う）。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct VoiceParams {
     /// `pitch`：音素の列のノート番号 60（C4）を何 Hz で歌うか。男声 130・女声 260 前後。列全体をこの分だけ移調する。
     pub pitch: f32,
@@ -49,8 +50,29 @@ pub struct VoiceParams {
     pub air: f32,
 }
 
+pikopiko_runtime::with_setters!(impl VoiceParams {
+    with_pitch => pitch: f32,
+    with_tract => tract: f32,
+    with_open_q => open_q: f32,
+    with_breath => breath: f32,
+    with_bright => bright: f32,
+    with_jitter => jitter: f32,
+    with_shimmer => shimmer: f32,
+    with_vib_cents => vib_cents: f32,
+    with_vib_rate => vib_rate: f32,
+    with_vib_delay => vib_delay: f32,
+    with_cons => cons: f32,
+    with_smooth => smooth: f32,
+    with_drift => drift: f32,
+    with_presence => presence: f32,
+    with_swell => swell: f32,
+    with_ring => ring: f32,
+    with_air => air: f32,
+});
+
 /// 値 1 つの説明（テキストの名前・範囲・既定）。エディタなどの使う側がつまみを並べるのに使う。
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ParamInfo {
     /// テキストでの名前（`pitch` など）。
     pub key: &'static str,

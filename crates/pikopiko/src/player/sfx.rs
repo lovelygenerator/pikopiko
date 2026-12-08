@@ -46,6 +46,9 @@ impl Synth for Routed {
     fn set_wave(&mut self, ch: usize, wave: &[i8]) {
         route!(self, set_wave(ch, wave))
     }
+    fn set_patch(&mut self, ch: usize, patch: &[u8]) {
+        route!(self, set_patch(ch, patch))
+    }
     fn set_param(&mut self, ch: usize, param: u8, value: u32) {
         route!(self, set_param(ch, param, value))
     }
@@ -128,10 +131,15 @@ impl Player {
     }
 
     /// 効果音を登録する。効果音は BGM と同じ音源（`#synth`）の曲で、トラックは 4 本まで。
+    /// 音源を組み合わせた曲・範囲つきの `#synth` の曲（BGM か効果音のどちらか。[`Song::has_synth_ranges`]）では
+    /// 登録できない（[`SfxError::SynthMismatch`]）。
     /// ここでイベント列バイナリにしてメモリを確保するので、オーディオスレッドでは呼ばない
     /// （鳴らす [`Command::PlaySfx`] は確保しない）。
     pub fn register_sfx(&mut self, sfx: &Song) -> Result<SfxId, SfxError> {
-        if sfx.synth.name != self.song.synth.name {
+        if sfx.has_synth_ranges()
+            || self.song.has_synth_ranges()
+            || sfx.primary_synth().name != self.song.primary_synth().name
+        {
             return Err(SfxError::SynthMismatch);
         }
         if sfx.tracks.is_empty() || sfx.tracks.len() > MAX_SFX_TRACKS {

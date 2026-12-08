@@ -84,10 +84,14 @@ pub(super) fn resolve_ramps(events: &mut Vec<Event>, ramps: &[Ramp], length_tick
 /// 同じ位置（時間を進めずに続けて）に後から書いたものも、前の変化を打ち切る（書いた順は
 /// [`ParamRamp::seq`] とイベントの並びで決める）。そうして何もしないまま打ち切られた変化の位置を
 /// 返す（W0112 にする。`%expr=100,1 %expr=30,1` を「上げてから下げる」と読み違えやすいため）。
-pub(super) fn resolve_param_ramps(
+///
+/// `spec_of` はトラックの音源、`lane_of` はトラックの音源の番号（1 曲で音源を組み合わせたとき、音源全体の
+/// パラメータは同じ音源のトラックの間でだけ共有する）。
+pub(super) fn resolve_param_ramps<'s>(
     events: &mut Vec<Event>,
     ramps: &[ParamRamp],
-    spec: &SynthSpec,
+    spec_of: &dyn Fn(u8) -> &'s SynthSpec,
+    lane_of: &dyn Fn(u8) -> u8,
     length_ticks: u64,
 ) -> Vec<Span> {
     let mut overwritten = Vec::new();
@@ -96,7 +100,9 @@ pub(super) fn resolve_param_ramps(
     }
     let mut ramps = ramps.to_vec();
     ramps.sort_by_key(|r| (r.start, r.seq));
-    let same = |synth_wide: bool, a_track: u8, b_track: u8| synth_wide || a_track == b_track;
+    let same = |synth_wide: bool, a_track: u8, b_track: u8| {
+        a_track == b_track || (synth_wide && lane_of(a_track) == lane_of(b_track))
+    };
     // 書かれた値：(tick, トラック, 番号, 値, 書いた順)
     let written: Vec<(u64, u8, u16, u32, usize)> = events
         .iter()
@@ -113,7 +119,10 @@ pub(super) fn resolve_param_ramps(
     for (i, r) in ramps.iter().enumerate() {
         // 同じ位置で後に書いた値・変化は、この変化を始まりで打ち切る
         let later_here = |t: u64, seq: usize| t > r.start || (t == r.start && seq >= r.seq);
-        let default = spec.params.get(r.id as usize).map_or(0, |p| p.default);
+        let default = spec_of(r.track)
+            .params
+            .get(r.id as usize)
+            .map_or(0, |p| p.default);
         let from = all
             .iter()
             .filter(|&&(t, tr, id, _)| {

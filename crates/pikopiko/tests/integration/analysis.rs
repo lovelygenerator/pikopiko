@@ -4,20 +4,15 @@ use pikopiko::composer::analysis::{self, chord_of, ChordQuality, Key, Mode};
 use pikopiko::{compile, compile_with, describe, CompileOptions};
 
 /// 和音を書けるテスト用の音源（`basic` の同時発音数だけを変えた）。
-const POLY: pikopiko::SynthSpec = pikopiko::SynthSpec {
-    texts: &[],
-    name: "poly",
-    aliases: &[],
-    polyphony: 8,
-    ..pikopiko::synth::BASIC
-};
+const POLY: pikopiko::SynthSpec = pikopiko::synth::BASIC
+    .with_texts(&[])
+    .with_name("poly")
+    .with_aliases(&[])
+    .with_polyphony(8);
 
 fn song(src: &str) -> pikopiko::Song {
     let synths = [&pikopiko::synth::BASIC, &POLY];
-    let opts = CompileOptions {
-        synths: &synths,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_synths(&synths);
     let (s, d) = compile_with(src, &opts);
     s.unwrap_or_else(|| panic!("{src}\n{d:?}"))
 }

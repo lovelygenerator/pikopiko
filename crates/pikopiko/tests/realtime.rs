@@ -85,17 +85,12 @@ fn portamento_render_does_not_allocate() {
 /// 和音（`chord_on`）の道も確保しない。内蔵音源は単音なので、同時発音数だけ変えた `basic` で鳴らす。
 #[test]
 fn chord_render_does_not_allocate() {
-    const POLY: pikopiko::SynthSpec = pikopiko::SynthSpec {
-        texts: &[],
-        name: "poly",
-        polyphony: 8,
-        ..pikopiko::synth::BASIC
-    };
+    const POLY: pikopiko::SynthSpec = pikopiko::synth::BASIC
+        .with_texts(&[])
+        .with_name("poly")
+        .with_polyphony(8);
     let synths = [&POLY];
-    let opts = pikopiko::CompileOptions {
-        synths: &synths,
-        ..Default::default()
-    };
+    let opts = pikopiko::CompileOptions::default().with_synths(&synths);
     let src = "#synth poly\n@env p = 15 12 * 10 / 6 3\nA t150 @env p l8 [c 'c e g' 'd f a > c'4 r 'e g b > d f'^8]4\nB o3 'c g'2 'f > c'2\nC o5 c d e f";
     let song = Arc::new(pikopiko::compile_with(src, &opts).0.unwrap());
     exercise_song(Player::with_spec(song, 44_100, &POLY));
@@ -198,7 +193,7 @@ fn sequencer_render_does_not_allocate() {
         let bytes = encode(&song).unwrap();
         let mut seq = Sequencer::<8>::new(&bytes, 44_100).unwrap();
         seq.set_looping(true);
-        let mut synth = create_builtin(&song.synth, 44_100, song.tracks.len());
+        let mut synth = create_builtin(song.primary_synth(), 44_100, song.tracks.len());
         let mut buf = vec![[0.0f32; 2]; 256];
         let n = allocations(|| {
             for _ in 0..2000 {
@@ -221,4 +216,44 @@ fn chip_through_the_mixer_does_not_allocate() {
     let src = "#synth ay\n#bus glue %comp=60\nA t140 %bus=glue l16 [cdefgab>c<]4\nB %mix.pan=4 %rev=30 o2 l8 [c g]8\nC @1 %dly=20 l32 [c r]16";
     let song = Arc::new(pikopiko::synth::compile(src).0.unwrap());
     exercise_song(pikopiko::synth::player(song, 44_100));
+}
+
+/// 音源の束 `Rack` も、`Sequencer` で鳴らす `render()` の中でメモリ確保しない（2 つの音源にトラックを
+/// 振り分け、片方を遅らせる場所を渡した場合も含む）。
+#[test]
+fn rack_render_does_not_allocate() {
+    use pikopiko::export::binary::encode;
+    use pikopiko::synth::create_builtin;
+    use pikopiko_runtime::binary::Sequencer;
+    use pikopiko_runtime::rack::Rack;
+    let song =
+        compile("#synth ay\nA t160 l16 [cdefgab>c<]4\nB o2 l8 [c g]8\nC l32 [c r]16").unwrap();
+    let bytes = encode(&song).unwrap();
+    let mut seq = Sequencer::<8>::new(&bytes, 44_100).unwrap();
+    seq.set_looping(true);
+    let mut rack: Rack<Box<dyn pikopiko_runtime::Synth>, Vec<[f32; 2]>> = Rack::new();
+    rack.push(create_builtin(song.primary_synth(), 44_100, 2))
+        .unwrap();
+    rack.push(create_builtin(song.primary_synth(), 44_100, 1))
+        .unwrap();
+    for s in [0, 1, 0] {
+        rack.route(s).unwrap();
+    }
+    rack.set_delay_buffer(1, vec![[0.0; 2]; 64]);
+    let mut buf = vec![[0.0f32; 2]; 256];
+    let n = allocations(|| {
+        for _ in 0..2000 {
+            seq.render(&mut rack, &mut buf);
+        }
+    });
+    assert_eq!(
+        n, 0,
+        "Rack を Sequencer で鳴らす render の中で {n} 回メモリ確保した"
+    );
+}
+
+/// 音源を組み合わせた曲（範囲つきの `#synth`）も、`Player` の `render()` の中でメモリ確保しない。
+#[test]
+fn combined_synths_render_does_not_allocate() {
+    exercise("#synth ay A-C\n#synth basic D-E\nA t140 l16 [cdefgab>c<]4\nB @1 o4 l8 [c g]8\nD o3 l8 [c g]8\nE @3 l32 [c r]16");
 }

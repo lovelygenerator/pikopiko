@@ -1,8 +1,15 @@
-//! `apu2a03`・`scc`・`dmg` の共通の部品：パンの振り分けと、波形メモリの内蔵波形。
-//! `#![no_std]`・ヒープなし。
+//! チップの音源（`ay`・`sn76489`・`apu2a03`・`scc`・`dmg`・`fm4`・`pcm`）の共通の部品：パンの振り分けと
+//! チャンネルの混ぜ方、波形メモリの内蔵波形。`#![no_std]`・ヒープなし。
 //!
-//! 何のためにあるか：3 つの音源が同じ振り分け（`sn76489` と同じバランス方式の `%pan`）と、同じ形の
-//! 32 個の波形（符号つき 8 ビット）を持つので、1 か所にまとめて数値をそろえるため。
+//! 何のためにあるか：
+//! - パンと混ぜ方：どのチップも、チャンネルの音に音源ごとの倍率とバランス方式の `%pan` を掛けて
+//!   左右に混ぜる（[`Synth::next`](crate::Synth::next)）か、混ぜずにチャンネルごとに出す
+//!   （[`Synth::next_tracks`](crate::Synth::next_tracks)）。この 2 つは同じ値を出す約束（`next_tracks` の
+//!   和が `next`）なので、式を 1 か所（クレートの中の関数 `mix`・`spread`）に置いて、音源ごとに書き写さないようにする。
+//!   音源を足すときは、チャンネルの音（倍率とパンの前）を作る処理だけを書き、ここを呼ぶ。
+//! - 波形：`scc`・`dmg` が同じ形の 32 個の波形（符号つき 8 ビット）を持つので、数値をそろえる。
+//!
+//! 約束：式（掛ける順）を変えると、すべてのチップの音がサンプル単位で変わる（各音源の音のハッシュが見張る）。
 
 #![forbid(unsafe_code)]
 #![allow(dead_code)]
@@ -16,6 +23,35 @@ pub fn pan_gains(pos: u8) -> (f32, f32) {
     let p = pos.min(PAN_MAX) as f32;
     let c = PAN_CENTER as f32;
     (((PAN_MAX as f32 - p) / c).min(1.0), (p / c).min(1.0))
+}
+
+/// チャンネルの音 `out` に倍率 `gain` とパン（`pans`、チャンネルの順）を掛けて左右に混ぜる
+/// （[`Synth::next`](crate::Synth::next) の形）。`out` と `pans` の短い方の数だけ混ぜる。
+///
+/// 1 つの値は `s × gain × 左右の音量` の順に掛ける（[`spread`] と同じ順。順を変えると丸めが変わる）。
+pub(crate) fn mix(out: &[f32], pans: impl IntoIterator<Item = u8>, gain: f32) -> [f32; 2] {
+    let mut l = 0.0f32;
+    let mut r = 0.0f32;
+    for (s, pan) in out.iter().zip(pans) {
+        let (gl, gr) = pan_gains(pan);
+        l += s * gain * gl;
+        r += s * gain * gr;
+    }
+    [l, r]
+}
+
+/// [`mix`] と同じ値を、混ぜずにチャンネルごとに `dst` へ書く（[`Synth::next_tracks`](crate::Synth::next_tracks)
+/// の形）。`dst` の残りのチャンネルは書かない。
+pub(crate) fn spread(
+    out: &[f32],
+    pans: impl IntoIterator<Item = u8>,
+    gain: f32,
+    dst: &mut [[f32; 2]],
+) {
+    for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(pans) {
+        let (gl, gr) = pan_gains(pan);
+        *d = [s * gain * gl, s * gain * gr];
+    }
 }
 
 /// 波形メモリの長さ（SCC・ゲームボーイの波形チャンネルとも 32 個）。
@@ -88,6 +124,20 @@ mod tests {
         assert_eq!(pan_gains(PAN_CENTER), (1.0, 1.0));
         assert_eq!(pan_gains(0), (1.0, 0.0));
         assert_eq!(pan_gains(99), (0.0, 1.0));
+    }
+
+    #[test]
+    fn spread_sums_to_mix() {
+        let out = [0.3f32, -0.7, 0.11, 0.5];
+        let pans = [0u8, 5, 8, 16];
+        let mut dst = [[9.0f32; 2]; 5];
+        spread(&out, pans, 0.35, &mut dst);
+        let sum = dst[..4]
+            .iter()
+            .fold([0.0f32; 2], |a, d| [a[0] + d[0], a[1] + d[1]]);
+        assert_eq!(sum, mix(&out, pans, 0.35));
+        // 足りないチャンネルの先は書かない
+        assert_eq!(dst[4], [9.0; 2]);
     }
 
     #[test]

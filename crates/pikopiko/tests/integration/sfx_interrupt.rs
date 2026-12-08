@@ -64,7 +64,7 @@ fn runtime_interrupt_matches_player() {
     // 同じことをランタイム層だけで
     let bgm_bin = encode(&bgm).unwrap();
     let fx_bin = encode(&fx).unwrap();
-    let mut synth = create_builtin(&bgm.synth, SR, 3);
+    let mut synth = create_builtin(bgm.primary_synth(), SR, 3);
     let mut seq = Sequencer::<3>::new(&bgm_bin, SR).unwrap();
     let mut fx_seq = Sequencer::<1>::new(&fx_bin, SR).unwrap();
     let mut ints = Interrupt::<3, 8>::new();

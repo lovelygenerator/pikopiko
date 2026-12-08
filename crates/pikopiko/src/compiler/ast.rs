@@ -45,6 +45,7 @@ impl Pitch {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "type", rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum Node {
     Note {
         pitch: Pitch,
@@ -194,6 +195,11 @@ pub enum Node {
         name: String,
         span: Span,
     },
+    /// `@fm 名前`：FM 音源のチャンネルの音色を、定義した音色（`@fm 名前 = …`）で書き換える。
+    Fm {
+        name: String,
+        span: Span,
+    },
     /// `@wavetable 名前`：定義したウェーブテーブル（`@wavetable 名前 = 波形の名前 …`）を鳴らす
     /// （ウェーブテーブルを持つ音源で、`%wt=9 %wt_slot=…` にする）。
     Wavetable {
@@ -257,6 +263,7 @@ pub struct ChordNote {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct Track {
     /// トラック名（`A`〜`Z` の1文字）。
     pub name: String,
@@ -267,6 +274,7 @@ pub struct Track {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct MacroDef {
     pub name: String,
     pub nodes: Vec<Node>,
@@ -286,6 +294,7 @@ pub struct EnvelopeStep {
 /// `@env 名前 = 値 …` で定義した音量エンベロープ。定義に誤りがあったときは `steps` が空になる。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct EnvelopeDef {
     pub name: String,
     pub steps: Vec<EnvelopeStep>,
@@ -302,11 +311,44 @@ pub struct EnvelopeDef {
 /// 音源が持つ分解能に合わせて使われる（SCC は符号つき 8 ビットのまま、ゲームボーイは上位 4 ビット）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct WaveDef {
     pub name: String,
     pub values: [i8; pikopiko_runtime::WAVE_LEN],
     /// 定義行の `@wave 名前` の位置。
     pub span: Span,
+}
+
+/// `@fm 名前 = ALG FB / AR DR SR RR SL TL KS ML DT AM / …` で定義した FM 音源の音色。
+///
+/// 値は [`pikopiko_runtime::PATCH_LEN`] 個（アルゴリズム・帰還と、オペレーター 1〜4 の 10 個ずつ）。並びは
+/// FM 音源の音色表の一般的な順。`/` は読みやすくするための区切りで、なくてもよい。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub struct FmDef {
+    pub name: String,
+    #[cfg_attr(feature = "serde", serde(with = "serde_patch"))]
+    pub values: [u8; pikopiko_runtime::PATCH_LEN],
+    /// 定義行の `@fm 名前` の位置。
+    pub span: Span,
+}
+
+/// `[u8; 42]` は serde が直接扱えない長さなので、列として読み書きする。
+#[cfg(feature = "serde")]
+mod serde_patch {
+    use pikopiko_runtime::PATCH_LEN;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &[u8; PATCH_LEN], s: S) -> Result<S::Ok, S::Error> {
+        v.as_slice().serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[u8; PATCH_LEN], D::Error> {
+        let v = Vec::<u8>::deserialize(d)?;
+        v.try_into()
+            .map_err(|_| serde::de::Error::custom("FM patch must have 42 values"))
+    }
 }
 
 /// `@wavetable 名前 [lofi] = 波形の名前 …` で定義したウェーブテーブル。
@@ -316,6 +358,7 @@ pub struct WaveDef {
 /// 波形の名前は使うときに引く（`@wave` の定義は後ろや読み込んだものにあってもよい）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct WavetableDef {
     pub name: String,
     /// `lofi`：32 段の階段の形のまま組み直す。
@@ -332,6 +375,7 @@ pub const MAX_WAVETABLE_WAVES: usize = 64;
 /// `@vib 名前 = 遅れ 速さ 深さ` で定義したビブラート。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct VibratoDef {
     pub name: String,
     /// 鳴り始めてからかかるまでのフレーム数（0〜255、1/60 秒）。
@@ -358,6 +402,7 @@ pub struct DetuneStep {
 /// 定義に誤りがあったときは `steps` が空になる。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct DetuneDef {
     pub name: String,
     pub steps: Vec<DetuneStep>,
@@ -372,6 +417,7 @@ pub struct DetuneDef {
 /// `@shot 名前 = 音源 MML` で定義したショット（ワンショットの層）。中身は `音源` の 1 トラックの曲。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct ShotDef {
     pub name: String,
     /// `@shot 名前 duck = …`：鳴らすたびに音源へ知らせて沈める（サイドチェインの起点）。
@@ -389,6 +435,7 @@ pub struct ShotDef {
 /// 音符などの演奏は書けない。`@layer2 名前` などで選んだトラック（親）の演奏を写した隠れたトラックで鳴らす。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct LayerDef {
     pub name: String,
     /// 中身の音色（1 トラック分の MML）。
@@ -397,9 +444,13 @@ pub struct LayerDef {
     pub span: Span,
 }
 
-/// `#synth 名前 キー=値 ...` 指令。中身の検査は展開のときに行う。
+/// `#synth 名前 キー=値 ... [範囲]` 指令。中身の検査は展開のときに行う。
+///
+/// 範囲（`A-F`・`G`）を書くと、1 曲で音源を組み合わせられる（最大 4 つ）。範囲のない `#synth` は全部の
+/// トラックの音源で、1 つしか書けない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct SynthDirective {
     pub name: String,
     pub name_span: Span,
@@ -407,6 +458,30 @@ pub struct SynthDirective {
     pub options: Vec<(String, String, Span)>,
     /// `#synth` の位置。
     pub span: Span,
+    /// この音源で鳴らすトラックの範囲（なければ全部のトラック）。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub range: Option<TrackRange>,
+}
+
+/// トラック名の連続した範囲（`A-F`・`G`）。`#synth` で音源にトラックを割り当てる。
+///
+/// 範囲の先頭の名前が、その音源のチャンネル 0 になる（チャンネルは名前で決まる、の範囲版）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct TrackRange {
+    /// 最初のトラックの番号（`A` = 0）。
+    pub first: u8,
+    /// 最後のトラックの番号（`first` 以上）。
+    pub last: u8,
+    /// 範囲を書いた位置。
+    pub span: Span,
+}
+
+impl TrackRange {
+    /// トラックの番号 `track` が範囲に入るか。
+    pub fn contains(&self, track: u8) -> bool {
+        (self.first..=self.last).contains(&track)
+    }
 }
 
 /// スウィング（拍の裏を後ろへずらして跳ねさせる）。`#swing 8 62` / `@swing 8 62`。
@@ -453,6 +528,7 @@ impl Swing {
 /// `#out 名前 %値…`（曲の出口）も同じ形で、[`BusDef::out`] が真になる。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct BusDef {
     /// バスの名前（小文字で始まり小文字・数字・`_`）。
     pub name: String,
@@ -469,6 +545,7 @@ pub struct BusDef {
 /// `#bus` の 1 つの値（`%comp=60`・`%bus=master_bus`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct BusParam {
     pub name: String,
     pub value: u32,
@@ -486,8 +563,9 @@ pub struct BusParam {
 pub struct Ast {
     /// 読むのに使った方言の名前。
     pub dialect: String,
-    /// `#synth` 指令（なければ `basic`）。
-    pub synth: Option<SynthDirective>,
+    /// `#synth` 指令（書いた順。なければ `basic`）。範囲のない指令は 1 つだけ、範囲つきは 4 つまで
+    /// （解析で確かめる）。
+    pub synths: Vec<SynthDirective>,
     pub macros: Vec<MacroDef>,
     /// 音量エンベロープの定義（書いた順）。
     pub envelopes: Vec<EnvelopeDef>,
@@ -506,6 +584,9 @@ pub struct Ast {
     /// 波形メモリの波形（`@wave`）の定義（書いた順）。
     #[cfg_attr(feature = "serde", serde(default))]
     pub waves: Vec<WaveDef>,
+    /// FM 音源の音色（`@fm`）の定義（書いた順）。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub fm_defs: Vec<FmDef>,
     /// ウェーブテーブル（`@wavetable`）の定義（書いた順）。
     #[cfg_attr(feature = "serde", serde(default))]
     pub wavetable_defs: Vec<WavetableDef>,
@@ -568,6 +649,7 @@ impl Node {
             | Node::Arp { span, .. }
             | Node::Duty { span, .. }
             | Node::Wave { span, .. }
+            | Node::Fm { span, .. }
             | Node::Wavetable { span, .. }
             | Node::Layer { span, .. }
             | Node::Portamento { span, .. }

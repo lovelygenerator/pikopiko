@@ -70,6 +70,7 @@ impl Default for SfxChannels {
 
 /// 効果音を鳴らし始められなかった理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SfxError {
     /// 枠の番号が範囲外（[`MAX_SFX`] 以上）。
     BadSlot,

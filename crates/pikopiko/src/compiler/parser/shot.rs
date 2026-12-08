@@ -113,6 +113,7 @@ pub(super) fn cmd_text(t: &T) -> String {
         T::Arp(n) => format!("@arp {}", n),
         T::Duty(n) => format!("@duty {}", n),
         T::Wave(n) => format!("@wave {}", n),
+        T::Fm(n) => format!("@fm {}", n),
         T::Wavetable(n) => format!("@wavetable {}", n),
         T::Mark(n) => format!("@mark {}", n),
         T::Layer(slot, n) => format!("@layer{} {}", slot, n.as_deref().unwrap_or("off")),

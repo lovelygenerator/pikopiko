@@ -46,6 +46,7 @@ pub(super) fn scan_op(
                         | ext::ARP
                         | ext::WAVE
                         | ext::DUTY
+                        | ext::PATCH
                 ));
         if !ok {
             return None;
@@ -162,6 +163,12 @@ pub(super) fn scan_op(
             }
             ext::WAVE => {
                 if *s.get(pos)? >= tables.waves {
+                    return None;
+                }
+                pos += 1;
+            }
+            ext::PATCH => {
+                if *s.get(pos)? >= tables.fms {
                     return None;
                 }
                 pos += 1;

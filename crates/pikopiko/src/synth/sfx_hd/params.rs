@@ -15,6 +15,7 @@ pub const COUNT: usize = LAYERS * LAYER_PARAMS + 6;
 
 /// パラメータの説明。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ParamDef {
     /// `%` の後ろに書く名前。
     pub name: &'static str,
@@ -141,6 +142,7 @@ pub fn param_index(name: &str) -> Option<usize> {
 
 /// 効果音のカテゴリ。MML の音色番号 `@n` と同じ順。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Category {
     /// レーザー。
     Laser = 0,
@@ -415,6 +417,7 @@ impl HdParams {
 
 /// [`HdParams::parse`] の誤り。中身は問題のあった語。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ParseError<'a> {
     /// `@n` の番号がカテゴリに無い。
     BadTone(&'a str),

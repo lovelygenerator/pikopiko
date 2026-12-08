@@ -12,6 +12,7 @@ use crate::synth::{OptionKind, Scope, SynthSpec};
 /// JSON は `ok`・`errors`・`warnings`・`diagnostics` の順。診断の `message` は `lang` の言語
 /// （[`CheckReport::in_lang`]、既定は英語）。`lang` そのものは JSON に出さない。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct CheckReport {
     /// エラーがなく、曲として鳴らせる。
     pub ok: bool,
@@ -86,6 +87,7 @@ impl Serialize for CheckReport {
 
 /// 音源の説明（`pikopiko synths --json`、MCP の `list_synths`）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct SynthDescription {
     pub name: &'static str,
     pub aliases: &'static [&'static str],
@@ -110,6 +112,7 @@ pub struct SynthDescription {
 /// 中身（`@n %…`）は載せない：音色集が育つと一覧が長くなりすぎ、AI は名前と種類と説明で選んで
 /// `#include` と `$名前` を書けば足りるため（中身はファイルを開けば読める）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct LibraryToneDescription {
     pub name: &'static str,
     pub kind: &'static str,
@@ -124,6 +127,7 @@ pub struct LibraryToneDescription {
 /// `targets` を載せるのは、AI が `%名前=値` を自分で書くときにも、どのパラメータをどの向きに
 /// 動かせばよいかが分かるようにするため（つまみで直すときは `edit_timbre` が計算する）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct KnobDescription {
     pub name: &'static str,
     /// 表示名（「明るさ」など）。
@@ -145,6 +149,7 @@ pub struct KnobTarget {
 
 /// 音源の音色のプリセット。`macro` の行を曲の先頭に書き、トラックで `$名前` と呼ぶ。
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct PresetDescription {
     pub name: &'static str,
     pub kind: &'static str,
@@ -158,12 +163,14 @@ pub struct PresetDescription {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct ToneDescription {
     pub id: u8,
     pub description: Cow<'static, str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct ParamDescription {
     pub name: &'static str,
     pub min: u32,
@@ -174,6 +181,7 @@ pub struct ParamDescription {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct OptionDescription {
     pub name: &'static str,
     /// 使える値（範囲なら `0〜16`、選択肢なら `a / b / c`）。
@@ -313,6 +321,7 @@ pub fn synth_catalog_with(
 
 /// イベント列バイナリの大きさの内訳（`pikopiko build --json`、MCP の `build_mml`）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct BuildSizes {
     pub total: usize,
     pub header: usize,
@@ -343,6 +352,7 @@ impl BuildSizes {
 
 /// 書き出した波形の統計。耳で確かめられないAIが、無音や割れに気づくためのもの。
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[non_exhaustive]
 pub struct AudioStats {
     /// 最大振幅（0.0〜1.0）。
     pub peak: f32,
@@ -412,6 +422,7 @@ pub fn audio_stats(samples: &[[f32; 2]], sample_rate: u32) -> AudioStats {
 pub mod tools {
     /// ツールの説明文と案内の一揃い（1 つの言語の分）。
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[non_exhaustive]
     pub struct Texts {
         pub get_spec: &'static str,
         pub list_synths: &'static str,

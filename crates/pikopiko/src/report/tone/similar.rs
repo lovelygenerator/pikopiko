@@ -14,6 +14,7 @@ pub const TOO_CLOSE: f32 = 0.1;
 /// 比べる相手の音色のうち、近いと分かった 1 つ。
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Similar {
     /// 相手の名前（プリセットや音色集の `$` の後ろの名前）。
     pub name: String,

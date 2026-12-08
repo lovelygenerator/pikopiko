@@ -53,31 +53,17 @@ fn err_text<E: pikopiko::text::Localized + ?Sized>(e: &E) -> String {
 
 /// 利用者の音色集を読めなかった理由の文（表示の言語）。
 fn tones_error_text(e: pikopiko_cli::tones::TonesError) -> String {
-    use pikopiko_cli::tones::TonesError;
-    match e {
-        TonesError::Read(p, e) => ta(
-            "cli-err-tones-read",
-            &[
-                ("path", p.display().to_string().into()),
-                ("error", i18n().io_error(&e).into()),
-            ],
-        ),
-        TonesError::BadToml(p) => ta(
-            "cli-err-tones-toml",
-            &[("path", p.display().to_string().into())],
-        ),
-        TonesError::Field(p, f) => ta(
-            "cli-err-tones-field",
-            &[
-                ("path", p.display().to_string().into()),
-                ("field", f.into()),
-            ],
-        ),
-        TonesError::BadName(p, n) => ta(
-            "cli-err-tones-name",
-            &[("path", p.display().to_string().into()), ("name", n.into())],
-        ),
-    }
+    let (key, vals) = e.parts(|io| i18n().io_error(io));
+    parts_text("cli-err-tones-", key, &vals)
+}
+
+/// ライブラリの誤りの `parts`（キーの後ろの部分と値）を、前置きを付けて表示の言語の文にする。
+fn parts_text(prefix: &str, key: &str, vals: &[(&'static str, String)]) -> String {
+    let args: Vec<(&str, Arg)> = vals
+        .iter()
+        .map(|(k, v)| (*k, Arg::from(v.as_str())))
+        .collect();
+    ta(&format!("{prefix}{key}"), &args)
 }
 
 /// `--tones` と環境変数 `PIKOPIKO_TONES` の利用者の音色集を読む。組み込みと名前が重なるものは、
@@ -104,12 +90,8 @@ fn load_user_libraries(
 fn register_synth_defs(args: &[String]) -> Result<(), String> {
     let env = std::env::var_os("PIKOPIKO_SYNTHS");
     pikopiko_cli::synthdefs::register_all(args, env.as_deref()).map_err(|e| {
-        let (key, vals) = e.parts(|io| i18n().io_error(io));
-        let args: Vec<(&str, Arg)> = vals
-            .iter()
-            .map(|(k, v)| (*k, Arg::from(v.as_str())))
-            .collect();
-        ta(&format!("cli-err-synthdef-{key}"), &args)
+        let (key, vals) = e.parts(|io| i18n().io_error(io), |d| i18n().error(d));
+        parts_text("cli-err-synthdef-", key, &vals)
     })
 }
 
@@ -160,6 +142,8 @@ struct Opts {
     stems: Option<String>,
     /// `render` が区間ごとの数値（`report::song`）を出すか（`--report`。`json` なら JSON）。
     report: bool,
+    /// `check` で、曲を書き出して音割れも調べるか（`--peak`）。
+    peak: bool,
     /// `render` の VGM（`.vgm`）を gzip にするか（`--vgm-gzip`。`.vgz` の名前なら指定なしでも圧縮する）。
     #[cfg_attr(not(feature = "vgm"), allow(dead_code))]
     vgm_gzip: bool,
@@ -195,6 +179,7 @@ impl Opts {
             lufs: None,
             stems: None,
             report: false,
+            peak: false,
             vgm_gzip: false,
             watch: false,
             watch_interval: 250,
@@ -229,19 +214,9 @@ fn parse_in<T: std::str::FromStr + PartialOrd>(
 
 /// `--eq` の文字を係数にする（書き方は `pikopiko_cli::eq`）。
 fn parse_eq(text: &str, rate: u32) -> Result<pikopiko::runtime::output::EqSettings, String> {
-    use pikopiko_cli::eq::{self, EqTextError};
-    eq::parse(text, rate).map_err(|e| match e {
-        EqTextError::Item(item) => ta(
-            "cli-err-eq-item",
-            &[("item", item.into()), ("names", eq::names().into())],
-        ),
-        EqTextError::TooMany => ta(
-            "cli-err-eq-too-many",
-            &[(
-                "max",
-                pikopiko::runtime::output::MAX_BANDS.to_string().into(),
-            )],
-        ),
+    pikopiko_cli::eq::parse(text, rate).map_err(|e| {
+        let (key, vals) = e.parts();
+        parts_text("cli-err-eq-", key, &vals)
     })
 }
 
@@ -345,18 +320,18 @@ fn run(command: Command) -> Result<ExitCode, String> {
             let reference = match reference {
                 Some(path) => Some(ToneReference {
                     path,
-                    cut: pikopiko_cli::reference::Cut {
-                        from: secs(ref_from)?,
-                        to: secs(ref_to)?,
-                        release: secs(ref_release)?,
-                        note: ref_note,
-                    },
+                    cut: pikopiko_cli::reference::Cut::default()
+                        .with_from(secs(ref_from)?)
+                        .with_to(secs(ref_to)?)
+                        .with_release(secs(ref_release)?)
+                        .with_note(ref_note),
                 }),
                 None => None,
             };
             return tone(ToneArgs {
                 category: &category,
                 src: src.as_deref(),
+                file: file.as_deref(),
                 synth: synth.as_deref(),
                 out: output.as_deref(),
                 json,
@@ -380,9 +355,10 @@ fn run(command: Command) -> Result<ExitCode, String> {
             let src = read_source(&input.file)?;
             return fmt(&src, &input.file, &o, width, normalize, write, check);
         }
-        Command::Check { input, json } => {
+        Command::Check { input, json, peak } => {
             let o = Opts {
                 json,
+                peak,
                 ..Opts::new(&input)?
             };
             (Kind::Check, o, input)

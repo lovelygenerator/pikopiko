@@ -17,7 +17,7 @@ pub(super) struct LineReader {
     /// 今の方言（`#dialect` で変わる）。
     dialect: Dialect,
     dialect_set: Option<Span>,
-    synth: Option<SynthDirective>,
+    synths: Vec<SynthDirective>,
     meta: crate::compiler::song::SongMeta,
     meta_set: Vec<(&'static str, Span)>,
     frame: Option<(u8, Span)>,
@@ -48,7 +48,7 @@ impl LineReader {
             mode,
             dialect,
             dialect_set: None,
-            synth: None,
+            synths: Vec::new(),
             meta: crate::compiler::song::SongMeta::default(),
             meta_set: Vec::new(),
             frame: None,
@@ -200,7 +200,7 @@ impl LineReader {
             body_started: self.body_started,
             dialect: &mut self.dialect,
             dialect_set: &mut self.dialect_set,
-            synth: &mut self.synth,
+            synths: &mut self.synths,
             meta: &mut self.meta,
             meta_set: &mut self.meta_set,
             frame: &mut self.frame,
@@ -321,6 +321,17 @@ impl LineReader {
                     ));
                 } else {
                     self.defs.wavetable_defs.push(def);
+                }
+            }
+            return None;
+        }
+        if word == "fm" {
+            // FM 音源の音色 `@fm 名前 = ALG FB / AR DR SR RR SL TL KS ML DT AM / …`
+            if let Some(def) = fm_def(chars, start, name_at, line, diags) {
+                if let Some(prev) = self.defs.fm_defs.iter().find(|e| e.name == def.name) {
+                    diags.push(dup_effect("@fm", &def.name, def.span, prev.span.line));
+                } else {
+                    self.defs.fm_defs.push(def);
                 }
             }
             return None;
@@ -508,7 +519,7 @@ impl LineReader {
     pub(super) fn finish(self) -> (Ast, Vec<Diagnostic>) {
         let LineReader {
             dialect,
-            synth,
+            synths,
             meta,
             frame,
             meter,
@@ -526,13 +537,14 @@ impl LineReader {
         } = self;
         let mut ast = Ast {
             dialect: dialect.name.to_string(),
-            synth,
+            synths,
             envelopes: defs.envelopes,
             vibratos: defs.vibratos,
             detunes: defs.detunes,
             arps: defs.arps,
             duties: defs.duties,
             waves: defs.waves,
+            fm_defs: defs.fm_defs,
             wavetable_defs: defs.wavetable_defs,
             meta,
             frame: frame.map(|(f, _)| f),

@@ -52,6 +52,7 @@ mod mbc;
 mod mod_env;
 mod modmatrix;
 mod modulation;
+mod multi_synth;
 mod named_bus;
 mod osc2_ext;
 mod param;

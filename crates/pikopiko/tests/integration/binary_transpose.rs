@@ -30,7 +30,7 @@ fn run(
     let mut p = Player::new(arc, SR);
     let bytes = encode(&song).unwrap();
     let mut seq = Sequencer::<26>::new(&bytes, SR).unwrap();
-    let mut synth = create_builtin(&song.synth, SR, song.tracks.len());
+    let mut synth = create_builtin(song.primary_synth(), SR, song.tracks.len());
     if looping {
         p.handle(Command::SetLooping(true));
         seq.set_looping(true);
@@ -202,7 +202,7 @@ fn a_range_end_stops_playback() {
     let song = compile(SONG).unwrap();
     let bytes = encode(&song).unwrap();
     let mut seq = Sequencer::<26>::new(&bytes, SR).unwrap();
-    let mut synth = create_builtin(&song.synth, SR, song.tracks.len());
+    let mut synth = create_builtin(song.primary_synth(), SR, song.tracks.len());
     let end = song.length_ticks / 8;
     seq.set_range(0, Some(end));
     let mut buf = vec![[0.0f32; 2]; SR as usize * 6];
@@ -221,7 +221,7 @@ fn folding_is_announced_once_per_transpose() {
     let mut p = Player::new(Arc::new(song.clone()), SR);
     let bytes = encode(&song).unwrap();
     let mut seq = Sequencer::<26>::new(&bytes, SR).unwrap();
-    let mut synth = create_builtin(&song.synth, SR, song.tracks.len());
+    let mut synth = create_builtin(song.primary_synth(), SR, song.tracks.len());
     p.handle(Command::SetNotify(NoticeMask::ALL));
     seq.set_notify(NoticeMask::ALL);
     p.handle(Command::SetTranspose(24));
@@ -259,8 +259,12 @@ fn va_drums_are_not_transposed() {
         let (song, diags) = pikopiko::synth::compile(src);
         assert!(!diags.iter().any(|d| d.is_error()), "{diags:?}");
         let song = Arc::new(song.unwrap());
-        let synth =
-            pikopiko::synth::create(pikopiko::synth::ALL, &song.synth, SR, song.tracks.len());
+        let synth = pikopiko::synth::create(
+            pikopiko::synth::ALL,
+            song.primary_synth(),
+            SR,
+            song.tracks.len(),
+        );
         let mut p = Player::with_synth(song, SR, synth);
         p.handle(Command::SetTranspose(semis));
         let mut out = vec![[0.0f32; 2]; SR as usize];

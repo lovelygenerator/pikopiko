@@ -180,18 +180,14 @@ fn run_one(input: &str, rng: &mut Rng) -> bool {
     let _ = transpose(input, 0..input.len(), rng.range(-30, 30), &opts);
     if let Ok(text) = format(
         input,
-        &FormatOptions {
-            width: 80,
-            normalize: rng.chance(50),
-        },
+        &FormatOptions::default()
+            .with_width(80)
+            .with_normalize(rng.chance(50)),
         &opts,
     ) {
         let again = format(
             &text,
-            &FormatOptions {
-                width: 80,
-                normalize: true,
-            },
+            &FormatOptions::default().with_width(80).with_normalize(true),
             &opts,
         )
         .expect("整形した結果は整形できる");
@@ -210,7 +206,7 @@ fn run_one(input: &str, rng: &mut Rng) -> bool {
     // バイナリ：符号化できれば Sequencer で鳴らし、壊したバイトも読ませる
     if let Ok(mut bytes) = encode(&song) {
         if let Ok(mut seq) = Sequencer::<64>::new(&bytes, 8000) {
-            let mut synth = synth::create_builtin(&song.synth, 8000, song.tracks.len());
+            let mut synth = synth::create_builtin(song.primary_synth(), 8000, song.tracks.len());
             seq.render(synth.as_mut(), &mut buf);
             assert!(finite(&buf), "バイナリの出力が有限でない");
         }
@@ -222,7 +218,7 @@ fn run_one(input: &str, rng: &mut Rng) -> bool {
             bytes[i] = rng.next_u64() as u8;
         }
         if let Ok(mut seq) = Sequencer::<64>::new(&bytes, 8000) {
-            let mut synth = synth::create_builtin(&song.synth, 8000, 64);
+            let mut synth = synth::create_builtin(song.primary_synth(), 8000, 64);
             seq.render(synth.as_mut(), &mut buf);
         }
     }

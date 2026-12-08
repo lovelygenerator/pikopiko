@@ -1,0 +1,8 @@
+# crates.io に出すクレートと、出す順（依存される側が先。開発用の依存も crates.io に先にある必要がある）。
+# 1 行に 1 クレート。# の行と空行は飛ばす。scripts/release.sh と書き出しの検査が読む。
+pikopiko-textgen
+pikopiko-runtime
+pikopiko
+pikopiko-visualizer
+pikopiko-cli
+pikopiko-wasm

@@ -9,7 +9,7 @@ use super::*;
 // ---- ツール（処理の本体は同期の関数。テストしやすいように分けてある） -------------
 
 impl PikoServer {
-    pub fn do_check(&self, args: &MmlArgs) -> CallToolResult {
+    pub fn do_check(&self, args: &CheckArgs) -> CallToolResult {
         match compile(
             &args.mml,
             args.dialect.as_deref(),
@@ -18,7 +18,24 @@ impl PikoServer {
             &self.i18n,
         ) {
             // 検査の結果は「答え」なので、MML にエラーがあっても is_error にはしない
-            Ok(c) => CallToolResult::structured(report_json(&c.check, vec![])),
+            Ok(c) => {
+                let check = match (&c.song, args.peak) {
+                    // `peak`：書き出して、音割れしている（しそうな）区間も警告にする（W0124）
+                    (Some(song), Some(true)) => {
+                        const RATE: u32 = 44_100;
+                        let synth =
+                            pikopiko::synth::create_for_song(pikopiko::synth::all(), song, RATE);
+                        let samples = pikopiko::render_to_vec_with(song, RATE, synth);
+                        let mut diags = c.check.diagnostics.clone();
+                        diags.extend(pikopiko::report::song::peak_warnings(song, &samples, RATE));
+                        pikopiko::report::CheckReport::new(diags)
+                            .in_lang(self.i18n.lang())
+                            .with_messages(|d| self.i18n.diagnostic(d))
+                    }
+                    _ => c.check,
+                };
+                CallToolResult::structured(report_json(&check, vec![]))
+            }
             Err(e) => e,
         }
     }
@@ -57,16 +74,13 @@ impl PikoServer {
         );
         let loader =
             pikopiko::synth::tones::user::WithLibraries::new(Some(&sources), &self.config.tones);
-        let opts = CompileOptions {
-            dialect,
-            synths: pikopiko::synth::all(),
-            include: Some(&loader),
-            ..Default::default()
-        };
-        let fmt = FormatOptions {
-            width: width as usize,
-            normalize: args.normalize.unwrap_or(false),
-        };
+        let opts = CompileOptions::default()
+            .with_dialect(dialect)
+            .with_synths(pikopiko::synth::all())
+            .with_include(Some(&loader));
+        let fmt = FormatOptions::default()
+            .with_width(width as usize)
+            .with_normalize(args.normalize.unwrap_or(false));
         match format(&args.mml, &fmt, &opts) {
             Ok(text) => {
                 let changed = text != args.mml;
@@ -99,7 +113,7 @@ impl PikoServer {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let spec = pikopiko::synth::find(pikopiko::synth::all(), &song.synth.name)
+        let spec = pikopiko::synth::find(pikopiko::synth::all(), &song.primary_synth().name)
             .unwrap_or(&pikopiko::synth::BASIC);
         // compile と同じ設定（方言・音源・共有の定義）で書き換える
         let dialect = match resolve_dialect(args.dialect.as_deref(), &self.i18n) {
@@ -114,12 +128,10 @@ impl PikoServer {
         );
         let loader =
             pikopiko::synth::tones::user::WithLibraries::new(Some(&sources), &self.config.tones);
-        let opts = CompileOptions {
-            dialect,
-            synths: pikopiko::synth::all(),
-            include: Some(&loader),
-            ..Default::default()
-        };
+        let opts = CompileOptions::default()
+            .with_dialect(dialect)
+            .with_synths(pikopiko::synth::all())
+            .with_include(Some(&loader));
         let name_of = |t: &TimbreTarget| match t {
             TimbreTarget::Track(n) => n.clone(),
             TimbreTarget::Macro(n) => format!("${n}"),
@@ -416,12 +428,7 @@ impl PikoServer {
                 ],
             ));
         }
-        let synth = pikopiko::synth::create(
-            pikopiko::synth::all(),
-            &song.synth,
-            sample_rate,
-            song.tracks.len(),
-        );
+        let synth = pikopiko::synth::create_for_song(pikopiko::synth::all(), &song, sample_rate);
         let mut samples = pikopiko::render_to_vec_looped_with(&song, sample_rate, synth, loops);
         if let Some(eq) = eq {
             pikopiko::runtime::output::OutputEq::new(eq).process_block(&mut samples);

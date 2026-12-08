@@ -69,7 +69,7 @@ The loop setting is ignored, and it writes out to the end of the song once. To m
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.2", features = ["output"] }
+pikopiko = { version = "0.3", features = ["output"] }
 ```
 
 On Linux you need the ALSA development files (on Debian / Ubuntu, `sudo apt install libasound2-dev`).
@@ -101,16 +101,16 @@ out.fade_to(stage_id, 0.5, Duration::from_millis(500))?;                    // h
 | Method | Contents |
 | --- | --- |
 | `Output::open_default()` | Opens the default output device. Dropping the `Output` stops the sound |
-| `Output::open(&OutputOptions { buffer_frames: Some(256), ..Default::default() })` | Opens with a specified output buffer size ([Using it on smartphones and Bevy](#using-it-on-smartphones-and-bevy)). `buffer_frames()` returns the size asked for. With `follow_default_device: false` it does not follow changes of the default device (it reopens only when the device becomes unusable) |
+| `Output::open(&OutputOptions::default().with_buffer_frames(Some(256)))` | Opens with a specified output buffer size ([Using it on smartphones and Bevy](#using-it-on-smartphones-and-bevy)). `buffer_frames()` returns the size asked for. With `with_follow_default_device(false)` it does not follow changes of the default device (it reopens only when the device becomes unusable) |
 | `device_changes()` | The number of times the output device was reopened (when the default device changed or became unusable) |
 | `is_connected()` / `take_error()` | Whether sound is going to the output device now / the error when reopening failed (it retries automatically until it can open, so how to tell the user is up to the caller) |
 | `play(song)` | Play once. Removed automatically when done |
 | `play_looped(song)` | Loop playback (until stopped) |
 | `play_player(player)` | Play a configured `Player` (solo, range, loop limit, custom synth and so on) |
-| `play_with(player, PlayOptions { bus, fade_in, lookahead })` | Play choosing bus, fade-in and lookahead ([Game BGM and sound effects](#game-bgm-and-sound-effects)) |
-| `play_clip(&clip, ClipOptions { volume, rate, pan, bus, looping })` | Play a prepared sound (clip). `stop_clip(id, fade)`, `set_clip_volume(id, v, fade)` |
+| `play_with(player, PlayOptions::default().with_bus(…).with_fade_in(…).with_lookahead(…))` | Play choosing bus, fade-in and lookahead ([Game BGM and sound effects](#game-bgm-and-sound-effects)) |
+| `play_clip(&clip, ClipOptions::default().with_volume(…).with_rate(…).with_pan(…).with_bus(…).with_looping(…))` | Play a prepared sound (clip). `stop_clip(id, fade)`, `set_clip_volume(id, v, fade)` |
 | `set_bus_volume(bus, v, fade)` / `pause_bus(bus, fade)` / `resume_bus(bus, fade)` / `stop_bus(bus, fade)` | Control the songs and clips of a bus together |
-| `switch(from, player, SwitchOptions { fade, at, lookahead })` | Crossfade from one song to another. With `at: SwitchAt::NextBar`, from the start of the next bar |
+| `switch(from, player, SwitchOptions::default().with_fade(…).with_at(…).with_lookahead(…))` | Crossfade from one song to another. With `with_at(SwitchAt::NextBar)`, from the start of the next bar |
 | `set_lookahead(id, d)` / `lookahead(id)` / `lookahead_underruns(id)` | Change the lookahead length / the length buffered now (the delay until a control is heard) / the number of times the buffered sound ran out |
 | `send(id, command)` | Send a `Command` to a song that is playing |
 | `route_out(id, "name", Some(bus))` | Send an output of the song (`#out name` in MML) to a bus. `None` returns it to the song's master ([Sending song outputs to buses](#sending-song-outputs-to-buses)) |
@@ -149,12 +149,12 @@ let rate = out.sample_rate();
 
 // Sound effects: render them to sound at load time (clips); playing just reads and adds
 let shot = Clip::render(&pikopiko::compile("#synth sfx-hd\n…").unwrap(), rate);
-out.play_clip(&shot, ClipOptions { bus: SFX, rate: 1.12, pan: -0.3, volume: 0.8, ..Default::default() })?;
+out.play_clip(&shot, ClipOptions::default().with_bus(SFX).with_rate(1.12).with_pan(-0.3).with_volume(0.8))?;
 
 // BGM: play with lookahead (less likely to break up even for a heavy synth)
 let mut p = pikopiko::synth::player(stage.clone(), rate);
 p.handle(pikopiko::Command::SetLooping(true));
-let bgm = out.play_with(p, PlayOptions { bus: MUSIC, lookahead: Duration::from_millis(200), ..Default::default() })?;
+let bgm = out.play_with(p, PlayOptions::default().with_bus(MUSIC).with_lookahead(Duration::from_millis(200)))?;
 
 // Ducking: lower only the BGM bus (takes effect at once)
 out.set_bus_volume(MUSIC, 0.5, Duration::from_millis(300))?;
@@ -165,11 +165,14 @@ out.resume_bus(MUSIC, Duration::from_millis(100))?;
 // To the boss song, with a 1-second crossfade at the start of the next bar
 let mut boss_p = pikopiko::synth::player(boss.clone(), rate);
 boss_p.handle(pikopiko::Command::SetLooping(true));
-let boss_id = out.switch(bgm, boss_p, SwitchOptions {
-    fade: Duration::from_secs(1),
-    at: SwitchAt::NextBar,
-    lookahead: Duration::from_millis(200),
-})?;
+let boss_id = out.switch(
+    bgm,
+    boss_p,
+    SwitchOptions::default()
+        .with_fade(Duration::from_secs(1))
+        .with_at(SwitchAt::NextBar)
+        .with_lookahead(Duration::from_millis(200)),
+)?;
 ```
 
 A **clip** (`Clip`) is a prepared stereo sound. Make it from an MML song with `Clip::render(&song, rate)`, or from your own sound with `Clip::new(frames, rate)`. Playing does not generate sound; it only applies volume, playback speed (pitch changes too) and placement (equal power like `%pan` of `va`; the width is panned with the balance method) and adds it, so it is light. The delay is only the output buffer. A copy does not copy the content (`Arc`). Up to 64 sound at once, and when full, playing one fades the oldest clip of the same bus out in 2 ms and replaces it.
@@ -298,7 +301,7 @@ If your game already uses [kira](https://crates.io/crates/kira), you can play a 
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.2", features = ["kira"] }
+pikopiko = { version = "0.3", features = ["kira"] }
 kira = "0.12"   # the same version as pikopiko's kira feature (also usable as pikopiko::player::kira::kira)
 ```
 
@@ -364,7 +367,7 @@ A sound effect should sound the moment a button is pressed, so keep the audio de
 use pikopiko::output::{Output, OutputOptions};
 
 // Ask for 256 frames (about 5 ms at 48 kHz). The same as OutputOptions::LOW_LATENCY
-let mut out = Output::open(&OutputOptions { buffer_frames: Some(256), ..Default::default() })?;
+let mut out = Output::open(&OutputOptions::default().with_buffer_frames(Some(256)))?;
 println!("{:?}", out.buffer_frames()); // Some(256). If outside the device's range, the value clamped to the range
 ```
 

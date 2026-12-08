@@ -19,7 +19,7 @@ pikopiko のランタイム層。`#![no_std]` でヒープも使わない。PC �
 
 ```toml
 [dependencies]
-pikopiko-runtime = "0.2"
+pikopiko-runtime = "0.3"
 ```
 
 ## ドキュメント

@@ -54,6 +54,36 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+/// 設定の型に `with_…` を足すマクロ（クレートの中だけ）。設定の型は項目が増えても使う側のコードが
+/// 壊れないよう `#[non_exhaustive]` にしてあり、`Default::default()` から `with_項目(値)` でつないで作る。
+/// 形は `pikopiko-runtime` の同じ名前のマクロと同じ（このクレートは本体に依存しないので写しを持つ）。
+macro_rules! with_setters {
+    (impl<$lt:lifetime> $ty:ty { $($method:ident => $field:ident : $fty:ty),* $(,)? }) => {
+        impl<$lt> $ty {
+            $(
+                #[doc = concat!("`", stringify!($field), "` を変えた値を返す（項目の意味は型の項目の説明を参照）。")]
+                #[must_use]
+                pub fn $method(mut self, value: $fty) -> Self {
+                    self.$field = value;
+                    self
+                }
+            )*
+        }
+    };
+    (impl $ty:ty { $($method:ident => $field:ident : $fty:ty),* $(,)? }) => {
+        impl $ty {
+            $(
+                #[doc = concat!("`", stringify!($field), "` を変えた値を返す（項目の意味は型の項目の説明を参照）。")]
+                #[must_use]
+                pub fn $method(mut self, value: $fty) -> Self {
+                    self.$field = value;
+                    self
+                }
+            )*
+        }
+    };}
+pub(crate) use with_setters;
+
 mod analyzer;
 mod beat;
 mod delay;

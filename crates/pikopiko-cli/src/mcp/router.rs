@@ -113,7 +113,7 @@ impl PikoServer {
     )]
     pub(super) async fn check_mml(
         &self,
-        args: Parameters<MmlArgs>,
+        args: Parameters<CheckArgs>,
     ) -> Result<CallToolResult, McpError> {
         Ok(self.do_check(&args.0))
     }

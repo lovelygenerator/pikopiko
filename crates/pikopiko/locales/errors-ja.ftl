@@ -18,6 +18,9 @@ err-vgm-synth = VGM にできるのは、レジスタを持つ音源（ay-3-8912
 err-vgm-too-long = 曲が長すぎて VGM にできない（約 1 時間まで）
 err-encode-too-many-duties = 音色エンベロープ（`@duty`）が { $count } 個ある（{ $max } 個まで）
 err-encode-shot = ショット（`!名前`）はバイナリにできない（ショットは PC の `Player` だけで鳴らす）
+err-encode-synth-name = 音源の名前 `{ $name }` はバイナリに入れられない（1〜64 バイト）
+err-encode-too-many-fm-patches = FM 音源の音色（`@fm`）が多すぎてバイナリにできない：{ $count } 個（{ $max } 個まで）
+err-encode-pcm-bank-too-large = 録音の表（`pcm` の `#sample`）が大きすぎてバイナリにできない：{ $count } バイト（{ $max } バイトまで。`rate=` を下げるか、録音を短くする）
 err-encode-chord = 和音（`'c e g'`）はバイナリにできない（イベント列バイナリは和音の命令を持たない）
 err-encode-too-many-envelopes = 音量エンベロープが { $count } 個ある（{ $max } 個まで）
 err-encode-too-many-vibratos = ビブラートが { $count } 個ある（{ $max } 個まで）
@@ -25,3 +28,18 @@ err-encode-too-many-detunes = デチューンが { $count } 個ある（{ $max }
 err-encode-too-many-arps = アルペジオが { $count } 個ある（{ $max } 個まで）
 err-encode-too-many-markers = マーカーが { $count } 個ある（{ $max } 個まで）
 err-encode-too-many-waves = 波形が { $count } 個ある（{ $max } 個まで）
+err-voice-out-of-range = voice: `{ $name }` が範囲の外
+err-voice-unknown-key = voice: 知らない値 `{ $text }`
+err-voice-bad-value = voice: `{ $text }` を読めない（`名前=数` で書く）
+err-voice-bad-syllable = voice: 音節 `{ $text }` を読めない（`ka:60:0.5` の形で書く）
+err-voice-empty = voice: 歌う音節がない
+err-voice-sample-rate = voice: サンプルレート { $rate } は低すぎる
+err-vocoder-out-of-range = vocoder: `{ $name }` が範囲の外
+err-derive-bad-name = `{ $name }` は音源の名前に使えない（英小文字で始め、英小文字・数字・`-`・`_` だけ）
+err-derive-name-taken = 音源の名前 `{ $name }` はすでに使われている
+err-derive-unknown-base = 土台の音源 `{ $base }` がない（土台にできるのは組み込みの音源だけ）
+err-derive-bad-channels = チャンネル数 { $value } は範囲の外（1〜{ $max }）
+err-derive-unknown-tone = 音色 { $tone } は土台の音源にない
+err-derive-unknown-param = パラメータ `{ $param }` は土台の音源にない
+err-derive-bad-param-range = `{ $param }` の範囲が土台の範囲の外（または min <= default <= max でない）
+err-derive-too-late = 音源の一覧を使いはじめたあとなので登録できない

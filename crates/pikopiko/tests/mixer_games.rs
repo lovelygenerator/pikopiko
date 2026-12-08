@@ -73,11 +73,7 @@ fn clip_volume_and_equal_power_pan() {
     let clip = dc(0.4, 10);
     h.play_clip(
         &clip,
-        ClipOptions {
-            volume: 0.5,
-            pan: -1.0,
-            ..Default::default()
-        },
+        ClipOptions::default().with_volume(0.5).with_pan(-1.0),
     )
     .unwrap();
     let out = run(&mut m, 10);
@@ -89,14 +85,8 @@ fn clip_volume_and_equal_power_pan() {
     );
 
     let (mut h, mut m) = mixer(SR);
-    h.play_clip(
-        &clip,
-        ClipOptions {
-            pan: 0.5,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    h.play_clip(&clip, ClipOptions::default().with_pan(0.5))
+        .unwrap();
     let out = run(&mut m, 10);
     // 等パワー：右へ寄せても左右の 2 乗の和は中央と同じ（0.4² × 2）
     let (l, r) = (out[0][0], out[0][1]);
@@ -106,14 +96,8 @@ fn clip_volume_and_equal_power_pan() {
     // ステレオの広がりの成分（左右が逆の音）は、バランス方式：右へ寄せると左だけが下がる
     let wide = Clip::new(vec![[0.4, -0.4]; 10], SR);
     let (mut h, mut m) = mixer(SR);
-    h.play_clip(
-        &wide,
-        ClipOptions {
-            pan: 0.5,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    h.play_clip(&wide, ClipOptions::default().with_pan(0.5))
+        .unwrap();
     let out = run(&mut m, 10);
     assert!((out[0][0] - 0.2).abs() < 1e-6 && (out[0][1] + 0.4).abs() < 1e-6);
 }
@@ -122,14 +106,8 @@ fn clip_volume_and_equal_power_pan() {
 fn clip_rate_changes_speed_and_sample_rate_is_matched() {
     let (mut h, mut m) = mixer(SR);
     let clip = ramp(100);
-    h.play_clip(
-        &clip,
-        ClipOptions {
-            rate: 2.0,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    h.play_clip(&clip, ClipOptions::default().with_rate(2.0))
+        .unwrap();
     let out = run(&mut m, 60);
     for (i, f) in out.iter().enumerate().take(50) {
         assert_eq!(*f, clip.frames()[i * 2], "frame {i}");
@@ -150,13 +128,7 @@ fn looping_clip_repeats_until_stopped_with_a_fade() {
     let (mut h, mut m) = mixer(SR);
     let clip = dc(0.5, 10);
     let id = h
-        .play_clip(
-            &clip,
-            ClipOptions {
-                looping: true,
-                ..Default::default()
-            },
-        )
+        .play_clip(&clip, ClipOptions::default().with_looping(true))
         .unwrap();
     let out = run(&mut m, 100);
     assert!(out.iter().all(|f| f[0] == 0.5));
@@ -175,22 +147,12 @@ fn a_full_clip_pool_replaces_the_oldest_clip_of_the_same_bus() {
     // 最初の 1 本だけ別のバスに置き、残りを MAIN で埋める
     h.play_clip(
         &marker,
-        ClipOptions {
-            bus: BusId(3),
-            looping: true,
-            ..Default::default()
-        },
+        ClipOptions::default().with_bus(BusId(3)).with_looping(true),
     )
     .unwrap();
     for _ in 1..MAX_CLIPS {
-        h.play_clip(
-            &low,
-            ClipOptions {
-                looping: true,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        h.play_clip(&low, ClipOptions::default().with_looping(true))
+            .unwrap();
     }
     run(&mut m, 10);
     assert_eq!(m.sounding_clips(), MAX_CLIPS);
@@ -209,14 +171,8 @@ fn bus_volume_scales_everything_on_the_bus() {
     const SFX: BusId = BusId(2);
     let (mut h, mut m) = mixer(SR);
     let clip = dc(0.4, 1000);
-    h.play_clip(
-        &clip,
-        ClipOptions {
-            bus: SFX,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    h.play_clip(&clip, ClipOptions::default().with_bus(SFX))
+        .unwrap();
     h.play_clip(&clip, ClipOptions::default()).unwrap();
     h.set_bus_volume(SFX, 0.5, Duration::ZERO).unwrap();
     let out = run(&mut m, 10);
@@ -243,13 +199,7 @@ fn a_paused_bus_keeps_its_position_and_resumes() {
     let (mut h, mut m) = mixer(SR);
     let p = player("A l8 * cdefgab>c<");
     let id = h
-        .play_with(
-            p,
-            PlayOptions {
-                bus: MUSIC,
-                ..Default::default()
-            },
-        )
+        .play_with(p, PlayOptions::default().with_bus(MUSIC))
         .unwrap();
     run(&mut m, 1000);
     let before = h.position(id).unwrap();
@@ -262,14 +212,8 @@ fn a_paused_bus_keeps_its_position_and_resumes() {
     assert!(out.iter().any(|f| f[0] != 0.0));
     assert!(h.position(id).unwrap() > before);
     // バスを止めると、曲もクリップも取り除かれる
-    h.play_clip(
-        &dc(0.1, 10_000),
-        ClipOptions {
-            bus: MUSIC,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    h.play_clip(&dc(0.1, 10_000), ClipOptions::default().with_bus(MUSIC))
+        .unwrap();
     h.stop_bus(MUSIC, Duration::from_millis(5)).unwrap();
     run(&mut m, 100);
     assert!(!h.is_playing(id));
@@ -326,10 +270,7 @@ fn switch_at_the_next_bar_starts_on_the_bar() {
         .switch(
             from,
             player("A t120 o5 c1"),
-            SwitchOptions {
-                at: SwitchAt::NextBar,
-                ..Default::default()
-            },
+            SwitchOptions::default().with_at(SwitchAt::NextBar),
         )
         .unwrap();
     let out = run(&mut m, 16_000);
@@ -352,10 +293,7 @@ fn switch_at_the_next_bar_inside_a_longer_song_and_at_the_end_of_a_one_shot() {
     h.switch(
         from,
         player("A t120 o5 c1"),
-        SwitchOptions {
-            at: SwitchAt::NextBar,
-            ..Default::default()
-        },
+        SwitchOptions::default().with_at(SwitchAt::NextBar),
     )
     .unwrap();
     let out = run(&mut m, 16_000);
@@ -369,10 +307,7 @@ fn switch_at_the_next_bar_inside_a_longer_song_and_at_the_end_of_a_one_shot() {
     h.switch(
         from,
         player("A t120 o5 c1"),
-        SwitchOptions {
-            at: SwitchAt::NextBar,
-            ..Default::default()
-        },
+        SwitchOptions::default().with_at(SwitchAt::NextBar),
     )
     .unwrap();
     let out = run(&mut m, 16_000);
@@ -389,10 +324,7 @@ fn switch_now_crossfades() {
         .switch(
             from,
             player("A t120 * o5 c1"),
-            SwitchOptions {
-                fade: Duration::from_millis(100),
-                ..Default::default()
-            },
+            SwitchOptions::default().with_fade(Duration::from_millis(100)),
         )
         .unwrap();
     run(&mut m, 2000);
@@ -427,10 +359,7 @@ fn lookahead_sounds_the_same_and_reports_the_heard_position() {
     let b = h2
         .play_with(
             p2,
-            PlayOptions {
-                lookahead: Duration::from_millis(200),
-                ..Default::default()
-            },
+            PlayOptions::default().with_lookahead(Duration::from_millis(200)),
         )
         .unwrap();
     assert_eq!(h1.lookahead(a), Some(Duration::ZERO));
@@ -455,10 +384,8 @@ fn lookahead_delays_player_commands_but_not_volume() {
     let id = h
         .play_with(
             p,
-            PlayOptions {
-                lookahead: Duration::from_millis(250), // 2000 フレーム
-                ..Default::default()
-            },
+            // 2000 フレーム
+            PlayOptions::default().with_lookahead(Duration::from_millis(250)),
         )
         .unwrap();
     wait_buffered(&mut h, id, 2000);
@@ -492,10 +419,7 @@ fn lookahead_delays_player_commands_but_not_volume() {
     let id = h
         .play_with(
             p,
-            PlayOptions {
-                lookahead: Duration::from_millis(250),
-                ..Default::default()
-            },
+            PlayOptions::default().with_lookahead(Duration::from_millis(250)),
         )
         .unwrap();
     wait_buffered(&mut h, id, 2000);
@@ -516,10 +440,7 @@ fn lookahead_length_can_change_only_for_lookahead_sounds() {
     let la = h
         .play_with(
             player("A c1"),
-            PlayOptions {
-                lookahead: Duration::from_millis(100),
-                ..Default::default()
-            },
+            PlayOptions::default().with_lookahead(Duration::from_millis(100)),
         )
         .unwrap();
     // 短すぎる値は最短（50 ms、8000 Hz で 400 フレーム）に引き上げる
@@ -542,10 +463,7 @@ fn a_lookahead_song_ends_and_is_removed() {
     let id = h
         .play_with(
             pikopiko::synth::player(s, SR),
-            PlayOptions {
-                lookahead: Duration::from_millis(100),
-                ..Default::default()
-            },
+            PlayOptions::default().with_lookahead(Duration::from_millis(100)),
         )
         .unwrap();
     // 曲が溜める長さより短いときも、作り終えたら鳴らし始める
@@ -667,10 +585,7 @@ fn song_out_with_lookahead_sounds_the_same() {
     let b = h2
         .play_with(
             pikopiko::synth::player(va_song(), SR),
-            PlayOptions {
-                lookahead: Duration::from_millis(200),
-                ..Default::default()
-            },
+            PlayOptions::default().with_lookahead(Duration::from_millis(200)),
         )
         .unwrap();
     h2.route_out(b, "drums", Some(BusId(1))).unwrap();

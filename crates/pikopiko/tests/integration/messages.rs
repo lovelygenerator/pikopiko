@@ -13,6 +13,7 @@ const SOURCES: &[&str] = &[
     include_str!("../../src/compiler/parser/mod.rs"),
     include_str!("../../src/compiler/parser/notes.rs"),
     include_str!("../../src/compiler/parser/shot.rs"),
+    include_str!("../../src/compiler/parser/fm.rs"),
     include_str!("../../src/compiler/parser/wave.rs"),
     include_str!("../../src/compiler/parser/wavetable.rs"),
     include_str!("../../src/compiler/song/bars.rs"),
@@ -23,6 +24,7 @@ const SOURCES: &[&str] = &[
     include_str!("../../src/compiler/song/ramps.rs"),
     include_str!("../../src/compiler/song/roll.rs"),
     include_str!("../../src/compiler/song/warnings.rs"),
+    include_str!("../../src/compiler/song/lanes.rs"),
     include_str!("../../src/compiler/song/layers.rs"),
     include_str!("../../src/compiler/song/buses.rs"),
     include_str!("../../src/export/binary.rs"),
@@ -37,6 +39,8 @@ const SOURCES: &[&str] = &[
     include_str!("../../src/player/transport.rs"),
     include_str!("../../src/player/voice.rs"),
     include_str!("../../src/synth/va/sample.rs"),
+    include_str!("../../src/synth/wavfile.rs"),
+    include_str!("../../src/report/song.rs"),
 ];
 
 /// ソースの `msg!("キー", 名前 = …)` のキーと値の名前。

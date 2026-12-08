@@ -76,12 +76,10 @@ pub(super) fn compile(
             .map(|(k, v)| (k.clone(), v.clone())),
     );
     let loader = pikopiko::synth::tones::user::WithLibraries::new(Some(&sources), libs);
-    let opts = CompileOptions {
-        dialect,
-        synths: pikopiko::synth::all(),
-        include: Some(&loader),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default()
+        .with_dialect(dialect)
+        .with_synths(pikopiko::synth::all())
+        .with_include(Some(&loader));
     let (song, diags) = pikopiko::compile_with(mml, &opts);
     // 診断の文は言語に合わせる（キーと値は JSON の `key`・`args` に残る）
     Ok(Compiled {

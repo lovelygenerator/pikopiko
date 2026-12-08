@@ -22,6 +22,7 @@ use crate::Span;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum TokenKind {
     /// `;` から行末。
     Comment,
@@ -40,7 +41,7 @@ pub enum TokenKind {
     Param,
     /// `$名前`。
     Macro,
-    /// 名前を取る `@` コマンドとその名前（`@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@mark`）、
+    /// 名前を取る `@` コマンドとその名前（`@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@fm` `@mark`）、
     /// 省略記法（`mp 名前` `mpof` `ep 名前` `epof` `en 名前` `enof`）。
     Envelope,
     /// `[` `]n` `|` `*`。
@@ -74,6 +75,7 @@ impl TokenKind {
 
 /// 色を付ける区間 1 つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Token {
     pub kind: TokenKind,
     /// ソースの中のバイト範囲。

@@ -38,7 +38,7 @@ required-features = ["lsp"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-default = ["cli", "audio", "mcp", "lsp", "mp3", "va", "sn76489", "apu2a03", "scc", "dmg", "sfx", "sfx-hd", "vgm"]
+default = ["cli", "audio", "mcp", "lsp", "mp3", "va", "sn76489", "apu2a03", "scc", "dmg", "fm4", "pcm", "sfx", "sfx-hd", "vgm"]
 # コマンドライン `pikopiko`（実行ファイル）と、それだけが使う部品（引数の形 `args`・利用者の音色集の
 # 読み込み `tones`）。既定で入れる。CLI だけが使う依存（clap・toml・pikopiko-visualizer）はここで入れ、
 # `lsp` だけを入れたときに入らないようにする
@@ -84,6 +84,10 @@ sn76489 = ["pikopiko/sn76489"]
 apu2a03 = ["pikopiko/apu2a03"]
 scc = ["pikopiko/scc"]
 dmg = ["pikopiko/dmg"]
+# 音源 fm4（16 ビット機向けの 4 オペレーター FM 音源）。既定で入れる
+fm4 = ["pikopiko/fm4"]
+# 音源 pcm（録音を鳴らす 8 ビットの PCM 音源）。既定で入れる
+pcm = ["pikopiko/pcm"]
 # 効果音音源 sfx（レトロ系）。既定で入れる
 sfx = ["pikopiko/sfx"]
 # 効果音音源 sfx-hd（現代系）。既定で入れる

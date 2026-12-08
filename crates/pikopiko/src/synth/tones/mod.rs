@@ -47,7 +47,11 @@ pub use measure::{audition_mml, audition_mml_for, compare, preset_category, refe
 /// プリセット（[`crate::synth::SynthSpec::presets`]）を音色集から作る音源（`va`）では、プリセットと音色集の
 /// 同じ名前は同じ音色で、説明も音色集のキーで引く（[`crate::synth::SynthSpec::preset_text_key`]）。プリセットを
 /// 別に持つ音源では、音色集とプリセットで名前を重ねない。
+///
+/// 項目は今後も増えるので `#[non_exhaustive]` にしてあり、このクレートの外では [`ToneFile::new`] で作る
+/// （種類は [`ToneFile::with_kind`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ToneFile {
     /// ファイルの名前（`#include "@va/bass"` の `bass`）。英小文字・数字・`_`。
     pub name: &'static str,
@@ -58,6 +62,21 @@ pub struct ToneFile {
 }
 
 impl ToneFile {
+    /// 名前と本文（MML）から作る。種類なし（まとめて読むだけのファイル）。
+    pub const fn new(name: &'static str, text: &'static str) -> Self {
+        Self {
+            name,
+            kind: None,
+            text,
+        }
+    }
+
+    /// 中の音色の種類（[`kind`](Self::kind)）。
+    pub const fn with_kind(mut self, kind: &'static str) -> Self {
+        self.kind = Some(kind);
+        self
+    }
+
     /// このファイルに定義した音色（行頭の `$名前 = 中身`）を書いた順に返す。
     /// まとめて読むだけのファイルは空。
     pub fn tones(&self) -> impl Iterator<Item = (&'static str, &'static str)> {

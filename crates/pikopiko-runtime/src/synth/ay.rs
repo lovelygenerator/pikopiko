@@ -38,16 +38,14 @@ pub mod param {
     pub const ALIAS: u8 = 5;
 }
 
-/// パン位置の範囲（0〜`PAN_MAX`、中央は `PAN_CENTER`）。
-pub const PAN_MAX: u8 = 16;
-pub const PAN_CENTER: u8 = 8;
+use super::common::{mix, spread};
+/// パン位置の範囲と左右の音量（バランス方式）。チップの音源の共通の部品（[`super::common`]）を
+/// この音源の名前でも使えるように出し直す（PC の `basic` 音源もこれを使う）。
+pub use super::common::{pan_gains, PAN_CENTER, PAN_MAX};
 
-/// パン位置から左右の音量（バランス方式：中央は左右とも 1.0、端へ寄せると反対側だけが下がる）。
-pub fn pan_gains(pos: u8) -> (f32, f32) {
-    let p = pos.min(PAN_MAX) as f32;
-    let c = PAN_CENTER as f32;
-    (((PAN_MAX as f32 - p) / c).min(1.0), (p / c).min(1.0))
-}
+/// 各チャンネルの出力に掛ける倍率。全チャンネルが中央（8）なら左右とも (A + B + C) × 0.5 で、
+/// モノラルと同じ値になる。
+const CHANNEL_GAIN: f32 = 0.5;
 
 /// AY-3-8910 の音量テーブル（16段階、実測値に基づく近似）。
 const AY_LEVELS: [f32; 16] = [
@@ -139,6 +137,7 @@ impl Pan {
 
 /// 生成時の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AyConfig {
     pub variant: AyVariant,
     pub clock_hz: u32,
@@ -162,6 +161,18 @@ impl AyConfig {
             clock_hz: DEFAULT_YM_CLOCK_HZ,
             pan: Pan::Mono,
         }
+    }
+
+    /// クロック周波数（Hz）。
+    pub const fn with_clock_hz(mut self, clock_hz: u32) -> Self {
+        self.clock_hz = clock_hz;
+        self
+    }
+
+    /// 左右の振り分け。
+    pub const fn with_pan(mut self, pan: Pan) -> Self {
+        self.pan = pan;
+        self
     }
 }
 
@@ -620,26 +631,13 @@ impl Synth for AySynth {
 
     fn next(&mut self, audible: u32) -> [f32; 2] {
         let out = self.channel_out(audible);
-        // 各チャンネルを 0.5 倍してから、パン位置に応じて左右に振り分ける。
-        // 全チャンネルが中央（8）なら左右とも (A + B + C) × 0.5 で、モノラルと同じ値になる。
-        let g = 0.5;
-        let mut l = 0.0f32;
-        let mut r = 0.0f32;
-        for (i, s) in out.iter().enumerate() {
-            let (gl, gr) = pan_gains(self.pans[i]);
-            l += s * g * gl;
-            r += s * g * gr;
-        }
-        [l, r]
+        mix(&out, self.pans, CHANNEL_GAIN)
     }
 
     fn next_tracks(&mut self, audible: u32, dst: &mut [[f32; 2]]) -> bool {
         // `next` と同じ音を、パンを掛けたまま混ぜずにチャンネルごとに出す
         let out = self.channel_out(audible);
-        for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(self.pans.iter()) {
-            let (gl, gr) = pan_gains(*pan);
-            *d = [s * 0.5 * gl, s * 0.5 * gr];
-        }
+        spread(&out, self.pans, CHANNEL_GAIN, dst);
         true
     }
 }

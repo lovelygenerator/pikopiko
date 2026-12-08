@@ -21,9 +21,9 @@ crates.io から使う。
 
 ```toml
 [dependencies]
-pikopiko = "0.2"
+pikopiko = "0.3"
 # 機能を足すとき（例：ミキサーと cpal での出力、効果音音源 sfx）
-# pikopiko = { version = "0.2", features = ["output", "sfx"] }
+# pikopiko = { version = "0.3", features = ["output", "sfx"] }
 ```
 
 クレートは 6 つある。

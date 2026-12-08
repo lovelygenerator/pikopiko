@@ -119,6 +119,7 @@ impl TrackCtx<'_> {
                         cut: pv.raw(param::SMP_END) < 100,
                         start: pv.raw(param::SMP_START),
                         end: pv.raw(param::SMP_END),
+                        loops: true,
                     };
                     if n.osc.smp_pos < 0.0 {
                         n.osc.smp_pos = s.data.len() as f64 * range.start as f64 / 100.0;
@@ -278,6 +279,7 @@ macro_rules! voice_parts {
 pub(super) use voice_parts;
 
 /// 録音を読む区間（`smp_loop`・`smp_start`・`smp_end`）。ドラムの差し替えは区間を使わない（全体を 1 回）。
+#[derive(Clone, Copy)]
 pub(super) struct SampleRange {
     /// 区間の終わりで頭へ戻るか（サンプラーで `smp_loop` が 1）。
     pub(super) looped: bool,
@@ -287,6 +289,9 @@ pub(super) struct SampleRange {
     pub(super) start: u32,
     /// 区間の終わり（録音の長さの %）。
     pub(super) end: u32,
+    /// 録音のループ点（[`DrumSample::loop_points`]）を使うか（サンプラーだけ）。ループ点があれば
+    /// `looped`・`cut`・`end` によらず、ループ点の間を繰り返す（`start` は鳴らし始める位置としてだけ効く）。
+    pub(super) loops: bool,
 }
 
 /// 録音 `s` を位置 `pos`（フレーム、小数は線形で補う）で 1 サンプル読む。位置は進めない（呼ぶ側が進める）。
@@ -297,8 +302,20 @@ pub(super) struct SampleRange {
 #[inline(always)]
 pub(super) fn read_sample(s: &DrumSample, range: &SampleRange, pos: &mut f64) -> (f32, bool) {
     let len = s.data.len() as f64;
-    // 区間（`smp_end` が 100 未満のとき `smp_start`〜`smp_end`）。100 なら全体
-    let (from, end) = if range.cut {
+    // 録音にループ点があれば、その間を繰り返す（一般的なサンプラーと同じ。`smp_loop`・`smp_end` は使わない）
+    let looped_points = if range.loops { s.loop_points } else { None };
+    let range = &match looped_points {
+        Some(_) => SampleRange {
+            looped: true,
+            cut: false,
+            ..*range
+        },
+        None => *range,
+    };
+    // 区間（ループ点、`smp_end` が 100 未満のとき `smp_start`〜`smp_end`）。どれでもなければ全体
+    let (from, end) = if let Some((a, b)) = looped_points {
+        (f64::from(a), f64::from(b))
+    } else if range.cut {
         (
             len * range.start as f64 / 100.0,
             len * range.end as f64 / 100.0,

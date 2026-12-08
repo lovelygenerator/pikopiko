@@ -24,7 +24,7 @@ fn definition_and_trigger_become_events() {
     assert_eq!(song.shots.len(), 1);
     assert_eq!(song.shots[0].name, "hit");
     assert!(!song.shots[0].duck);
-    assert_eq!(song.shots[0].song.synth.name, "basic");
+    assert_eq!(song.shots[0].song.primary_synth().name, "basic");
     let shots: Vec<(u64, u8)> = song
         .events
         .iter()
@@ -146,10 +146,7 @@ fn shot_body_can_use_song_definitions() {
 #[test]
 fn shots_can_be_shared_with_include() {
     let lib = Sources::new([("drums.mml", "@shot kick = basic @1 o2 c8")]);
-    let opts = CompileOptions {
-        include: Some(&lib),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default().with_include(Some(&lib));
     let (song, diags) = compile_with("#include \"drums.mml\"\nA !kick c", &opts);
     assert!(diags.is_empty(), "{diags:?}");
     assert_eq!(song.unwrap().shots[0].name, "kick");

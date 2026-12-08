@@ -28,6 +28,7 @@ use pikopiko::synth::derived::{DeriveError, ParamDef, SynthDef};
 
 /// 定義ファイルを読めなかった・登録できなかった理由。表示の文は呼ぶ側が言語に合わせて作る。
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum SynthDefsError {
     /// ファイルを読めない（パス、入出力のエラー）。
     Read(PathBuf, std::io::Error),
@@ -41,36 +42,23 @@ pub enum SynthDefsError {
 
 impl SynthDefsError {
     /// 文のキーの後ろの部分と、文に入れる値（`path` など）。キーは呼ぶ側が `cli-err-synthdef-`・
-    /// `mcp-err-synthdef-` を前に付ける。入出力のエラーの文は呼ぶ側の言語で `io` が作る。
+    /// `mcp-err-synthdef-`・`lsp-err-synthdef-` を前に付ける。入出力のエラーの文は `io`、派生音源の誤りの文は
+    /// `derive` が、呼ぶ側の言語で作る（派生音源の誤りの文は本体の文の表にあり、使う側の上書きも効く。
+    /// 文は 1 か所にし、種類を足しても実行ファイルの文を足さなくてよいようにする）。
     pub fn parts(
         &self,
         io: impl Fn(&std::io::Error) -> String,
+        derive: impl Fn(&DeriveError) -> String,
     ) -> (&'static str, Vec<(&'static str, String)>) {
         let p = |path: &Path| ("path", path.display().to_string());
         match self {
             Self::Read(path, e) => ("read", vec![p(path), ("error", io(e))]),
             Self::BadToml(path) => ("toml", vec![p(path)]),
             Self::Field(path, f) => ("field", vec![p(path), ("field", (*f).to_string())]),
-            Self::Derive(path, name, d) => {
-                let (key, mut args): (&'static str, Vec<(&'static str, String)>) = match d {
-                    DeriveError::BadName(_) => ("bad-name", vec![]),
-                    DeriveError::NameTaken(_) => ("name-taken", vec![]),
-                    DeriveError::UnknownBase(b) => ("unknown-base", vec![("base", b.clone())]),
-                    DeriveError::BadChannels { value, max } => (
-                        "bad-channels",
-                        vec![("value", value.to_string()), ("max", max.to_string())],
-                    ),
-                    DeriveError::UnknownTone(t) => ("unknown-tone", vec![("tone", t.to_string())]),
-                    DeriveError::UnknownParam(n) => ("unknown-param", vec![("param", n.clone())]),
-                    DeriveError::BadParamRange(n) => {
-                        ("bad-param-range", vec![("param", n.clone())])
-                    }
-                    DeriveError::TooLate => ("too-late", vec![]),
-                };
-                args.push(p(path));
-                args.push(("name", name.clone()));
-                (key, args)
-            }
+            Self::Derive(path, name, d) => (
+                "derive",
+                vec![p(path), ("name", name.clone()), ("error", derive(d))],
+            ),
         }
     }
 }
@@ -108,11 +96,9 @@ pub fn load_file(path: &Path) -> Result<Vec<SynthDef>, SynthDefsError> {
                 .map(str::to_string)
                 .ok_or_else(|| field(k))
         };
-        let mut def = SynthDef {
-            name: str_of("name")?,
-            base: str_of("base")?,
-            ..SynthDef::default()
-        };
+        let mut def = SynthDef::default()
+            .with_name(str_of("name")?)
+            .with_base(str_of("base")?);
         if t.contains_key("channels") {
             def.channels =
                 Some(opt_u32(t, "channels", path)?.ok_or_else(|| field("channels"))? as usize);
@@ -134,16 +120,18 @@ pub fn load_file(path: &Path) -> Result<Vec<SynthDef>, SynthDefsError> {
             let mut params = Vec::new();
             for p in arr {
                 let p = p.as_table().ok_or_else(|| field("params"))?;
-                params.push(ParamDef {
-                    name: p
-                        .get("name")
-                        .and_then(|v| v.as_str())
-                        .map(str::to_string)
-                        .ok_or_else(|| field("params.name"))?,
-                    min: opt_u32(p, "min", path)?,
-                    max: opt_u32(p, "max", path)?,
-                    default: opt_u32(p, "default", path)?,
-                });
+                params.push(
+                    ParamDef::default()
+                        .with_name(
+                            p.get("name")
+                                .and_then(|v| v.as_str())
+                                .map(str::to_string)
+                                .ok_or_else(|| field("params.name"))?,
+                        )
+                        .with_min(opt_u32(p, "min", path)?)
+                        .with_max(opt_u32(p, "max", path)?)
+                        .with_default(opt_u32(p, "default", path)?),
+                );
             }
             def.params = Some(params);
         }

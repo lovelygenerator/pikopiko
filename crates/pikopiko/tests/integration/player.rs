@@ -381,17 +381,12 @@ fn with_voices_warns_arpeggio_but_not_off() {
 fn with_voices_warns_chords() {
     use pikopiko::{compile_with, CompileOptions};
     // 和音を書けるテスト用の音源（`basic` の同時発音数だけを変えた）
-    const POLY: pikopiko::SynthSpec = pikopiko::SynthSpec {
-        name: "poly",
-        aliases: &[],
-        polyphony: 8,
-        ..pikopiko::synth::BASIC
-    };
+    const POLY: pikopiko::SynthSpec = pikopiko::synth::BASIC
+        .with_name("poly")
+        .with_aliases(&[])
+        .with_polyphony(8);
     let synths = [&pikopiko::synth::BASIC, &POLY];
-    let opts = CompileOptions {
-        synths: &synths,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_synths(&synths);
     let (song, d) = compile_with("#synth poly\nA 'c e g'4 'd f a'4\nB c", &opts);
     let song = Arc::new(song.unwrap_or_else(|| panic!("{d:?}")));
     let (_, w) = Player::with_voices(song.clone(), SR, |_| Box::new(SynthVoice::new(SR)));

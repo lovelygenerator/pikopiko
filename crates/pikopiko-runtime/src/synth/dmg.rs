@@ -33,7 +33,7 @@
 #![forbid(unsafe_code)]
 
 use super::common::{
-    builtin_wave, load_wave, pan_gains, BUILTIN_WAVES, PAN_CENTER, PAN_MAX, WAVE_LEN,
+    builtin_wave, load_wave, mix, spread, BUILTIN_WAVES, PAN_CENTER, PAN_MAX, WAVE_LEN,
 };
 use crate::kit::Blep;
 use crate::pitch::pitch_ratio;
@@ -105,15 +105,29 @@ struct Channel {
 
 /// 生成時の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DmgConfig {
     pub clock_hz: u32,
 }
 
-impl Default for DmgConfig {
-    fn default() -> Self {
-        DmgConfig {
+impl DmgConfig {
+    /// 既定の設定（[`DEFAULT_CLOCK_HZ`]）。`Default` と同じで、`const` で使える。
+    pub const fn new() -> Self {
+        Self {
             clock_hz: DEFAULT_CLOCK_HZ,
         }
+    }
+
+    /// クロック周波数（Hz）。
+    pub const fn with_clock_hz(mut self, clock_hz: u32) -> Self {
+        self.clock_hz = clock_hz;
+        self
+    }
+}
+
+impl Default for DmgConfig {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -569,23 +583,13 @@ impl Synth for DmgSynth {
 
     fn next(&mut self, audible: u32) -> [f32; 2] {
         let out = self.channel_out(audible);
-        let mut l = 0.0f32;
-        let mut r = 0.0f32;
-        for (i, s) in out.iter().enumerate() {
-            let (gl, gr) = pan_gains(self.pans[i]);
-            l += s * CHANNEL_GAIN * gl;
-            r += s * CHANNEL_GAIN * gr;
-        }
-        [l, r]
+        mix(&out, self.pans, CHANNEL_GAIN)
     }
 
     fn next_tracks(&mut self, audible: u32, dst: &mut [[f32; 2]]) -> bool {
         // `next` と同じ音を、パンを掛けたまま混ぜずにチャンネルごとに出す
         let out = self.channel_out(audible);
-        for ((d, s), pan) in dst.iter_mut().zip(out.iter()).zip(self.pans.iter()) {
-            let (gl, gr) = pan_gains(*pan);
-            *d = [s * CHANNEL_GAIN * gl, s * CHANNEL_GAIN * gr];
-        }
+        spread(&out, self.pans, CHANNEL_GAIN, dst);
         true
     }
 }

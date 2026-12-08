@@ -42,6 +42,7 @@ cli-arg-dialect =
     曲の先頭の #dialect が優先される
 cli-arg-json = JSON で出す
 cli-arg-output = 書き出すファイル
+cli-check-arg-peak = 曲を書き出して、音割れしている（しそうな）区間も警告する（W0124）
 cli-render-arg-rate = サンプルレート（8000〜192000、既定 44100）
 cli-render-arg-loops = ループ点へ N 回戻った分まで書き出す（1〜1000）
 cli-render-arg-eq = 書き出す前にかける出力の EQ（famicom、small-speaker、subsonic、lowcut:150、peak:2500:-4 など。, でつなぐ）
@@ -225,11 +226,4 @@ cli-arg-synth_def = 派生音源の定義ファイル（TOML。複数可。環�
 cli-err-synthdef-read = 音源の定義ファイル { $path } を読めない：{ $error }
 cli-err-synthdef-toml = { $path } が TOML として読めない
 cli-err-synthdef-field = { $path }：項目 `{ $field }` がない、または形が違う
-cli-err-synthdef-bad-name = { $path }：`{ $name }` は音源の名前に使えない（英小文字で始め、英小文字・数字・`-`・`_` だけ）
-cli-err-synthdef-name-taken = { $path }：音源の名前 `{ $name }` はすでに使われている
-cli-err-synthdef-unknown-base = { $path }：`{ $name }` の土台の音源 `{ $base }` がない（土台にできるのは組み込みの音源だけ）
-cli-err-synthdef-bad-channels = { $path }：`{ $name }` のチャンネル数 { $value } は範囲の外（1〜{ $max }）
-cli-err-synthdef-unknown-tone = { $path }：`{ $name }` の音色 { $tone } は土台の音源にない
-cli-err-synthdef-unknown-param = { $path }：`{ $name }` のパラメータ `{ $param }` は土台の音源にない
-cli-err-synthdef-bad-param-range = { $path }：`{ $name }` の `{ $param }` の範囲が土台の範囲の外（または min <= default <= max でない）
-cli-err-synthdef-too-late = { $path }：音源の一覧を使いはじめたあとなので `{ $name }` を登録できない
+cli-err-synthdef-derive = { $path }（`{ $name }`）：{ $error }

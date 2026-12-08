@@ -15,6 +15,10 @@ fn specs() -> Vec<&'static SynthSpec> {
     v.push(&pikopiko::synth::apu2a03::APU_2A03);
     #[cfg(feature = "dmg")]
     v.push(&pikopiko::synth::dmg::DMG);
+    #[cfg(feature = "fm4")]
+    v.push(&pikopiko::synth::fm4::FM4);
+    #[cfg(feature = "pcm")]
+    v.push(&pikopiko::synth::pcm::PCM);
     #[cfg(feature = "scc")]
     v.push(&pikopiko::synth::scc::SCC);
     #[cfg(feature = "sn76489")]
@@ -29,8 +33,20 @@ fn tracks_add_up_to_the_mixed_sound() {
         let pan = spec
             .param_index("pan")
             .expect("チップの音源には pan がある") as u8;
+        // 録音を鳴らす `pcm` は、スロット 0 に録音のない設定では鳴らないので、矩形波を 1 つ入れる
+        let mut cfg = SynthConfig::default();
+        if spec.name == "pcm" {
+            let wave: Vec<[f32; 2]> = (0..48_000)
+                .map(|i| if i % 100 < 50 { [0.5; 2] } else { [-0.5; 2] })
+                .collect();
+            cfg.samples.push(pikopiko::synth::SampleAsset::new(
+                0,
+                "square.wav",
+                pikopiko::export::wav::encode_pcm16(&wave, 48_000),
+            ));
+        }
         let make = || {
-            let mut s = (spec.create)(&SynthConfig::default(), 48_000, n);
+            let mut s = (spec.create)(&cfg, 48_000, n);
             for ch in 0..n {
                 s.set_param(ch, pan, [2, 8, 13, 16][ch % 4]);
                 s.note_on(ch, 60 + 4 * ch as u8, 12);

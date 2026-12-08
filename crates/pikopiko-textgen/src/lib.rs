@@ -330,10 +330,7 @@ pub fn render(langs: &BTreeMap<String, Messages>) -> Result<String, String> {
          pub static CATALOGS: &[Catalog] = &[\n",
     );
     for (lang, msgs) in langs {
-        let _ = writeln!(
-            s,
-            "    Catalog {{\n        lang: {lang:?},\n        entries: &["
-        );
+        let _ = writeln!(s, "    Catalog::new(\n        {lang:?},\n        &[");
         for (key, parts) in msgs {
             let _ = write!(s, "            ({key:?}, &[");
             for (i, p) in parts.iter().enumerate() {
@@ -351,7 +348,7 @@ pub fn render(langs: &BTreeMap<String, Messages>) -> Result<String, String> {
             }
             s.push_str("]),\n");
         }
-        s.push_str("        ],\n    },\n");
+        s.push_str("        ],\n    ),\n");
     }
     s.push_str("];\n");
     Ok(s)

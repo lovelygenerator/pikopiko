@@ -95,6 +95,14 @@ impl<'a> Lookup<'a> {
         }
         Some(w)
     }
+    /// FM 音色表の `i` 番目（[`crate::PATCH_LEN`] バイト。曲のバイト列の中を指す）。表は [`Sequencer::new`] で検査済み。
+    pub(super) fn patch(&self, i: u8) -> Option<&'a [u8]> {
+        if i >= self.tables.fms {
+            return None;
+        }
+        let at = self.tables.fm + i as usize * crate::PATCH_LEN;
+        self.data.get(at..at + crate::PATCH_LEN)
+    }
     /// 音色エンベロープ表（`@duty`）の `i` 番目。形は音量エンベロープと同じ。
     pub(super) fn duty(&self, i: Option<u8>) -> Option<Envelope<'a>> {
         i.filter(|&i| i < self.tables.duties)

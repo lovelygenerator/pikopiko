@@ -36,7 +36,7 @@ fn render_binary(song: &Song, frames: usize, loops: Option<u32>) -> Vec<[f32; 2]
         seq.set_looping(true);
         seq.set_loop_limit(Some(n));
     }
-    let mut synth = SccSynth::new(scc_config(&song.synth), SR, song.tracks.len());
+    let mut synth = SccSynth::new(scc_config(song.primary_synth()), SR, song.tracks.len());
     let mut out = vec![[0.0f32; 2]; frames];
     for chunk in out.chunks_mut(333) {
         seq.render(&mut synth, chunk);
@@ -102,7 +102,7 @@ fn seek_restores_the_selected_duty() {
     let bytes = encode(&late).unwrap();
     let mut seq = Sequencer::<26>::new(&bytes, SR).unwrap();
     seq.seek(pikopiko::WHOLE_TICKS as u64);
-    let mut synth = SccSynth::new(scc_config(&late.synth), SR, late.tracks.len());
+    let mut synth = SccSynth::new(scc_config(late.primary_synth()), SR, late.tracks.len());
     let mut got = vec![[0.0f32; 2]; 4000];
     seq.render(&mut synth, &mut got);
     assert_eq!(got, want);

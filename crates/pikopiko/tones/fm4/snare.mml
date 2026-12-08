@@ -1,0 +1,4 @@
+; fm4 の音色集：snare（#include "@fm4/snare"）。o1〜o2 で鳴らすスネア
+; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
+@fm fm4_snare = 4 7 / 31 14  0 12 15  0  0 15  0  0 / 31 13  0 12 15  4  0  9  0  0 / 31 16  0 12 15 24  0  3  0  0 / 31 12  0 12 15  4  0  4  0  0
+$fm4_snare = @fm fm4_snare @vib off @arp off @detune off

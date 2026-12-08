@@ -86,18 +86,38 @@ pub enum VoiceError {
     SampleRate(u32),
 }
 
+impl crate::text::Localized for VoiceError {
+    fn text_key(&self) -> &'static str {
+        match self {
+            VoiceError::OutOfRange(_) => "err-voice-out-of-range",
+            VoiceError::UnknownKey(_) => "err-voice-unknown-key",
+            VoiceError::BadValue(_) => "err-voice-bad-value",
+            VoiceError::BadSyllable(_) => "err-voice-bad-syllable",
+            VoiceError::Empty => "err-voice-empty",
+            VoiceError::SampleRate(_) => "err-voice-sample-rate",
+        }
+    }
+
+    fn text_args(&self, f: &mut dyn FnMut(&'static str, crate::text::TextArg<'_>)) {
+        use crate::text::TextArg::{Int, Str};
+        match self {
+            VoiceError::OutOfRange(name) => f("name", Str(name)),
+            VoiceError::UnknownKey(t) | VoiceError::BadValue(t) | VoiceError::BadSyllable(t) => {
+                f("text", Str(t))
+            }
+            VoiceError::Empty => {}
+            VoiceError::SampleRate(r) => f("rate", Int(i64::from(*r))),
+        }
+    }
+
+    fn catalogs(&self) -> &'static [crate::text::Catalog] {
+        crate::text_table::CATALOGS
+    }
+}
+
 impl fmt::Display for VoiceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            VoiceError::OutOfRange(name) => write!(f, "voice: `{name}` is out of range"),
-            VoiceError::UnknownKey(k) => write!(f, "voice: unknown parameter `{k}`"),
-            VoiceError::BadValue(t) => write!(f, "voice: cannot read `{t}` (write `name=number`)"),
-            VoiceError::BadSyllable(t) => {
-                write!(f, "voice: cannot read syllable `{t}` (write `ka:60:0.5`)")
-            }
-            VoiceError::Empty => write!(f, "voice: no syllables to sing"),
-            VoiceError::SampleRate(r) => write!(f, "voice: sample rate {r} is too low"),
-        }
+        crate::text::write_localized(f, self, crate::text::DEFAULT_LANG)
     }
 }
 

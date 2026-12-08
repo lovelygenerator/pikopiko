@@ -14,6 +14,7 @@ mod bars;
 mod buses;
 mod expand;
 mod expander;
+mod lanes;
 mod layers;
 mod node;
 mod ramps;
@@ -26,12 +27,14 @@ use bars::BarMemo;
 use buses::*;
 use expand::*;
 use expander::*;
+use lanes::*;
 use layers::*;
 use ramps::*;
 use warnings::*;
 
 pub(crate) use expander::node_span;
 pub use expander::MAX_ENVELOPES;
+pub use lanes::NO_SYNTH;
 pub(crate) use warnings::notation_ticks;
 
 /// 既定値（`docs/spec.md` と一致させる）。
@@ -94,6 +97,7 @@ impl ChordKeys {
     feature = "serde",
     serde(tag = "type", content = "value", rename_all = "snake_case")
 )]
+#[non_exhaustive]
 pub enum EventKind {
     /// 音を鳴らす。直前の音が鳴っていればつなぐ（`&`）。
     NoteOn {
@@ -129,6 +133,9 @@ pub enum EventKind {
     /// 波形メモリを書く（`@wave 名前`）。値は [`Song::waves`] の添字。音源のそのトラックのチャンネルの
     /// 波形メモリを書き換える（`Synth::set_wave`）。音色（`Tone`）と同じく、次の音から効く状態を作る。
     Wave(u8),
+    /// FM 音源の音色を書く（`@fm 名前`）。値は [`Song::fm_patches`] の添字。音源のそのトラックのチャンネルの
+    /// 音色を書き換える（`Synth::set_patch`）。音色（`Tone`）と同じく、次の音から効く状態を作る。
+    FmPatch(u8),
     /// ポルタメント（`{c e}4`）。直前の `NoteOn` の音程から `cents` セントだけ、`frames` フレーム
     /// （[`Song::frame_hz`] 分の 1 秒）かけて直線で動かし、そのあとは保つ。`NoteOn` と同じ tick の、その直後に置く。
     /// フレーム数は展開のときのテンポ（曲全体のテンポの変化を含む）から決めてある。
@@ -146,6 +153,7 @@ pub enum EventKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct Event {
     pub tick: u64,
     pub track: u8,
@@ -157,6 +165,7 @@ pub struct Event {
 /// 再生できる形の曲。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct Song {
     /// 4分音符あたりのtick数。
     pub ppq: u32,
@@ -169,8 +178,19 @@ pub struct Song {
     /// トラック名（`A` から、書いたいちばん後ろの名前まで。書かなかった名前も空のトラックとして入る）。
     /// `Event::track` はこの添字で、音源のチャンネルの番号と同じ（名前で決まり、書いた順ではない）。
     pub tracks: Vec<String>,
-    /// 使う音源と、そのオプション。
-    pub synth: SynthConfig,
+    /// 使う音源と、そのオプション（`#synth` を書いた順。必ず 1 つ以上。範囲のない曲は 1 つ）。
+    ///
+    /// 1 曲で音源を組み合わせた曲（`#synth fm4 A-F` と `#synth sn76489 G-J`）は 2〜4 つ。どのトラックが
+    /// どの音源で鳴るかは [`Song::track_synths`]。各音源の [`SynthConfig::track_tones`]・
+    /// [`SynthConfig::track_params`] の添字は、その音源のチャンネルの番号。
+    pub synths: Vec<SynthConfig>,
+    /// トラック（[`Song::tracks`]。隠れたトラックも含む）ごとの音源の番号（[`Song::synths`] の添字）。
+    /// どの音源にも属さない空のトラック（範囲の外の、書いていない名前）は [`NO_SYNTH`]。
+    ///
+    /// 音源の中のチャンネルは、その音源に属するトラックを番号の順に並べた位置（[`Song::synth_tracks`]）。
+    /// 音源が 1 つの曲では全部 0 で、チャンネルはトラックの番号と同じ。読むときになければ全部 0 とみなす。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub track_synths: Vec<u8>,
     /// 各トラックの最初の音色（音源の既定）。
     pub default_tone: u8,
     /// 曲で使う音量エンベロープ（最初に使われた順）。[`EventKind::Envelope`] はこの添字。
@@ -191,6 +211,10 @@ pub struct Song {
     /// 値は符号つき 8 ビットで、[`pikopiko_runtime::WAVE_LEN`] 個。
     #[cfg_attr(feature = "serde", serde(default))]
     pub waves: Vec<[i8; pikopiko_runtime::WAVE_LEN]>,
+    /// 曲で使う FM 音源の音色（最初に使われた順）。[`EventKind::FmPatch`] はこの添字。
+    /// 並びは [`pikopiko_runtime::PATCH_LEN`] を参照。
+    #[cfg_attr(feature = "serde", serde(default, with = "serde_patches"))]
+    pub fm_patches: Vec<[u8; pikopiko_runtime::PATCH_LEN]>,
     /// 曲の情報（`#title` など）。再生には使わない。
     #[cfg_attr(feature = "serde", serde(default))]
     pub meta: SongMeta,
@@ -227,6 +251,7 @@ pub const MAX_OUTS: usize = 8;
 /// つながなければバスと同じ音。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct SongOut {
     /// 出口の名前（`#out` に書いた名前）。
     pub name: String,
@@ -237,11 +262,12 @@ pub struct SongOut {
 /// ショット（`@shot 名前 = 音源 MML`）。中身は 1 トラックの曲で、`Player` を作るときに音にする。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct Shot {
     pub name: String,
     /// 鳴らすたびに音源へ知らせる（[`crate::Synth::shot_duck`]、サイドチェインの起点）。
     pub duck: bool,
-    /// 中身の曲（音源は `song.synth`）。
+    /// 中身の曲（音源は `song.primary_synth()`）。
     pub song: Box<Song>,
 }
 
@@ -251,6 +277,7 @@ pub const MAX_SHOT_SECS: f64 = 10.0;
 /// マーカー（`@mark 名前`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct Marker {
     pub name: String,
     /// 位置（tick）。
@@ -286,6 +313,44 @@ impl Meter {
 }
 
 impl Song {
+    /// 先頭の音源（音源が 1 つの曲では、その音源）。
+    ///
+    /// 音源を組み合わせた曲では最初の `#synth` の音源で、ほかのトラックの音源とは限らない。曲全体を 1 つの
+    /// 音源で扱う処理（イベント列バイナリの書き出しなど）は、先に [`Song::is_multi_synth`] を確かめる。
+    pub fn primary_synth(&self) -> &SynthConfig {
+        &self.synths[0]
+    }
+
+    /// 1 曲で 2 つ以上の音源を組み合わせているか。
+    pub fn is_multi_synth(&self) -> bool {
+        self.synths.len() > 1
+    }
+
+    /// トラックの番号と音源のチャンネルの番号がずれているか：音源を組み合わせた曲か、範囲つきの `#synth` で
+    /// 範囲の外のトラックがある曲（`#synth ay B-D` なら `B` が `ay` のチャンネル 0）。
+    ///
+    /// 鳴らす側は、ずれている曲をトラックごとの対応表（[`Song::track_synths`]）で音源に振り分ける。イベント列
+    /// バイナリはまだ対応表を持たないので、ずれている曲は書き出せない。
+    pub fn has_synth_ranges(&self) -> bool {
+        self.synths.len() > 1 || self.track_synths.iter().any(|&l| l != 0)
+    }
+
+    /// トラック `track` の音源の番号（[`Song::synths`] の添字）。どの音源にも属さなければ `None`。
+    pub fn synth_index(&self, track: usize) -> Option<usize> {
+        match self.track_synths.get(track) {
+            Some(&NO_SYNTH) => None,
+            Some(&i) => Some(usize::from(i)),
+            None => (track < self.tracks.len()).then_some(0),
+        }
+    }
+
+    /// 音源 `synth` で鳴らすトラックの番号を、その音源のチャンネルの順に並べたもの。
+    pub fn synth_tracks(&self, synth: usize) -> Vec<usize> {
+        (0..self.tracks.len())
+            .filter(|&t| self.synth_index(t) == Some(synth))
+            .collect()
+    }
+
     /// 名前で出口の番号（[`Song::outs`] の添字）を引く。どのトラックからも送られない出口は `None`。
     pub fn out_index(&self, name: &str) -> Option<usize> {
         self.outs.iter().position(|o| o.name == name)
@@ -325,6 +390,7 @@ fn default_frame_hz() -> u8 {
 /// `#comment` を何行も書いたときは、改行でつないだ 1 つの文字列になる。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct SongMeta {
     #[cfg_attr(
         feature = "serde",
@@ -389,6 +455,7 @@ impl SongMeta {
 /// 展開したビブラート。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct Vibrato {
     /// 定義した名前。
     pub name: String,
@@ -403,6 +470,7 @@ pub struct Vibrato {
 /// 展開したデチューン（ピッチエンベロープ）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct DetuneEnvelope {
     /// 定義した名前。
     pub name: String,
@@ -440,6 +508,7 @@ impl DetuneEnvelope {
 /// （[`pikopiko_runtime::envelope::pack_step`]）で、イベント列バイナリにもそのまま入る。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct VolumeEnvelope {
     /// 定義した名前。
     pub name: String,
@@ -501,7 +570,8 @@ fn rank(k: &EventKind) -> u8 {
         | EventKind::Detune(_)
         | EventKind::Arp(_)
         | EventKind::Duty(_)
-        | EventKind::Wave(_) => 2,
+        | EventKind::Wave(_)
+        | EventKind::FmPatch(_) => 2,
         EventKind::NoteOn { .. } | EventKind::Chord { .. } | EventKind::Shot { .. } => 3,
         EventKind::Portamento { .. } => 4,
     }
@@ -514,3 +584,25 @@ pub fn expand(ast: &Ast, synths: &[&SynthSpec]) -> (Option<Song>, Vec<Diagnostic
 }
 
 impl<'a> Expander<'a> {}
+
+/// `[u8; 42]` の列は serde が直接扱えない長さなので、列の列として読み書きする。
+#[cfg(feature = "serde")]
+mod serde_patches {
+    use pikopiko_runtime::PATCH_LEN;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &[[u8; PATCH_LEN]], s: S) -> Result<S::Ok, S::Error> {
+        let rows: Vec<&[u8]> = v.iter().map(|p| p.as_slice()).collect();
+        rows.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<[u8; PATCH_LEN]>, D::Error> {
+        Vec::<Vec<u8>>::deserialize(d)?
+            .into_iter()
+            .map(|p| {
+                p.try_into()
+                    .map_err(|_| serde::de::Error::custom("FM patch must have 42 values"))
+            })
+            .collect()
+    }
+}

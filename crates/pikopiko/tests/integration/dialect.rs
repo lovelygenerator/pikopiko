@@ -11,10 +11,7 @@ fn notes(song: &Song) -> Vec<(u64, u8, u8)> {
 }
 
 fn with(dialect: Dialect, src: &str) -> (Option<Song>, Vec<&'static str>) {
-    let opts = CompileOptions {
-        dialect,
-        ..CompileOptions::default()
-    };
+    let opts = CompileOptions::default().with_dialect(dialect);
     let (s, d) = compile_with(src, &opts);
     (s, d.iter().map(|d| d.code).collect())
 }
@@ -64,11 +61,7 @@ fn uppercase_at_line_start_is_still_a_track_in_classic() {
 
 #[test]
 fn custom_dialect_via_api() {
-    let mine = Dialect {
-        name: "mine",
-        hash_sharp: true,
-        ..Dialect::PIKOPIKO
-    };
+    let mine = Dialect::default().with_name("mine").with_hash_sharp(true);
     let (s, d) = with(mine, "A c# d");
     assert!(d.is_empty());
     assert_eq!(notes(&s.unwrap())[0].2, 61);

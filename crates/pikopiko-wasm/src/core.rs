@@ -21,6 +21,7 @@ use serde::Deserialize;
 /// `compile` に渡すオプション（JSON）。どの項目も省ける。
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Options {
     /// 既定の方言（`pikopiko`・`classic`・`classic-reversed`）。曲の先頭の `#dialect` が優先される。
     pub dialect: Option<String>,
@@ -29,6 +30,12 @@ pub struct Options {
     /// `#include "名前"` で読ませる定義（名前 → 本文）。ブラウザにはファイルがないので、ここで渡す。
     pub includes: Option<BTreeMap<String, String>>,
 }
+
+pikopiko::runtime::with_setters!(impl Options {
+    with_dialect => dialect: Option<String>,
+    with_lang => lang: Option<String>,
+    with_includes => includes: Option<BTreeMap<String, String>>,
+});
 
 /// オプションの JSON を読む。空の文字列は「すべて既定」。
 pub fn parse_options(json: &str) -> Result<Options, String> {
@@ -39,6 +46,7 @@ pub fn parse_options(json: &str) -> Result<Options, String> {
 }
 
 /// 翻訳の結果：診断（JSON）と、できていれば曲。
+#[non_exhaustive]
 pub struct Compiled {
     pub diagnostics_json: String,
     pub song: Option<Song>,
@@ -57,12 +65,10 @@ pub fn compile(src: &str, options: &Options) -> Result<Compiled, String> {
             .flatten()
             .map(|(k, v)| (k.clone(), v.clone())),
     );
-    let opts = CompileOptions {
-        dialect,
-        synths: pikopiko::synth::all(),
-        include: Some(&sources),
-        ..Default::default()
-    };
+    let opts = CompileOptions::default()
+        .with_dialect(dialect)
+        .with_synths(pikopiko::synth::all())
+        .with_include(Some(&sources));
     let (song, diags) = pikopiko::compile_with(src, &opts);
     let lang = pikopiko::lang::resolve(options.lang.as_deref().unwrap_or("en"));
     let report = CheckReport::new(diags).in_lang(lang);
@@ -379,6 +385,8 @@ impl CoreSequencer {
             | Command::PlaySfx { .. }
             | Command::StopSfx(_)
             | Command::StopAllSfx => return false,
+            // 新しい操作（この再生役ではまだ扱わない）
+            _ => return false,
         }
         true
     }
@@ -405,6 +413,8 @@ impl CoreSequencer {
             SeqNotice::Jumped { marker } => Notice::Jumped { marker },
             SeqNotice::Finished => Notice::Finished,
             SeqNotice::Transposed { track } => Notice::Transposed { track },
+            // 新しい通知（この再生役ではまだ伝えない）
+            _ => return None,
         };
         Some(notice_json(&n))
     }
@@ -441,6 +451,8 @@ fn notice_json(n: &Notice) -> String {
         Notice::Transposed { track } => json!({ "type": "transposed", "track": track }),
         Notice::SfxFinished(_) => json!({ "type": "sfx_finished" }),
         Notice::SfxRejected(_) => json!({ "type": "sfx_rejected" }),
+        // 新しい通知（種類の名前だけ伝える）
+        _ => json!({ "type": "other" }),
     }
     .to_string()
 }

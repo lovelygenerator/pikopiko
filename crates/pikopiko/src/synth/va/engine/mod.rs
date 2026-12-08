@@ -214,6 +214,11 @@ impl VaSynth {
                     Some(k) => s.with_root_key(k),
                     None => s,
                 };
+                // ループ点（`loop=` か WAV の `smpl` チャンク）。va は元の速さのまま持つので、WAV のフレームの位置をそのまま使う
+                let s = match a.loop_frames(s.len() as u32) {
+                    Some((start, end)) => s.with_loop(start, end),
+                    None => s,
+                };
                 let _ = synth.set_sample(a.slot, Some(s));
             }
         }

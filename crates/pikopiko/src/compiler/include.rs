@@ -12,13 +12,13 @@
 //! use pikopiko::{compile_with, CompileOptions};
 //!
 //! let lib = Sources::new([("lib.mml", "@env pluck = 15 12 9 6 3 0\n$riff = c d e")]);
-//! let opts = CompileOptions { include: Some(&lib), ..Default::default() };
+//! let opts = CompileOptions::default().with_include(Some(&lib));
 //! let (song, diags) = compile_with("#include \"lib.mml\"\nA @env pluck $riff", &opts);
 //! assert!(song.is_some(), "{diags:?}");
 //!
 //! // ファイルを持たず、定義の文字列を前置きとして渡すこともできる
 //! let prelude = [Source { name: "common", text: "$riff = c d e" }];
-//! let opts = CompileOptions { prelude: &prelude, ..Default::default() };
+//! let opts = CompileOptions::default().with_prelude(&prelude);
 //! assert!(compile_with("A $riff", &opts).0.is_some());
 //! ```
 

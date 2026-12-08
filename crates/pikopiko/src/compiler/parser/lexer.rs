@@ -51,6 +51,8 @@ pub(super) enum T {
     Duty(String),
     /// `@wave 名前`（波形メモリに波形を書く）。
     Wave(String),
+    /// `@fm 名前`（FM 音源の音色）。
+    Fm(String),
     /// `@wavetable 名前`（定義したウェーブテーブルを鳴らす）。
     Wavetable(String),
     /// `@mark 名前`（マーカー）。
@@ -107,7 +109,7 @@ pub(super) fn shorthand(chars: &[char], i: usize) -> Option<(Fx, bool, usize)> {
 pub(super) fn is_at_word(w: &str) -> bool {
     matches!(
         w,
-        "env" | "vib" | "detune" | "arp" | "duty" | "wave" | "wavetable"
+        "env" | "vib" | "detune" | "arp" | "duty" | "wave" | "wavetable" | "fm"
     )
 }
 
@@ -432,6 +434,7 @@ fn lex_at_command(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnosti
                 "arp" => T::Arp(name),
                 "duty" => T::Duty(name),
                 "wave" => T::Wave(name),
+                "fm" => T::Fm(name),
                 "wavetable" => T::Wavetable(name),
                 _ => T::Detune(name),
             };

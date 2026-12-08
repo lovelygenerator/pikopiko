@@ -16,7 +16,7 @@ fn render(params: &str, silence: u32) -> (Vec<[f32; 2]>, f32) {
     let (song, d) = pikopiko::synth::compile(&src);
     assert!(d.is_empty(), "{d:?}");
     let song = song.unwrap();
-    let synth = VaSynth::new(&song.synth, SR, song.tracks.len());
+    let synth = VaSynth::new(song.primary_synth(), SR, song.tracks.len());
     let pcm = pikopiko::render_to_vec_with(&song, SR, Box::new(synth));
     let tail = &pcm[pcm.len() - 3 * SR as usize..];
     let peak = tail
@@ -62,7 +62,7 @@ fn a_note_after_silence_sounds_like_the_first_one() {
         let (song, d) = pikopiko::synth::compile(&src);
         assert!(d.is_empty(), "{d:?}");
         let song = song.unwrap();
-        let synth = VaSynth::new(&song.synth, SR, song.tracks.len());
+        let synth = VaSynth::new(song.primary_synth(), SR, song.tracks.len());
         let pcm = pikopiko::render_to_vec_with(&song, SR, Box::new(synth));
         let peak = |from: f32, to: f32| {
             pcm[(from * SR as f32) as usize..((to * SR as f32) as usize).min(pcm.len())]

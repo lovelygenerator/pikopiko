@@ -56,6 +56,7 @@ MCP クライアントの設定に、実行ファイルを登録する（`claude
 
 - 結果は `structuredContent` と、同じ内容の JSON テキストの両方で返る（構造化出力に対応していないクライアント向け）。
 - **`check_mml` は MML にエラーがあっても失敗（`isError`）にしない**。診断が答えなので、`ok: false` と `diagnostics` を読んで直す。
+- `check_mml` に `peak: true` を渡すと、曲を書き出して、音割れしている（しそうな）区間も警告にする（W0124。区間の最大値が -0.3dB を超えたら。書き出すので遅くなる）。音源を組み合わせた曲や、音量 `v` を上げた曲で確かめる。
 - `describe_mml`、`build_mml`、`render_mml` は、MML にエラーがあると `isError: true` で診断を返す（「直して `check_mml` からやり直す」という案内つき）。
 - 引数の誤り（知らない方言、範囲外の値、不正なファイル名）も `isError: true` の結果で返るので、AI が読んで直せる。
 - `check_mml` `describe_mml` `build_mml` `render_mml` は、任意の引数 `includes`（名前 → MML の本文のオブジェクト）を受け取る。MML の `#include "名前"` はここから引く（サーバーはファイルを読まない。22.4）。渡していない名前は E0601。読み込んだものの中の診断には `file` が付く。大きさの上限（256 KiB）は `includes` を含めて数える。

@@ -13,7 +13,7 @@ pub(super) struct DirectiveState<'a> {
     pub(super) body_started: bool,
     pub(super) dialect: &'a mut Dialect,
     pub(super) dialect_set: &'a mut Option<Span>,
-    pub(super) synth: &'a mut Option<SynthDirective>,
+    pub(super) synths: &'a mut Vec<SynthDirective>,
     pub(super) meta: &'a mut crate::compiler::song::SongMeta,
     pub(super) meta_set: &'a mut Vec<(&'static str, Span)>,
     pub(super) frame: &'a mut Option<(u8, Span)>,
@@ -147,14 +147,6 @@ impl DirectiveState<'_> {
 
     /// `#synth 名前 キー=値 …`：音源とオプション。名前とオプションの検査は展開（`#synth` の決定）で行う。
     fn synth(&mut self, head_span: Span, words: &Words) {
-        if self.synth.is_some() {
-            self.diags.push(Diagnostic::error(
-                codes::DUPLICATE_DIRECTIVE,
-                head_span,
-                msg!("E0218-synth"),
-            ));
-            return;
-        }
         let Some((arg, arg_span)) = words.first().cloned() else {
             self.diags.push(
                 Diagnostic::error(codes::UNKNOWN_SYNTH, head_span, msg!("E0501-missing"))
@@ -162,18 +154,76 @@ impl DirectiveState<'_> {
             );
             return;
         };
-        let options = words[1..]
-            .iter()
-            .map(|(w, sp)| match w.split_once('=') {
+        let mut options = Vec::new();
+        let mut range = None;
+        for (w, sp) in &words[1..] {
+            if let Some(r) = parse_track_range(w, *sp) {
+                match r {
+                    Some(r) if range.is_none() => range = Some(r),
+                    Some(_) => self.diags.push(Diagnostic::error(
+                        codes::BAD_SYNTH_RANGE,
+                        *sp,
+                        msg!("E0507-range-twice", range = w.clone()),
+                    )),
+                    None => self.diags.push(Diagnostic::error(
+                        codes::BAD_SYNTH_RANGE,
+                        *sp,
+                        msg!("E0507-range-order", range = w.clone()),
+                    )),
+                }
+                continue;
+            }
+            options.push(match w.split_once('=') {
                 Some((k, v)) => (k.to_string(), v.to_string(), *sp),
                 None => (w.clone(), String::new(), *sp),
-            })
-            .collect();
-        *self.synth = Some(SynthDirective {
+            });
+        }
+        // 範囲のない `#synth` は全部のトラックの音源なので 1 つだけ。範囲つきとも混ぜない
+        if let Some(prev) = self.synths.first() {
+            if range.is_none() || prev.range.is_none() {
+                let message = if range.is_none() && prev.range.is_none() {
+                    msg!("E0218-synth")
+                } else {
+                    msg!("E0507-mixed")
+                };
+                let code = if range.is_none() && prev.range.is_none() {
+                    codes::DUPLICATE_DIRECTIVE
+                } else {
+                    codes::BAD_SYNTH_RANGE
+                };
+                self.diags.push(Diagnostic::error(code, head_span, message));
+                return;
+            }
+        }
+        if self.synths.len() >= pikopiko_runtime::rack::MAX_SYNTHS {
+            self.diags.push(Diagnostic::error(
+                codes::BAD_SYNTH_RANGE,
+                head_span,
+                msg!("E0507-count", max = pikopiko_runtime::rack::MAX_SYNTHS),
+            ));
+            return;
+        }
+        if let Some(r) = range {
+            if let Some(other) = self
+                .synths
+                .iter()
+                .filter_map(|d| d.range)
+                .find(|o| o.first <= r.last && r.first <= o.last)
+            {
+                self.diags.push(Diagnostic::error(
+                    codes::BAD_SYNTH_RANGE,
+                    r.span,
+                    msg!("E0507-overlap", line = other.span.line),
+                ));
+                return;
+            }
+        }
+        self.synths.push(SynthDirective {
             name: arg,
             name_span: arg_span,
             options,
             span: head_span,
+            range,
         });
     }
 
@@ -415,4 +465,21 @@ fn parse_bus_param(w: &str) -> Option<(String, u32, Option<String>)> {
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
     word_ok.then(|| (name.to_string(), 0, Some(value.to_string())))
+}
+
+/// `#synth` の語が範囲（`A-F`・`G`）の形か。形でなければ `None`、形だが後ろの名前が前より前なら
+/// `Some(None)`。範囲は英大文字 1 字か、英大文字 2 字を `-` でつないだもの（オプションの名前は英小文字なので
+/// 重ならない）。
+fn parse_track_range(w: &str, span: Span) -> Option<Option<TrackRange>> {
+    let b = w.as_bytes();
+    let (first, last) = match b {
+        [a] if a.is_ascii_uppercase() => (*a, *a),
+        [a, b'-', z] if a.is_ascii_uppercase() && z.is_ascii_uppercase() => (*a, *z),
+        _ => return None,
+    };
+    Some((first <= last).then(|| TrackRange {
+        first: first - b'A',
+        last: last - b'A',
+        span,
+    }))
 }

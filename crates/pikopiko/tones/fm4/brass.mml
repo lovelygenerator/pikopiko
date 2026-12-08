@@ -1,0 +1,6 @@
+; fm4 の音色集：brass（#include "@fm4/brass"）。o4 前後のブラス
+; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
+@fm fm4_brass = 4 6 /  9  4  0  7  3 24  0  1  0  0 / 13  3  1  7  1  0  0  1  0  0 /  8  4  0  7  3 28  0  1  3  0 / 13  3  1  7  1  4  0  1  7  0
+$fm4_brass = @fm fm4_brass @vib off @arp off @detune off
+@fm fm4_syn_brass = 3 5 / 15  3  0  7  2 20  0  1  0  0 / 14  4  0  7  2 26  0  1  3  0 / 16  3  0  7  2 32  0  1  7  0 / 22  2  1  7  1  0  0  1  0  0
+$fm4_syn_brass = @fm fm4_syn_brass @vib off @arp off @detune off

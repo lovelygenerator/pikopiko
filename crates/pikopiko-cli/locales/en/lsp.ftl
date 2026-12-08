@@ -24,14 +24,7 @@ lsp-err-tones-name = { $path }: `{ $name }` is not a valid name (lowercase lette
 lsp-err-synthdef-read = cannot read the synth definition file { $path }: { $error }
 lsp-err-synthdef-toml = { $path } is not valid TOML
 lsp-err-synthdef-field = { $path }: the item `{ $field }` is missing or has the wrong type
-lsp-err-synthdef-bad-name = { $path }: `{ $name }` is not a valid synth name (starts with a lowercase letter; lowercase letters, digits, `-` and `_`)
-lsp-err-synthdef-name-taken = { $path }: the synth name `{ $name }` is already used
-lsp-err-synthdef-unknown-base = { $path }: `{ $name }` has an unknown base synth `{ $base }` (only built-in synths can be a base)
-lsp-err-synthdef-bad-channels = { $path }: `{ $name }` has { $value } channels (1 to { $max })
-lsp-err-synthdef-unknown-tone = { $path }: `{ $name }` lists tone { $tone }, which the base synth does not have
-lsp-err-synthdef-unknown-param = { $path }: `{ $name }` lists the parameter `{ $param }`, which the base synth does not have
-lsp-err-synthdef-bad-param-range = { $path }: `{ $name }` has a range for `{ $param }` outside the base synth's range (or min <= default <= max does not hold)
-lsp-err-synthdef-too-late = { $path }: `{ $name }` cannot be registered after the synth list is in use
+lsp-err-synthdef-derive = { $path } (`{ $name }`): { $error }
 lsp-warn-tones-clash = warning: the tone library `{ $name }` has the same name as a built-in one, so the built-in one is read (rename yours)
 lsp-err-missing-value = the option `{ $option }` needs a value (see --help)
 lsp-warn-tones-reload = warning: could not reload the tone library ({ $path }); keeping the previous one until the file can be read

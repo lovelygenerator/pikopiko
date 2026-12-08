@@ -827,6 +827,36 @@ impl<'a> Expander<'a> {
                 let t = st.tick;
                 self.push(st, t, EventKind::Wave(idx), *span);
             }
+            Node::Fm { name, span } => {
+                st.last_extendable = Extendable::None;
+                let Some(fi) = self.ast.fm_defs.iter().position(|e| &e.name == name) else {
+                    let names: Vec<&str> =
+                        self.ast.fm_defs.iter().map(|e| e.name.as_str()).collect();
+                    self.undefined_effect(
+                        "@fm",
+                        "@fm {} = ALG FB / AR DR SR RR SL TL KS ML DT AM / …",
+                        name,
+                        &names,
+                        *span,
+                    );
+                    return;
+                };
+                let idx = match self.fm_map[fi] {
+                    Some(i) => i,
+                    None => {
+                        if self.fm_patches.len() >= MAX_ENVELOPES {
+                            self.too_many_effects(term("fm"), *span);
+                            return;
+                        }
+                        let i = self.fm_patches.len() as u8;
+                        self.fm_patches.push(self.ast.fm_defs[fi].values);
+                        self.fm_map[fi] = Some(i);
+                        i
+                    }
+                };
+                let t = st.tick;
+                self.push(st, t, EventKind::FmPatch(idx), *span);
+            }
             Node::Error { .. } => {}
         }
     }

@@ -19,6 +19,7 @@ use pikopiko::report::tone::{measure, ToneMetrics};
 
 /// WAV として読めなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WavError {
     /// RIFF / WAVE の形でない（頭の印がない、`fmt `・`data` の塊がない）。
     NotWav,
@@ -30,6 +31,7 @@ pub enum WavError {
 
 /// 参照音を測れなかった理由。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ReferenceError {
     /// WAV として読めなかった。
     Wav(WavError),
@@ -39,8 +41,30 @@ pub enum ReferenceError {
     BadRange,
 }
 
+impl ReferenceError {
+    /// 文のキーの後ろの部分と、文に入れる値。キーは呼ぶ側が実行ファイルごとの前置き（`cli-err-ref-`）を付ける。
+    ///
+    /// 種類ごとの文の決め方をここ（型を定めるクレート）に置くのは、種類を足したときにこの `match` が
+    /// コンパイルで知らせるようにするため（実行ファイルは別のクレートなので、`#[non_exhaustive]` の型を
+    /// `match` すると `_` の腕が要り、知らせが来ない）。全部の種類に文があることは `error_keys` のテストが見張る。
+    /// ファイルのパス（`path`）は呼ぶ側が足す。
+    pub fn parts(&self) -> (&'static str, Vec<(&'static str, String)>) {
+        match self {
+            ReferenceError::Wav(WavError::NotWav) => ("not-wav", vec![]),
+            ReferenceError::Wav(WavError::Truncated) => ("truncated", vec![]),
+            ReferenceError::Wav(WavError::Unsupported { format, bits }) => (
+                "unsupported",
+                vec![("format", format.to_string()), ("bits", bits.to_string())],
+            ),
+            ReferenceError::BadNote(n) => ("note", vec![("note", n.clone())]),
+            ReferenceError::BadRange => ("range", vec![]),
+        }
+    }
+}
+
 /// 参照音の切り出し方。秒はファイルの頭から数える。
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Cut {
     /// 始め（秒）。省けばファイルの頭。
     pub from: Option<f64>,
@@ -51,6 +75,13 @@ pub struct Cut {
     /// 基音の音名（`c5` など。o5 の c = 523.25Hz）。省けば倍音（`harm`）を測らない。
     pub note: Option<String>,
 }
+
+pikopiko::runtime::with_setters!(impl Cut {
+    with_from => from: Option<f64>,
+    with_to => to: Option<f64>,
+    with_release => release: Option<f64>,
+    with_note => note: Option<String>,
+});
 
 /// 音名（`c5`・`f+4`・`f#4`・`b-3`）を周波数（Hz）にする。オクターブの数え方は MML の `o` と同じ
 /// （`a4` = 440Hz、`c4` = 261.63Hz）。読めなければ `None`。

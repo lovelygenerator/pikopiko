@@ -13,7 +13,7 @@ rust-version.workspace = true
 
 # docs.rs では利用者の機能をすべて入れて文書にする（testing はテスト専用なので入れない）
 [package.metadata.docs.rs]
-features = ["ay", "buzzer", "sn76489", "apu2a03", "scc", "dmg", "sfx", "alloc", "libm"]
+features = ["ay", "buzzer", "sn76489", "apu2a03", "scc", "dmg", "fm4", "pcm", "sfx", "alloc", "libm"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
@@ -28,6 +28,10 @@ sn76489 = []
 apu2a03 = []
 # コナミの SCC（synth::scc。32 バイトの波形メモリ 5 チャンネル）
 scc = []
+# 16 ビット機向けの 4 オペレーター FM 音源（synth::fm4。架空のチップ、整数だけ）
+fm4 = []
+# 録音を鳴らす 8 ビットの PCM 音源（synth::pcm。4 チャンネル、録音の表を借りて鳴らす）
+pcm = []
 # ゲームボーイ（synth::dmg。パルス 2・波形メモリ・ノイズ）
 dmg = []
 # 効果音音源 sfx の合成エンジン（synth::sfx。整数だけ、ヒープなし）
@@ -49,7 +53,7 @@ libm = { version = "0.2", optional = true }
 pikopiko-textgen = { workspace = true }
 
 [dev-dependencies]
-pikopiko-runtime = { path = ".", features = ["ay", "buzzer", "sn76489", "apu2a03", "scc", "dmg", "sfx", "alloc", "libm"] }
+pikopiko-runtime = { path = ".", features = ["ay", "buzzer", "sn76489", "apu2a03", "scc", "dmg", "fm4", "pcm", "sfx", "alloc", "libm"] }
 
 [lints]
 workspace = true

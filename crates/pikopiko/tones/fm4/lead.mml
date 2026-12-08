@@ -1,0 +1,8 @@
+; fm4 の音色集：lead（#include "@fm4/lead"）。o5 前後のリード。organ は 4 つのキャリアを倍音に並べる
+; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
+@fm fm4_lead = 4 6 / 31  0  0  6  0 18  0  1  0  0 / 31  2  0  6  1  2  0  1  0  0 / 31  0  0  6  0 26  0  2  3  0 / 31  2  0  6  1  8  0  1  3  0
+$fm4_lead = @fm fm4_lead @vib off @arp off @detune off
+@fm fm4_square_lead = 4 5 / 31  0  0  6  0 16  0  2  0  0 / 31  2  0  6  1  4  0  1  0  0 / 31  0  0  6  0 22  0  1  0  0 / 31  2  0  6  1 10  0  2  0  0
+$fm4_square_lead = @fm fm4_square_lead @vib off @arp off @detune off
+@fm fm4_organ = 7 0 / 31  0  0  6  0  8  0  0  0  0 / 31  0  0  6  0  4  0  1  0  0 / 31  0  0  6  0  8  0  2  0  0 / 31  0  0  6  0 12  0  3  0  0
+$fm4_organ = @fm fm4_organ @vib off @arp off @detune off

@@ -69,7 +69,7 @@ let samples: Vec<[f32; 2]> = pikopiko::render_to_vec(&se, 48_000);
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.2", features = ["output"] }
+pikopiko = { version = "0.3", features = ["output"] }
 ```
 
 Linux では ALSA の開発用ファイルが要る（Debian / Ubuntu なら `sudo apt install libasound2-dev`）。
@@ -101,16 +101,16 @@ out.fade_to(stage_id, 0.5, Duration::from_millis(500))?;                    // �
 | メソッド | 内容 |
 | --- | --- |
 | `Output::open_default()` | 既定の出力デバイスを開く。`Output` を落とす（drop）と音が止まる |
-| `Output::open(&OutputOptions { buffer_frames: Some(256), ..Default::default() })` | 出力のバッファの大きさを指定して開く（[スマートフォン・Bevy で使う](#スマートフォンbevy-で使う)）。`buffer_frames()` で頼んだ大きさを返す。`follow_default_device: false` で、既定のデバイスの変化に追従しない（使えなくなったときだけ開き直す） |
+| `Output::open(&OutputOptions::default().with_buffer_frames(Some(256)))` | 出力のバッファの大きさを指定して開く（[スマートフォン・Bevy で使う](#スマートフォンbevy-で使う)）。`buffer_frames()` で頼んだ大きさを返す。`with_follow_default_device(false)` で、既定のデバイスの変化に追従しない（使えなくなったときだけ開き直す） |
 | `device_changes()` | 出力デバイスを開き直した回数（既定のデバイスが変わった・使えなくなったとき） |
 | `is_connected()` / `take_error()` | いま出力デバイスに音を出しているか / 開き直しに失敗したときのエラー（開けるまで自動でやり直すので、知らせ方は使う側が決める） |
 | `play(song)` | 1回鳴らす。終わったら自動で取り除く |
 | `play_looped(song)` | ループ再生（止めるまで） |
 | `play_player(player)` | 設定済みの `Player` を鳴らす（ソロ、範囲、ループ回数の上限、独自音源など） |
-| `play_with(player, PlayOptions { bus, fade_in, lookahead })` | バス・フェードイン・先読みを選んで鳴らす（[ゲームの BGM と効果音](#ゲームの-bgm-と効果音)） |
-| `play_clip(&clip, ClipOptions { volume, rate, pan, bus, looping })` | 作っておいた音（クリップ）を鳴らす。`stop_clip(id, fade)`・`set_clip_volume(id, v, fade)` |
+| `play_with(player, PlayOptions::default().with_bus(…).with_fade_in(…).with_lookahead(…))` | バス・フェードイン・先読みを選んで鳴らす（[ゲームの BGM と効果音](#ゲームの-bgm-と効果音)） |
+| `play_clip(&clip, ClipOptions::default().with_volume(…).with_rate(…).with_pan(…).with_bus(…).with_looping(…))` | 作っておいた音（クリップ）を鳴らす。`stop_clip(id, fade)`・`set_clip_volume(id, v, fade)` |
 | `set_bus_volume(bus, v, fade)` / `pause_bus(bus, fade)` / `resume_bus(bus, fade)` / `stop_bus(bus, fade)` | バスの曲とクリップをまとめて操作する |
-| `switch(from, player, SwitchOptions { fade, at, lookahead })` | 曲をクロスフェードで切り替える。`at: SwitchAt::NextBar` で次の小節の頭から |
+| `switch(from, player, SwitchOptions::default().with_fade(…).with_at(…).with_lookahead(…))` | 曲をクロスフェードで切り替える。`with_at(SwitchAt::NextBar)` で次の小節の頭から |
 | `set_lookahead(id, d)` / `lookahead(id)` / `lookahead_underruns(id)` | 先読みの長さを変える / いま溜まっている長さ（操作が聞こえるまでの遅れ） / 溜めた音が尽きた回数 |
 | `send(id, command)` | 鳴っている曲に `Command` を送る |
 | `route_out(id, "名前", Some(bus))` | 曲の出口（MML の `#out 名前`）をバスへ出す。`None` で曲の全体へ戻す（[曲の出口をバスへ出す](#曲の出口をバスへ出す)） |
@@ -149,12 +149,12 @@ let rate = out.sample_rate();
 
 // 効果音：ロード時に音にしておき（クリップ）、鳴らすときは読んで足すだけ
 let shot = Clip::render(&pikopiko::compile("#synth sfx-hd\n…").unwrap(), rate);
-out.play_clip(&shot, ClipOptions { bus: SFX, rate: 1.12, pan: -0.3, volume: 0.8, ..Default::default() })?;
+out.play_clip(&shot, ClipOptions::default().with_bus(SFX).with_rate(1.12).with_pan(-0.3).with_volume(0.8))?;
 
 // BGM：先読みして鳴らす（重い音源の曲でも途切れにくい）
 let mut p = pikopiko::synth::player(stage.clone(), rate);
 p.handle(pikopiko::Command::SetLooping(true));
-let bgm = out.play_with(p, PlayOptions { bus: MUSIC, lookahead: Duration::from_millis(200), ..Default::default() })?;
+let bgm = out.play_with(p, PlayOptions::default().with_bus(MUSIC).with_lookahead(Duration::from_millis(200)))?;
 
 // ダッキング：BGM のバスだけを下げる（すぐ効く）
 out.set_bus_volume(MUSIC, 0.5, Duration::from_millis(300))?;
@@ -165,11 +165,14 @@ out.resume_bus(MUSIC, Duration::from_millis(100))?;
 // ボス戦の曲へ、次の小節の頭で 1 秒のクロスフェード
 let mut boss_p = pikopiko::synth::player(boss.clone(), rate);
 boss_p.handle(pikopiko::Command::SetLooping(true));
-let boss_id = out.switch(bgm, boss_p, SwitchOptions {
-    fade: Duration::from_secs(1),
-    at: SwitchAt::NextBar,
-    lookahead: Duration::from_millis(200),
-})?;
+let boss_id = out.switch(
+    bgm,
+    boss_p,
+    SwitchOptions::default()
+        .with_fade(Duration::from_secs(1))
+        .with_at(SwitchAt::NextBar)
+        .with_lookahead(Duration::from_millis(200)),
+)?;
 ```
 
 **クリップ**（`Clip`）は、作っておいたステレオの音。`Clip::render(&song, rate)` で MML の曲から作るか、`Clip::new(frames, rate)` で自分の音から作る。鳴らすときは音を作らず、音量・再生速度（音程も変わる）・定位（`va` の `%pan` と同じ等パワー。広がりの成分はバランス方式）をかけて足すだけなので軽い。遅れは出力のバッファの分だけ。複製は中身を写さない（`Arc`）。同時に 64 本まで鳴り、満杯で鳴らすと、同じバスのいちばん古いクリップを 2ms で消して入れ替える。
@@ -298,7 +301,7 @@ B o3 l2 c * d e f e
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.2", features = ["kira"] }
+pikopiko = { version = "0.3", features = ["kira"] }
 kira = "0.12"   # pikopiko の kira 機能と同じ版（pikopiko::player::kira::kira でも使える）
 ```
 
@@ -364,7 +367,7 @@ handle.stop(Tween { duration: std::time::Duration::from_secs(2), ..Tween::defaul
 use pikopiko::output::{Output, OutputOptions};
 
 // 256 フレーム（48 kHz で約 5ms）を頼む。OutputOptions::LOW_LATENCY と同じ
-let mut out = Output::open(&OutputOptions { buffer_frames: Some(256), ..Default::default() })?;
+let mut out = Output::open(&OutputOptions::default().with_buffer_frames(Some(256)))?;
 println!("{:?}", out.buffer_frames()); // Some(256)。デバイスの範囲の外なら範囲に収めた値
 ```
 

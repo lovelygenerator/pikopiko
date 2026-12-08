@@ -26,12 +26,12 @@ fn codes(src: &str) -> Vec<&'static str> {
 #[test]
 fn synth_directive_options_and_limits() {
     let s = compile("#synth buzzer\nA c").unwrap();
-    assert_eq!(s.synth.name, "buzzer");
-    assert_eq!(s.synth.get_u32("slot"), Some(16));
+    assert_eq!(s.primary_synth().name, "buzzer");
+    assert_eq!(s.primary_synth().get_u32("slot"), Some(16));
     assert_eq!(s.default_tone, 0);
     let s = compile("#synth beep slot=40\nA c").unwrap();
-    assert_eq!(s.synth.name, "buzzer");
-    assert_eq!(buzzer_config(&s.synth).slot_ms, 40);
+    assert_eq!(s.primary_synth().name, "buzzer");
+    assert_eq!(buzzer_config(s.primary_synth()).slot_ms, 40);
     assert_eq!(codes("#synth buzzer slot=0\nA c"), ["E0502"]);
     assert_eq!(codes("#synth buzzer slot=101\nA c"), ["E0502"]);
     assert!(codes("#synth buzzer\nA c\nB c\nC c\nD c\nE c").contains(&"E0503"));
@@ -43,7 +43,7 @@ fn synth_directive_options_and_limits() {
 fn device_trace(src: &str) -> Vec<Option<Tone>> {
     let song = compile(src).unwrap();
     let bin = encode(&song).unwrap();
-    let mut synth = BuzzerSynth::new(buzzer_config(&song.synth), RATE, song.tracks.len());
+    let mut synth = BuzzerSynth::new(buzzer_config(song.primary_synth()), RATE, song.tracks.len());
     let mut seq = Sequencer::<4>::new(&bin, RATE).unwrap();
     let mut out = Vec::new();
     while seq.step(&mut synth) {
@@ -91,7 +91,7 @@ fn sound_effect_takes_priority_then_returns_to_bgm() {
     let bgm_bin = encode(&bgm).unwrap();
     let fx_bin = encode(&fx).unwrap();
 
-    let mut synth = BuzzerSynth::new(buzzer_config(&bgm.synth), RATE, 3);
+    let mut synth = BuzzerSynth::new(buzzer_config(bgm.primary_synth()), RATE, 3);
     let mut seq = Sequencer::<3>::new(&bgm_bin, RATE).unwrap();
     let mut fx_seq = Sequencer::<1>::new(&fx_bin, RATE).unwrap();
     let mut ints = Interrupt::<3, 8>::new();
@@ -144,7 +144,7 @@ fn player_reproduces_the_device_with_sound_effects() {
     // 同じことをランタイム層だけで（マイコンと同じ部品）
     let bgm_bin = encode(&bgm).unwrap();
     let fx_bin = encode(&fx).unwrap();
-    let mut synth = BuzzerSynth::new(buzzer_config(&bgm.synth), sr, 2);
+    let mut synth = BuzzerSynth::new(buzzer_config(bgm.primary_synth()), sr, 2);
     let mut seq = Sequencer::<2>::new(&bgm_bin, sr).unwrap();
     let mut fx_seq = Sequencer::<1>::new(&fx_bin, sr).unwrap();
     let mut ints = Interrupt::<2, 8>::new();
