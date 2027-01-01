@@ -1,0 +1,10 @@
+; pcm の音色集：ハイハット（#include "@pcm/hat"）。組み込みのハイハットをスロット 2・3 に読み、o1 a で録音どおりの速さで鳴る
+#sample 2 "@pcm/hat" 33
+#sample 3 "@pcm/open_hat" 33
+@env pcm_hat = 15
+$pcm_hat = @2 %oneshot=1 %interp=0 %release=0 @env pcm_hat @vib off @arp off @detune off
+@env pcm_open_hat = 15
+$pcm_open_hat = @3 %oneshot=1 %interp=0 %release=0 @env pcm_open_hat @vib off @arp off @detune off
+@env pcm_pedal_hat = 15:2 10 5 2 0
+@detune pcm_pedal_hat = -300
+$pcm_pedal_hat = @3 %oneshot=1 %interp=0 %release=0 @env pcm_pedal_hat @vib off @arp off @detune pcm_pedal_hat

@@ -86,13 +86,15 @@ tones! {
     TAMBOURINE = 24 : Drum;
     /// ライド（シンバルより低い比の金属成分に、ベルの成分を足す）。
     RIDE = 25 : Drum;
+    /// リードで鳴らす管（バグパイプ・ショームなど）と自由リード（アコーディオンなど）。`reed.rs`。
+    REED = 26 : Reed;
 }
 
 /// 旋律の音色の発振器（[`tones!`] の一覧の 1 行が持つ組み合わせ）。
 ///
 /// 1 声で鳴らす単純な波形・多オペレーターの FM・加算合成のように、それだけで完結する源と、
 /// 「1 声の波形 × 声の重ね方」の組み合わせ（`Stack`）がある。`Stack` の波形と重ね方は `source/unison.rs` の
-/// `Wave`・`Voicing` の実装に対応し、`source/osc.rs` の `melodic` が組み合わせて鳴らす。
+/// `Wave`・`Voicing` の実装に対応し、`source/osc/melodic.rs` の `melodic` が組み合わせて鳴らす。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::synth::va::engine) enum Osc {
     /// 旋律の発振器を使わない（分類ごとの部品が音を作る）。
@@ -171,6 +173,11 @@ impl Osc {
     pub(in crate::synth::va::engine) fn per_voice_time(self) -> bool {
         matches!(self, Osc::Fmx | Osc::Add)
     }
+
+    /// 弱い音の柔らかさ（`vel_tone`）を、フィルターではなく音の元で作るか（FM の深さ・加算合成の倍音の傾き）。
+    pub(in crate::synth::va::engine) fn softens_at_source(self) -> bool {
+        matches!(self, Osc::Fmx | Osc::Add) || self.uses_fm_pair()
+    }
 }
 
 /// 1 つの音色の定義（[`tones!`] の一覧の 1 行）。
@@ -213,6 +220,8 @@ pub(in crate::synth::va::engine) enum ToneClass {
     String,
     /// ノイズで鳴らす管（`@18`、`tube.rs`）。
     Tube,
+    /// リードで鳴らす管と自由リード（`@26`、`reed.rs`）。
+    Reed,
     /// サンプラー（`@14`）。
     Sampler,
     /// 合成のドラム（`@5`〜`@11`・`@21`〜`@25`）。
@@ -232,7 +241,7 @@ impl ToneClass {
 
     /// 物理モデル（遅延線や共振器を `Physical`（`source/physical.rs`） に持つ）の音色か。
     pub(in crate::synth::va::engine) fn is_physical(self) -> bool {
-        matches!(self, ToneClass::String | ToneClass::Tube)
+        matches!(self, ToneClass::String | ToneClass::Tube | ToneClass::Reed)
     }
 }
 

@@ -1,4 +1,4 @@
-//! チップの音源（`basic`・`ay-3-8912`・`ym2149`・`2a03`・`dmg`・`scc`・`sn76489`）を、トラックのミキサーに通す部品。
+//! チップの音源（`basic`・`ay-3-8912`・`ym2149`・`2a03`・`dmg`・`scc`・`sn76489`・`fm4`・`pcm`）と歌う音源 `voice` を、トラックのミキサーに通す部品。
 //!
 //! 何のためにあるか：チップの音源は、実機と同じく音源の中で全チャンネルを混ぜて 1 つの音にする（マイコンの
 //! `Sequencer` もこの音を鳴らす）。PC では、`va` と同じトラックのミキサー（`%mix.名前`・`#bus`・`#out`・
@@ -19,6 +19,8 @@
 //! - マイコン向けのバイナリには、ミキサーの値もバスもない音（チップの音源の中で混ぜた音）が残る（チップの音源は
 //!   知らないパラメータを読み飛ばす）。
 //! - 鳴らす間はメモリを確保しない（トラックの並びは作るときに確保する）。
+// チップの音源と歌う音源 `voice` をすべて機能で外したビルドでは、この部品を使う音源がない
+#![cfg_attr(not(any(any_chip, feature = "voice")), allow(dead_code, unused_macros))]
 
 use std::boxed::Box;
 use std::vec;
@@ -40,6 +42,8 @@ const CHIPS: &[&str] = &[
     "sn76489",
     "fm4",
     "pcm",
+    // 歌う音源（チップではないが、同じく中で混ぜた音を出し、ミキサーの値を使う曲だけ分ける）
+    "voice",
 ];
 
 /// 音源の一覧の後ろに足すミキサーのパラメータの数（同じ名前も含めて全部）。
@@ -362,6 +366,22 @@ impl Synth for ChipMix {
     fn outs(&self) -> &[[f32; 2]] {
         if self.split {
             self.mixer.outs()
+        } else {
+            &[]
+        }
+    }
+
+    fn route_bus(&mut self, track: usize, slot: Option<u8>) -> bool {
+        // バスへの送りはミキサーの中で分けるので、送るならチャンネルを分ける
+        if slot.is_some() {
+            self.split = true;
+        }
+        self.mixer.route_bus(track, slot)
+    }
+
+    fn bus_sends(&self) -> &[[f32; 2]] {
+        if self.split {
+            self.mixer.bus_sends()
         } else {
             &[]
         }

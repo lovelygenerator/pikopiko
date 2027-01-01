@@ -1,0 +1,13 @@
+; pcm の音色集：スネア（#include "@pcm/snare"）。組み込みのスネア・クラップ・リムをスロット 1・4・7 に読み、o1 a で録音どおりの速さで鳴る
+#sample 1 "@pcm/snare" 33
+#sample 4 "@pcm/clap" 33
+#sample 7 "@pcm/rim" 33
+@env pcm_snare = 15
+$pcm_snare = @1 %oneshot=1 %interp=0 %release=0 @env pcm_snare @vib off @arp off @detune off
+@env pcm_high_snare = 15
+@detune pcm_high_snare = 500
+$pcm_high_snare = @1 %oneshot=1 %interp=0 %release=0 @env pcm_high_snare @vib off @arp off @detune pcm_high_snare
+@env pcm_clap = 15
+$pcm_clap = @4 %oneshot=1 %interp=0 %release=0 @env pcm_clap @vib off @arp off @detune off
+@env pcm_rim = 15
+$pcm_rim = @7 %oneshot=1 %interp=0 %release=0 @env pcm_rim @vib off @arp off @detune off

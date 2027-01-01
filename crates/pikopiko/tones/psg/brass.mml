@@ -1,0 +1,11 @@
+; SN76489 の音色集：ブラス（#include "@psg/brass"）。トラック A〜C の矩形波。o4 前後の旋律で使う
+@env psg_brass = 11 13 15 * 14 / 11:3 8:4 6:6 4:8 2:8 1:10
+@arp psg_brass = -2:2 -1:2 0
+$psg_brass = @0 @env psg_brass @vib off @arp psg_brass @detune off
+@env psg_fall_brass = 15 14 * 13 / 12:2 10:3 8:4 6:5 4:6 2:8 1:8
+@vib psg_fall_brass = 20 50 15
+@detune psg_fall_brass = * 0 / -100:2 -300:2 -600:3 -1000:4 -1500
+$psg_fall_brass = @0 @env psg_fall_brass @vib psg_fall_brass @arp off @detune psg_fall_brass
+@env psg_swell_brass = 15 12 10 9 10 11 12:2 13:2 14:2 * 15 / 12:3 9:4 6:6 3:8 1:10
+@vib psg_swell_brass = 36 50 20
+$psg_swell_brass = @0 @env psg_swell_brass @vib psg_swell_brass @arp off @detune off

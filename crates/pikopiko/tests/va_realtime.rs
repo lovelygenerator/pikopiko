@@ -139,6 +139,8 @@ fn demo_songs_render_without_allocating() {
     ));
     exercise(include_str!("../songs/va/demo_kaiju_appears.mml"));
     exercise(include_str!("../songs/va/demo_kaiju_battle.mml"));
+    exercise(include_str!("../songs/va/demo_kaiju_battle_dread.mml"));
+    exercise(include_str!("../songs/va/demo_kaiju_battle_dread_slow.mml"));
 }
 
 #[test]

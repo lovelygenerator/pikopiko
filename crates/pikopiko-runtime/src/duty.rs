@@ -10,30 +10,17 @@
 //! 約束：メモリを確保しない。`#![no_std]`。音を鳴らす順は、音源の `note_on` より前に [`DutyChannel::note_on`]
 //! を呼ぶ（最初の段の音色で音が始まる）。
 
-use crate::envelope::{step_frames, step_value, Envelope, FRAME_HZ, FRAME_RATES};
+use crate::envelope::{
+    step_frames, step_value, Advance, Envelope, FrameClock, Phase, StepCursor, FRAME_HZ,
+};
 use crate::Synth;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    /// 動かしていない（`@duty` なし、または終わった）。
-    Off,
-    /// 持続部を進めている。
-    Sustain,
-    /// 持続部の最後の段で止まっている（`*` なし）。
-    Hold,
-    /// 余韻を進めている。
-    Release,
-}
 
 /// 1 チャンネル分の、音色エンベロープの進み具合。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DutyChannel {
-    phase: Phase,
-    pos: u16,
-    left: u8,
-    acc: u32,
+    cur: StepCursor,
     value: u8,
-    frame_hz: u8,
+    clock: FrameClock,
 }
 
 impl Default for DutyChannel {
@@ -44,31 +31,23 @@ impl Default for DutyChannel {
 
 impl DutyChannel {
     /// フレームの速さ（1 秒あたりのフレーム数）を指定した、動かしていない状態。
-    /// [`FRAME_RATES`] の外の値は既定の [`FRAME_HZ`] にする。
+    /// [`FRAME_RATES`](crate::envelope::FRAME_RATES) の外の値は既定の [`FRAME_HZ`] にする。
     pub const fn with_frame_hz(frame_hz: u8) -> Self {
-        let frame_hz = if frame_hz == FRAME_RATES[0] || frame_hz == FRAME_RATES[1] {
-            frame_hz
-        } else {
-            FRAME_HZ as u8
-        };
         DutyChannel {
-            phase: Phase::Off,
-            pos: 0,
-            left: 0,
-            acc: 0,
+            cur: StepCursor::OFF,
             value: 0,
-            frame_hz,
+            clock: FrameClock::new(frame_hz),
         }
     }
 
     /// 動かしていない状態に戻す（フレームの速さは変えない）。
     pub fn reset(&mut self) {
-        *self = Self::with_frame_hz(self.frame_hz);
+        *self = Self::with_frame_hz(self.clock.hz());
     }
 
     /// 動かしている最中（`tick` で進める必要がある）か。
     pub fn is_running(&self) -> bool {
-        matches!(self.phase, Phase::Sustain | Phase::Release)
+        self.cur.is_running()
     }
 
     /// 新しい音の始まり。`env` があれば最初の段の音色にして動かし始める（音源の `note_on` より前に呼ぶ）。
@@ -84,7 +63,7 @@ impl DutyChannel {
                 self.load(e, 0, Phase::Sustain);
                 synth.set_tone(ch, self.value);
             }
-            None => self.phase = Phase::Off,
+            None => self.cur.phase = Phase::Off,
         }
     }
 
@@ -95,7 +74,7 @@ impl DutyChannel {
         ch: usize,
         env: Option<Envelope<'_>>,
     ) {
-        let release = match (self.phase, env) {
+        let release = match (self.cur.phase, env) {
             (Phase::Sustain | Phase::Hold, Some(e)) if e.is_valid() => e.release_at.map(|r| (e, r)),
             _ => None,
         };
@@ -104,7 +83,7 @@ impl DutyChannel {
                 self.load(e, r, Phase::Release);
                 synth.set_tone(ch, self.value);
             }
-            None => self.phase = Phase::Off,
+            None => self.cur.phase = Phase::Off,
         }
     }
 
@@ -120,13 +99,12 @@ impl DutyChannel {
             return;
         }
         let Some(e) = env.filter(|e| e.is_valid()) else {
-            self.phase = Phase::Off;
+            self.cur.phase = Phase::Off;
             return;
         };
         let sr = sample_rate.max(1);
-        self.acc += self.frame_hz as u32;
-        while self.acc >= sr {
-            self.acc -= sr;
+        self.clock.add_sample();
+        while self.clock.frame(sr) {
             if !self.advance(synth, ch, e) {
                 break;
             }
@@ -135,49 +113,32 @@ impl DutyChannel {
 
     fn load(&mut self, e: Envelope<'_>, pos: u16, phase: Phase) {
         let s = e.steps[pos as usize];
-        self.phase = phase;
-        self.pos = pos;
-        self.left = step_frames(s);
-        self.acc = 0;
+        self.cur.load(phase, pos, step_frames(s));
+        self.clock.restart();
         self.value = step_value(s);
     }
 
     /// 1 フレーム進める。続けて進めてよければ `true`。
     fn advance<C: Synth + ?Sized>(&mut self, synth: &mut C, ch: usize, e: Envelope<'_>) -> bool {
-        self.left = self.left.saturating_sub(1);
-        if self.left > 0 {
-            return true;
-        }
-        let mut next = self.pos as usize + 1;
-        match self.phase {
-            Phase::Sustain => {
-                if next >= e.sustain_len() {
-                    match e.loop_at {
-                        Some(l) => next = l as usize,
-                        None => {
-                            self.phase = Phase::Hold;
-                            return false;
-                        }
-                    }
+        let frames = |n: usize| step_frames(e.steps[n]);
+        match self.cur.advance(
+            e.sustain_len(),
+            e.steps.len(),
+            e.loop_at,
+            Phase::Off,
+            frames,
+        ) {
+            Advance::Wait => true,
+            Advance::Stop | Advance::End => false,
+            Advance::To(next) => {
+                let v = step_value(e.steps[next]);
+                if v != self.value {
+                    self.value = v;
+                    synth.set_tone(ch, v);
                 }
+                true
             }
-            Phase::Release => {
-                if next >= e.steps.len() {
-                    self.phase = Phase::Off;
-                    return false;
-                }
-            }
-            Phase::Off | Phase::Hold => return false,
         }
-        let s = e.steps[next];
-        self.pos = next as u16;
-        self.left = step_frames(s);
-        let v = step_value(s);
-        if v != self.value {
-            self.value = v;
-            synth.set_tone(ch, v);
-        }
-        true
     }
 }
 

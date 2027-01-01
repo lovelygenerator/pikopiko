@@ -23,17 +23,18 @@ pub(super) fn include_text(
     inc.sources.push(name.clone());
     let id = inc.sources.len().min(u16::MAX as usize) as u16;
     inc.stack.push(name);
-    let (sub, mut d) = parse_impl(text, dialect, Mode::Included, inc, std::mem::take(defs));
+    let (sub, mut calls, mut d) =
+        parse_impl(text, dialect, Mode::Included, inc, std::mem::take(defs));
     inc.stack.pop();
-    let set = |sp: &mut Span| {
-        if sp.source == 0 {
-            sp.source = id;
-        }
-    };
+    let set = |sp: &mut Span| sp.set_source(id);
     for x in &mut d {
         set(&mut x.span);
+        if let Some(call) = &mut x.call {
+            set(&mut call.span);
+        }
     }
     diags.extend(d);
+    calls.set_source(id);
     let Ast {
         mut macros,
         mut envelopes,
@@ -46,10 +47,13 @@ pub(super) fn include_text(
         mut wavetable_defs,
         mut shots,
         mut layers,
+        mut samples,
         ..
     } = sub;
+    samples.iter_mut().for_each(|s| set(&mut s.span));
     for m in &mut macros {
         set(&mut m.span);
+        m.params.iter_mut().for_each(|p| set(&mut p.span));
         m.nodes.iter_mut().for_each(|n| n.set_source(id));
     }
     envelopes.iter_mut().for_each(|e| set(&mut e.span));
@@ -74,6 +78,7 @@ pub(super) fn include_text(
     }
     *defs = Defs {
         macros,
+        calls,
         envelopes,
         vibratos,
         detunes,
@@ -84,6 +89,7 @@ pub(super) fn include_text(
         wavetable_defs,
         shots,
         layers,
+        samples,
     };
 }
 
@@ -161,7 +167,6 @@ pub(super) fn include_directive(
     include_text(name, &text, &dialect, inc, defs, diags);
 }
 
-/// `#sample スロット "パス" [元の高さ]` の行を処理する。録音は読み込みの口（[`Include::load_bytes`]）で読む。
 /// `#wavetable スロット "パス" [キー=値 …]`：1 周期の波形を並べた WAV を、音源のウェーブテーブルとして
 /// 読み込む（`#sample` と同じく、使う側の `Include::load_bytes` で読む）。キーは `frame=N`（1 周期の
 /// 点の数）・`morph=1|2|4|8`（列の間に作る中間の列の割合）・`extract=N`（録音から N 列を取り出す、2〜256）・
@@ -186,21 +191,9 @@ pub(super) fn wavetable_directive(
             .with_suggestion("#wavetable 0 \"growl.wav\""),
         );
     };
-    let Some((slot, after)) = rest.split_once(char::is_whitespace) else {
+    let Some((slot, path, tail)) = slot_and_path(rest) else {
         return bad(diags);
     };
-    let Some(body) = after.trim().strip_prefix('"') else {
-        return bad(diags);
-    };
-    let Some((path, tail)) = body.split_once('"') else {
-        return bad(diags);
-    };
-    let Ok(slot) = slot.parse::<u8>() else {
-        return bad(diags);
-    };
-    if path.is_empty() {
-        return bad(diags);
-    }
     let mut frame = None;
     let mut morph = 1u8;
     let mut extract = None;
@@ -277,6 +270,8 @@ pub(super) fn wavetable_directive(
     }
 }
 
+/// `#sample スロット "パス" [元の高さ] [loop=…] [on=トラック]` の行を処理する。録音は読み込みの口
+/// （[`Include::load_bytes`]）で読む（`@` で始まるパスは組み込みの録音）。
 pub(super) fn sample_directive(
     chars: &[char],
     head_end: usize,
@@ -293,17 +288,8 @@ pub(super) fn sample_directive(
                 .with_suggestion("#sample 0 \"kick.wav\" 60"),
         );
     };
-    let Some((slot, after)) = rest.split_once(char::is_whitespace) else {
-        return bad(diags);
-    };
-    let after = after.trim();
-    let Some(body) = after.strip_prefix('"') else {
-        return bad(diags);
-    };
-    let Some((path, tail)) = body.split_once('"') else {
-        return bad(diags);
-    };
-    let Ok(slot) = slot.parse::<u8>() else {
+    // 空のパスも、後ろの値の誤りと同じ E0228 なので、先に断ってよい
+    let Some((slot, path, tail)) = slot_and_path(rest) else {
         return bad(diags);
     };
     // パスの後ろ：元の高さ（数）と `loop=…`（どちらも省略できる）
@@ -328,9 +314,6 @@ pub(super) fn sample_directive(
                 _ => return bad(diags),
             }
         }
-    }
-    if path.is_empty() {
-        return bad(diags);
     }
     if slot >= crate::synth::SAMPLE_SLOTS {
         diags.push(Diagnostic::error(
@@ -371,6 +354,17 @@ pub(super) fn sample_directive(
         }
         Err(e) => diags.push(Diagnostic::error(codes::INCLUDE_FAILED, head_span, e)),
     }
+}
+
+/// `#sample`・`#wavetable` の頭 `スロット "パス" 残り` を読み、(スロット, パス, パスの後ろ) を返す。
+/// スロットが 0〜255 の数でない・パスが `"` で囲まれていない・空のときは `None`（どちらの指定も E0228 で
+/// 書き方を案内する）。スロットの上限は指定ごとに違うので、呼ぶ側で確かめる。
+fn slot_and_path(rest: &str) -> Option<(u8, &str, &str)> {
+    let (slot, after) = rest.split_once(char::is_whitespace)?;
+    let body = after.trim().strip_prefix('"')?;
+    let (path, tail) = body.split_once('"')?;
+    let slot = slot.parse::<u8>().ok()?;
+    (!path.is_empty()).then_some((slot, path, tail))
 }
 
 /// `loop=` の値：`off`・`始まり`・`始まり,終わり`（元の WAV のサンプルの位置。終わりは含まず、始まりより後ろ）。

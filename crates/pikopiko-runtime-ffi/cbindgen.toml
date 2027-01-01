@@ -1,0 +1,30 @@
+# `include/pikopiko_runtime.h` を作る設定（`cbindgen --config cbindgen.toml --output include/pikopiko_runtime.h`）。
+language = "C"
+include_guard = "PIKOPIKO_RUNTIME_H"
+cpp_compat = true
+documentation = true
+documentation_style = "c"
+autogen_warning = "/* cbindgen が crates/pikopiko-runtime-ffi から作ったファイル。手で直さない。 */"
+header = """/*
+ * pikopiko_runtime.h - マイコン向けの pikopiko のランタイムの C の口（クレート `pikopiko-runtime-ffi`）。
+ *
+ * イベント列バイナリ（`pikopiko build` で作る）を、ヒープを使わずに鳴らす：
+ *   1. 状態の大きさと揃えを問う（piko_rt_state_size・piko_rt_state_align）。
+ *   2. その大きさのメモリ（静的な配列でよい）を piko_rt_init に渡す。
+ *   3. 音の割り込みかコールバックから piko_rt_render_i16 か piko_rt_render_f32 を呼ぶ。
+ *
+ * 呼ぶ側の約束：
+ *  - 曲のデータは複製しない。状態を使う間は（フラッシュか RAM に）持ち続ける。
+ *  - 1 つの状態は、同時には 1 つのスレッド・割り込みからだけ使う。別の状態どうしは関係しない。
+ *  - どの関数もメモリを確保しない。誤りは PikoRtStatus（0 が成功、負が誤り）で返す。
+ */"""
+usize_is_size_t = true
+
+[export]
+prefix = ""
+# 引数は数で受け取る（C の列挙型は範囲の外の値も渡せるため）ので、値の名前の列挙型は明示して書き出す
+include = ["PikoRtSynth", "PikoRtJumpAt"]
+
+[enum]
+rename_variants = "ScreamingSnakeCase"
+prefix_with_name = true

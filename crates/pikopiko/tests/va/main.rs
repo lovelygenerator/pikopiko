@@ -15,11 +15,19 @@
 //! - ファイルの先頭の `#![cfg(feature = …)]` はそのまま効く（`sfx-hd` も要るテストなど）。
 //!   クレートの外のファイルを `include_str!` で読むときは、このディレクトリから見た相対パス
 //!   （`../../songs/…`）で書く。
+//! - テストが共有する補助（標本化周波数 `SR`・書き出し `render`・差の最大 `max_diff`）は `util` に置き、
+//!   `use super::util::…` で使う。音のハッシュは `tests/support/sound_hash.rs`（ほかの実行ファイルと共有）を
+//!   `sound_hash` として読み込む。
 //!
 //! 1 つのモジュールだけを走らせるには `cargo test -p pikopiko --features va --test va <モジュール名>::`。
 #![cfg(feature = "va")]
 
+#[path = "../support/sound_hash.rs"]
+mod sound_hash;
+mod util;
+
 mod additive;
+mod block;
 mod brass;
 mod bus;
 mod chord;
@@ -60,6 +68,7 @@ mod pedal;
 mod pitch_glide;
 mod poly;
 mod preset_defs;
+mod reed;
 mod reverb_types;
 mod rrev;
 mod sample;
@@ -75,6 +84,8 @@ mod superpulse;
 mod supersaw_quality;
 mod tape;
 mod timpani;
+mod tone_common;
+mod tone_quality;
 mod tube;
 mod user_guide;
 mod velocity;

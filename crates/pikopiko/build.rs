@@ -7,11 +7,44 @@
 //!   （`synth::va::presets::PRESETS`）。音色の正本は `tones/va/*.mml` だけにし、同じ名前で中身の違う
 //!   音色を 2 か所に持たないため（プリセットは音色集の音色を Rust の定数として引ける形）。
 //!   `sfx` の音色集（`tones/sfx/`、ファイル名は効果音のカテゴリ）も同じ形で作る。
+//! - 音色がどの楽器かの表（`tones/<音源>/instruments.txt`。あれば）。ファイルの一覧に入れる（下の [`read_instruments`]）。
 //! - 音色集の土台（`tones/<音源>/base/*.mml` の `$base_名前`）を音色に差し込んだ、埋め込む音色集のファイル
 //!   （下の [`expand_bases`]）。土台は書く側の道具で、埋め込む音色集・プリセット・測定には平らな形だけが入る。
+//! - 機能の組み合わせに付けた名前（cfg。下の [`FEATURE_CFGS`]）を出す。
 
 use std::fmt::Write as _;
 use std::path::Path;
+
+/// 機能の組み合わせの名前と、その名前が立つ機能（どれか 1 つでも入っていれば立つ）。
+///
+/// 何のためにあるか：同じ機能の並びを `#[cfg(any(…))]` として何か所にも手で書くと、音源を足したときに一部だけ
+/// 直し忘れて並びがずれる。並びをここ 1 か所に置き、コードでは名前（`#[cfg(track_mixer)]`）で書く。名前は
+/// このクレートの中（本体・テスト・例・ベンチ）だけで使える（使う側のクレートには届かない）。
+const FEATURE_CFGS: &[(&str, &[&str])] = &[
+    // 音源によらないトラックのミキサー（`mixer::TrackMixer`）を組み込む音源
+    ("track_mixer", &["va", "sfx", "sfx-hd"]),
+    // チップの音源（内蔵の `basic`・`ay`・`buzzer` と、機能で入る音源）。歌う音源 `voice` は入れない
+    (
+        "any_chip",
+        &[
+            "basic", "ay", "buzzer", "sn76489", "apu2a03", "scc", "dmg", "fm4", "pcm",
+        ],
+    ),
+];
+
+/// [`FEATURE_CFGS`] の名前を、知っている cfg として届け（`rustc-check-cfg`）、立つものを立てる（`rustc-cfg`）。
+fn feature_cfgs() {
+    for (name, features) in FEATURE_CFGS {
+        println!("cargo:rustc-check-cfg=cfg({name})");
+        let on = features.iter().any(|f| {
+            let var = format!("CARGO_FEATURE_{}", f.to_uppercase().replace('-', "_"));
+            std::env::var_os(var).is_some()
+        });
+        if on {
+            println!("cargo:rustc-cfg={name}");
+        }
+    }
+}
 
 /// 機能で入れる部分の文（種類）と、書き出すファイル。
 const FEATURE_TABLES: &[(&[&str], &str)] = &[
@@ -24,6 +57,7 @@ const FEATURE_TABLES: &[(&[&str], &str)] = &[
     (&["synths-dmg"], "text-dmg.rs"),
     (&["synths-sfx"], "text-sfx.rs"),
     (&["synths-sfx-hd", "errors-sfx-hd"], "text-sfx-hd.rs"),
+    (&["synths-voice"], "text-voice.rs"),
     (&["errors-mixer"], "text-mixer.rs"),
     (&["synths-mixer"], "text-track-mixer.rs"),
 ];
@@ -41,6 +75,7 @@ const VA_TONE_FILES: &[(&str, bool)] = &[
     ("vocal", true),
     ("strings", true),
     ("brass", true),
+    ("wind", true),
     ("bass", true),
     ("kick", true),
     ("snare", true),
@@ -50,6 +85,7 @@ const VA_TONE_FILES: &[(&str, bool)] = &[
     ("perc", true),
     ("fx", true),
     ("drums", false),
+    ("celtic", false),
     ("all", false),
 ];
 
@@ -192,6 +228,8 @@ fn tone_set(dir_name: &str, list: &[(&str, bool)], kind_of: fn(&str) -> &str) {
     let dir = Path::new(&dir_s);
     println!("cargo:rerun-if-changed={dir_s}");
     let bases = read_bases(&dir.join("base"));
+    let instruments = read_instruments(&dir.join("instruments.txt"));
+    let mut grouped = 0;
     let mut used_bases: Vec<String> = Vec::new();
     let out = std::env::var("OUT_DIR").unwrap();
     let expanded_dir = Path::new(&out).join(format!("tones-{dir_name}"));
@@ -216,9 +254,15 @@ fn tone_set(dir_name: &str, list: &[(&str, bool)], kind_of: fn(&str) -> &str) {
         } else {
             "None".into()
         };
+        let pairs = if *has_kind {
+            instruments_of(&tones(&text), &instruments, &path.display().to_string())
+        } else {
+            Vec::new()
+        };
+        grouped += pairs.len();
         writeln!(
             files,
-            "    file({name:?}, {kind}, include_str!(concat!(env!(\"OUT_DIR\"), \"/tones-{dir_name}/{name}.mml\"))),"
+            "    file({name:?}, {kind}, include_str!(concat!(env!(\"OUT_DIR\"), \"/tones-{dir_name}/{name}.mml\"))).with_instruments(&{pairs:?}),"
         )
         .unwrap();
         if *has_kind {
@@ -240,6 +284,11 @@ fn tone_set(dir_name: &str, list: &[(&str, bool)], kind_of: fn(&str) -> &str) {
             "土台 `${base}` はどの音色も使っていない（{dir_s}/base/）"
         );
     }
+    let listed: usize = instruments.iter().map(|(_, t)| t.len()).sum();
+    assert!(
+        listed == grouped,
+        "{dir_s}/instruments.txt に、音色集にない音色がある（表 {listed}、音色集 {grouped}）"
+    );
     files.push(']');
     presets.push(']');
     std::fs::write(
@@ -252,6 +301,65 @@ fn tone_set(dir_name: &str, list: &[(&str, bool)], kind_of: fn(&str) -> &str) {
         presets,
     )
     .unwrap();
+}
+
+/// 音色集の楽器の表：`path`（`tones/<音源>/instruments.txt`）の `楽器 = 音色…` の行を書いた順に読む。
+///
+/// 表を音色のファイルと分けて置くのは、同じ楽器の音色が種類のファイルをまたぐ（フルートの物理モデルが
+/// `lead` にある、など）ためと、音色の行を曲に書く MML のままに保つため。`;` から後ろはコメント。
+/// 同じ楽器・同じ音色を 2 回書くと止める。ファイルがなければ空（楽器を持たない音源）。
+fn read_instruments(path: &Path) -> Vec<(String, Vec<String>)> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    println!("cargo:rerun-if-changed={}", path.display());
+    let at = path.display();
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    for line in text.lines() {
+        let line = line.split(';').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let (name, list) = line
+            .split_once('=')
+            .unwrap_or_else(|| panic!("{at}: `楽器 = 音色…` の形で書く：{line}"));
+        let name = name.trim();
+        assert!(
+            !out.iter().any(|(n, _)| n == name),
+            "{at}: 楽器 `{name}` が 2 つある"
+        );
+        let list: Vec<String> = list.split_whitespace().map(str::to_string).collect();
+        for (i, t) in list.iter().enumerate() {
+            assert!(
+                !list[..i].contains(t) && !out.iter().any(|(_, l)| l.contains(t)),
+                "{at}: 音色 `{t}` が 2 回ある"
+            );
+        }
+        out.push((name.to_string(), list));
+    }
+    out
+}
+
+/// ファイル `at` の音色 `tones` の楽器を `(音色, 楽器)` で返す。楽器の表があるのに入っていない音色は止める
+/// （音色を足したときに表へ書き忘れると、楽器で探しても出てこないため）。
+fn instruments_of(
+    tones: &[(String, String)],
+    instruments: &[(String, Vec<String>)],
+    at: &str,
+) -> Vec<(String, String)> {
+    if instruments.is_empty() {
+        return Vec::new();
+    }
+    tones
+        .iter()
+        .map(|(tone, _)| {
+            let (name, _) = instruments
+                .iter()
+                .find(|(_, list)| list.contains(tone))
+                .unwrap_or_else(|| panic!("{at}: 音色 `${tone}` が instruments.txt にない"));
+            (tone.clone(), name.clone())
+        })
+        .collect()
 }
 
 /// 音色集の土台：`dir`（`tones/<音源>/base/`）の `*.mml` の行頭の `$base_名前 = 中身` を読む。
@@ -403,4 +511,5 @@ fn main() {
     }
     va_tones();
     sfx_tones();
+    feature_cfgs();
 }

@@ -88,6 +88,7 @@ synth-sfx-hd-library-hd_dash = Dash. A short, sharp whoosh
 synth-sfx-hd-library-hd_swipe = A quick swipe that cuts off short
 synth-sfx-hd-library-hd_charge = Charge (tone @8 as is)
 synth-sfx-hd-library-hd_boost = Boost (shorter than tone @8). Rises quickly
+synth-sfx-hd-library-hd_levelup = Level up. Three notes rise in turn and the last one rings on
 synth-sfx-hd-library-hd_zap = Electric shock (tone @9 as is)
 
 # Comment lines of the built-in tone library files (replaced when get_tones shows a file in the display language). Keys are synth-<synth>-tonefile-<file>-<nth comment>

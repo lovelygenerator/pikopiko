@@ -39,6 +39,8 @@ pub fn level_fraction(v: f32, floor_db: f32) -> f32 {
     ((db - floor) / -floor).clamp(0.0, 1.0)
 }
 
+/// The state of a left/right level meter (peak hold and a slow fall).
+///
 /// 左右のメーターの状態（ピークの保持と、ゆっくり落ちる動き）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Meter {

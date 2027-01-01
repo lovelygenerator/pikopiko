@@ -25,7 +25,7 @@ async fn sdk_client_can_list_and_call_tools() {
     assert_eq!(info.server_info.as_ref().unwrap().name, "pikopiko-mcp");
 
     let tools = client.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tools.len(), 11);
     let check = tools.iter().find(|t| t.name == "check_mml").unwrap();
     assert!(check
         .description

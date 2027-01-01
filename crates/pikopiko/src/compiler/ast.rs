@@ -16,6 +16,33 @@ pub struct Length {
     pub ticks: Option<u32>,
 }
 
+impl Length {
+    /// 付点を除いた長さ（内部の tick）。音符の種類を書かなければ（`value` が `None` か 0 なら）`default`
+    /// （既定の音長 `l`）。tick で書いた音長（`ticks`）は見ない。
+    pub(crate) fn base_ticks(self, default: u32) -> u32 {
+        match self.value {
+            Some(v) if v > 0 => crate::WHOLE_TICKS / v,
+            _ => default,
+        }
+    }
+
+    /// 音長（内部の tick）。tick で書いた音長はその [`crate::NOTATION_SCALE`] 倍、ほかは
+    /// [`Length::base_ticks`] に付点の分（半分ずつ）を足す。展開（`song::Expander`）と、書き換えの
+    /// ために長さを数える作曲支援（`composer::edit`）が同じ数え方をするためにある。付点が多すぎて
+    /// 割り切れない音長（`parser::dots_ok` が偽）は、呼ぶ前に断っておく（付点は 31 個まで）。
+    pub(crate) fn total_ticks(self, default: u32) -> u64 {
+        if let Some(t) = self.ticks {
+            return u64::from(t) * u64::from(crate::NOTATION_SCALE);
+        }
+        let base = self.base_ticks(default);
+        let mut t = u64::from(base);
+        for d in 1..=self.dots {
+            t += u64::from(base >> d);
+        }
+        t
+    }
+}
+
 /// 音名と臨時記号。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -40,6 +67,28 @@ impl Pitch {
         };
         base + self.accidental as i32
     }
+}
+
+/// Where a repeat written with bars ends: `[ … ]:17` (until the start of bar 17) or `[ … ]:+8` (for 8 bars from
+/// where it starts).
+///
+/// くり返しの行き先（`]:17`）か、くり返す長さ（`]:+8`）。小節で書けば回数を数えなくてよいようにするためのもの。
+/// 小節の長さは `#meter` で決まる。番号は `@bar` と同じく曲の頭から 1 で数える。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub struct UntilBar {
+    /// 小節の番号（1 以上）。`relative` なら、くり返す小節の数（1 以上）。
+    pub bar: u32,
+    /// `]:+8`：曲の頭からの番号ではなく、くり返しを始めた位置から数えた小節の数。同じマクロを曲のどこで
+    /// 呼んでも使えるようにするためのもの。
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "std::ops::Not::not")
+    )]
+    pub relative: bool,
+    /// `]:17`・`]:+8` の位置（[`Node::Loop`] の `span` は始まりの `[` だけなので、行き先の誤りと説明はここを指す）。
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,15 +183,32 @@ pub enum Node {
         value: u8,
         span: Span,
     },
+    /// `[ … ]n`（n 回くり返す）・`[ … ]:n`（n 小節目の頭までくり返す）・`[ … ]:+n`（n 小節分くり返す）。
     Loop {
         body: Vec<Node>,
         /// `|` の位置（`body` の何番目の手前か）。
         break_at: Option<usize>,
+        /// くり返す回数。小節で書いたとき（`until` があるとき）は 0
+        /// （回数は、曲の中の位置と中身の長さから展開のときに決まる）。
         count: u16,
+        /// `]:17`・`]:+8`：行き先の小節か、くり返す小節の数。
+        #[cfg_attr(
+            feature = "serde",
+            serde(default, skip_serializing_if = "Option::is_none")
+        )]
+        until: Option<UntilBar>,
         span: Span,
     },
     MacroRef {
         name: String,
+        span: Span,
+    },
+    /// 引数つきマクロの呼び出し `$名前(引数, …)`。引数を当てはめた中身は [`Ast::expansions`] にある。
+    MacroCall {
+        name: String,
+        /// [`Ast::expansions`] の添字。
+        index: u32,
+        /// `$` から `)` まで。
         span: Span,
     },
     /// `%名前=値`：音源のパラメータ。名前と値は音源ごとに展開のときに確かめる。名前が `mix.` で始まるもの
@@ -239,6 +305,22 @@ pub enum Node {
         target: Option<u8>,
         span: Span,
     },
+    /// `(e)d4` / `d4:cut` / `d4.:roll` / `d4.:cran` / `d4:slide`：装飾音（アイリッシュ・ケルトの笛やフィドルの装飾）。
+    /// `note` は音符（[`Node::Note`]）だけ。`graces` は前打音（`(…)` の中の音。和音の 1 音と同じく、
+    /// `octave` は前打音の前のオクターブからのずれ）、`kind` は名前つきの装飾で、どちらか一方だけを持つ。
+    /// 翻訳のときに、前打音の長さ（`@grace`）の短い音と本音符を切らずにつないだ（`&` と同じ）音符へ
+    /// 展開するので、バイナリや音源は装飾を知らない（どの音源でも鳴る）。前打音の長さは本音符から取る。
+    Ornament {
+        note: Box<Node>,
+        graces: Vec<ChordNote>,
+        kind: Option<OrnamentKind>,
+        span: Span,
+    },
+    /// `@grace 64` / `@grace %20`：このトラックの前打音 1 つの長さ（既定は 64 分音符）。
+    GraceLength {
+        len: Length,
+        span: Span,
+    },
     /// `!名前` / `!名前,音量`：ショット（`@shot 名前 = …`）をこの位置で鳴らす。時間は進めない。
     /// `volume` が `None` ならトラックの今の音量（`v`）。
     Shot {
@@ -250,6 +332,47 @@ pub enum Node {
     Error {
         span: Span,
     },
+}
+
+/// 名前つきの装飾（`:cut` など）。音程は本音符からの半音で決まり、ほかの音程は前打音 `(…)` で書く。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
+pub enum OrnamentKind {
+    /// `:cut`：2 半音上の前打音（指を上で一瞬開ける「カット」）。
+    Cut,
+    /// `:tap`：2 半音下の前打音（下の指で一瞬たたく「タップ」）。
+    Tap,
+    /// `:roll`：本音符を 3 つ（付点のとき。ロング・ロール）か 2 つ（付点なし。ショート・ロール）に分け、
+    /// 2 つ目の頭にカット、3 つ目（2 つに分けたときは 1 つ目と 2 つ目）の頭にタップを入れる。
+    Roll,
+    /// `:cran`：本音符を 4 つに分け、2〜4 つ目の頭に 7・5・4 半音上の前打音を入れる（パイプの低音の
+    /// 「クラン」。低い D なら A・G・F#）。
+    Cran,
+    /// `:slide`：2 半音下から本音符の高さへ、前打音 2 つ分の長さで滑り上がる（笛・フィドルの「スライド」）。
+    Slide,
+}
+
+impl OrnamentKind {
+    /// 全部の種類（[`OrnamentKind::from_name`] が名前を引く。種類を足したらここにも足す）。
+    const ALL: [Self; 5] = [Self::Cut, Self::Tap, Self::Roll, Self::Cran, Self::Slide];
+
+    /// 文法の名前（`:` の後ろ）から。
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.name() == name)
+    }
+
+    /// 文法の名前。
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Cut => "cut",
+            Self::Tap => "tap",
+            Self::Roll => "roll",
+            Self::Cran => "cran",
+            Self::Slide => "slide",
+        }
+    }
 }
 
 /// 和音の 1 音。`octave` は和音の前のオクターブからのずれ（その音より前に書いた `>` `<` の差引）。
@@ -277,8 +400,50 @@ pub struct Track {
 #[non_exhaustive]
 pub struct MacroDef {
     pub name: String,
+    /// 仮引数（`$名前(x, y) = …`、書いた順）。引数のないマクロでは空。
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
+    pub params: Vec<MacroParam>,
+    /// 本文。引数つきマクロでは空（中身は引数で変わるので、呼び出しごとに [`Ast::expansions`] に入れる）。
     pub nodes: Vec<Node>,
     /// 定義行の `$名前` の位置。
+    pub span: Span,
+}
+
+/// One parameter of a macro with arguments (`x` in `$stab(x) = …`).
+///
+/// 引数つきマクロの仮引数。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub struct MacroParam {
+    pub name: String,
+    pub span: Span,
+}
+
+impl MacroParam {
+    pub(crate) fn new(name: impl Into<String>, span: Span) -> Self {
+        MacroParam {
+            name: name.into(),
+            span,
+        }
+    }
+}
+
+/// The body of a macro with the arguments of one call filled in.
+///
+/// 引数つきマクロの本文に、1 つの呼び出しの引数を当てはめたもの。引数から来た項目の位置は呼び出しの中、
+/// ほかは定義の行を指す。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub struct MacroExpansion {
+    /// マクロの名前。
+    pub name: String,
+    pub nodes: Vec<Node>,
+    /// 当てはめた呼び出し（同じ呼び出しを何度か通るときは最初のもの）の位置。
     pub span: Span,
 }
 
@@ -489,7 +654,7 @@ impl TrackRange {
 /// 8 分音符（`unit` = 8）か 16 分音符（`unit` = 16）を 2 つ 1 組にして、組の長さのうち前の音が
 /// `percent`% を占めるように、後ろの音の始まりを動かす。50 が「ずらさない」、66 付近が 3 連符の
 /// 2:1、58〜62 が控えめな跳ね。組の頭と終わりは動かないので、拍・小節の位置と曲の長さは変わらない。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Swing {
     /// 8 か 16。
@@ -554,6 +719,19 @@ pub struct BusParam {
     pub span: Span,
 }
 
+/// `#lyrics` の 1 行（歌詞）。トラックの音符に、書いた順に 1 音節ずつ割り当てる。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub struct LyricLine {
+    /// トラックの番号（`A` = 0）。
+    pub track: u8,
+    /// 音節の番号（子音と母音を 1 つの番号にしたもの。0 は使わない）と、書いた位置。
+    pub syllables: Vec<(u8, Span)>,
+    /// `#lyrics` の行の位置。
+    pub span: Span,
+}
+
 /// 解析した MML の構文木（曲の定義と、トラックごとの並び）。
 ///
 /// 欄は今後も増える（`#[non_exhaustive]`）。翻訳（`parse`）が作る。
@@ -567,6 +745,12 @@ pub struct Ast {
     /// （解析で確かめる）。
     pub synths: Vec<SynthDirective>,
     pub macros: Vec<MacroDef>,
+    /// 引数つきマクロの呼び出しごとの中身（[`Node::MacroCall`] の `index` が指す）。
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
+    pub expansions: Vec<MacroExpansion>,
     /// 音量エンベロープの定義（書いた順）。
     pub envelopes: Vec<EnvelopeDef>,
     /// ビブラートの定義（書いた順）。
@@ -602,6 +786,9 @@ pub struct Ast {
     /// `#wavetable` で読み込んだ表（書いた順）。
     #[cfg_attr(feature = "serde", serde(skip))]
     pub wavetables: Vec<crate::synth::WavetableAsset>,
+    /// `#lyrics` の歌詞（書いた順。同じトラックの行は続けて読む）。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub lyrics: Vec<LyricLine>,
     /// 最初に現れた順。
     pub tracks: Vec<Track>,
     /// 曲の情報（`#title` など）。
@@ -615,6 +802,18 @@ pub struct Ast {
     /// `#include` で読み込んだもの・共有の定義の名前（読んだ順）。[`Span::source`] が
     /// `n`（1 以上）の位置は、`sources[n - 1]` の中の位置。
     pub sources: Vec<String>,
+}
+
+impl Ast {
+    /// 曲の本文の `line` 行目が引数つきマクロの定義なら、その仮引数 `name`。
+    pub(crate) fn macro_param(&self, line: u32, name: &str) -> Option<&MacroParam> {
+        self.macros
+            .iter()
+            .find(|m| m.span.is_main() && m.span.line == line)?
+            .params
+            .iter()
+            .find(|p| p.name == name)
+    }
 }
 
 impl Node {
@@ -641,6 +840,7 @@ impl Node {
             | Node::Tone { span, .. }
             | Node::Loop { span, .. }
             | Node::MacroRef { span, .. }
+            | Node::MacroCall { span, .. }
             | Node::Param { span, .. }
             | Node::LoopPoint { span }
             | Node::Envelope { span, .. }
@@ -655,6 +855,8 @@ impl Node {
             | Node::Portamento { span, .. }
             | Node::Chord { span, .. }
             | Node::Roll { span, .. }
+            | Node::Ornament { span, .. }
+            | Node::GraceLength { span, .. }
             | Node::Shot { span, .. }
             | Node::Error { span } => span,
         }
@@ -662,19 +864,21 @@ impl Node {
 
     /// 位置（入れ子の中も）の `source` が 0 なら `source` にする。
     pub(crate) fn set_source(&mut self, source: u16) {
-        let sp = self.span_mut();
-        if sp.source == 0 {
-            sp.source = source;
-        }
+        self.span_mut().set_source(source);
         match self {
-            Node::Loop { body, .. } => body.iter_mut().for_each(|n| n.set_source(source)),
-            Node::Roll { note, .. } => note.set_source(source),
-            Node::Chord { notes, .. } => {
-                for n in notes {
-                    if n.span.source == 0 {
-                        n.span.source = source;
-                    }
+            Node::Loop { body, until, .. } => {
+                body.iter_mut().for_each(|n| n.set_source(source));
+                if let Some(u) = until {
+                    u.span.set_source(source);
                 }
+            }
+            Node::Roll { note, .. } => note.set_source(source),
+            Node::Ornament { note, graces, .. } => {
+                note.set_source(source);
+                graces.iter_mut().for_each(|n| n.span.set_source(source));
+            }
+            Node::Chord { notes, .. } => {
+                notes.iter_mut().for_each(|n| n.span.set_source(source));
             }
             _ => {}
         }

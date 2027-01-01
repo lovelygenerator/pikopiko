@@ -1,0 +1,13 @@
+; pcm の音色集：音程のある打楽器（#include "@pcm/perc"）。組み込みのオープンのハイハット・タム・クラッシュをスロット 3・5・6 に読み、高さを落として響きを伸ばす
+#sample 3 "@pcm/open_hat" 33
+#sample 5 "@pcm/tom" 33
+#sample 6 "@pcm/crash" 33
+@env pcm_timpani = 15
+@detune pcm_timpani = -1100
+$pcm_timpani = @5 %oneshot=1 %interp=0 %release=0 @env pcm_timpani @vib off @arp off @detune pcm_timpani
+@env pcm_gong = 15
+@detune pcm_gong = -1200
+$pcm_gong = @6 %oneshot=1 %interp=0 %release=0 @env pcm_gong @vib off @arp off @detune pcm_gong
+@env pcm_metal = 15
+@detune pcm_metal = -1100
+$pcm_metal = @3 %oneshot=1 %interp=0 %release=0 @env pcm_metal @vib off @arp off @detune pcm_metal

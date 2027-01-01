@@ -26,6 +26,7 @@ mod delay;
 mod hall;
 mod resonance;
 mod reverb;
+mod shimmer;
 mod tail;
 
 pub(crate) use chorus::{Chorus, ChorusFx};

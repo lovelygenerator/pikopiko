@@ -1,0 +1,9 @@
+; SN76489 の音色集：ベース（#include "@psg/bass"）。トラック A〜C。o2a より低い音は出ないので o3 前後で使う
+@env psg_bass = 15 * 14 / 8 3 0
+$psg_bass = @0 @env psg_bass @vib off @arp off @detune off
+@env psg_pluck_bass = 15 14 13 12 * 11 / 6 2 0
+@arp psg_pluck_bass = 12 0
+$psg_pluck_bass = @0 @env psg_pluck_bass @vib off @arp psg_pluck_bass @detune off
+@env psg_slap_bass = 15 12 10 * 9 / 5 2 0
+@arp psg_slap_bass = 24 12 0
+$psg_slap_bass = @0 @env psg_slap_bass @vib off @arp psg_slap_bass @detune off

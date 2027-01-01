@@ -1,6 +1,6 @@
 //! 曲が使う音源の設定（`#synth` のオプションと `#sample` の録音・`#wavetable` の表・トラックごとの音色）。
 
-use super::{SynthSpec, BASIC};
+use super::SynthSpec;
 
 /// 曲が使う音源と、そのオプション（既定値を補った完全な形）。
 ///
@@ -218,6 +218,6 @@ impl SynthConfig {
 
 impl Default for SynthConfig {
     fn default() -> Self {
-        SynthConfig::defaults(&BASIC)
+        SynthConfig::defaults(super::basic::FALLBACK)
     }
 }

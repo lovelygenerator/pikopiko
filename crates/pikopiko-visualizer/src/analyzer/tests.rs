@@ -23,14 +23,11 @@ fn settle(a: &mut Analyzer, mk: impl Fn(usize) -> Vec<f32>, frames: usize) {
 
 #[test]
 fn fft_finds_a_single_tone() {
-    let a = analyzer();
+    let mut a = analyzer();
     let x = sine(1_000.0, 1.0, 0);
-    let mut re: Vec<f32> = x.iter().zip(&a.window).map(|(s, w)| s * w).collect();
-    let mut im = vec![0.0; FFT_SIZE];
-    fft(&mut re, &mut im, &a.twiddle);
-    let mag: Vec<f32> = (0..FFT_SIZE / 2)
-        .map(|k| (re[k] * re[k] + im[k] * im[k]).sqrt())
-        .collect();
+    let mut power = vec![0.0; FFT_SIZE / 2 + 1];
+    a.fft.power(&x, &a.window, &mut power);
+    let mag: Vec<f32> = power[..FFT_SIZE / 2].iter().map(|p| p.sqrt()).collect();
     let peak = mag
         .iter()
         .enumerate()

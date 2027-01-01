@@ -1,0 +1,11 @@
+; SN76489 の音色集をまとめて読む（#include "@psg/all"）
+#include "@psg/lead"
+#include "@psg/pluck"
+#include "@psg/bell"
+#include "@psg/bass"
+#include "@psg/strings"
+#include "@psg/brass"
+#include "@psg/guitar"
+#include "@psg/perc"
+#include "@psg/fx"
+#include "@psg/drums"

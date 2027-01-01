@@ -1,9 +1,23 @@
 ; va の音色集：ギター（#include "@va/guitar"）。o3〜o5 の旋律とリフで使う。歪ませた音と、ほかの歪ませた音色の後に足すキャビネットの EQ
-$guitar_cab = $base_cab_eq %gain=202
-$dist_guitar = $base_cab_eq @0 %osc2=1 %osc2_oct=2 %osc2_fine=53 %osc2_mix=45 %hpf=20 %cutoff=112 %decay=120 %sustain=70 %release=12 %tdrive=70 %tdrive_type=2 %tdrive_os=1 %rev=15 %gain=74
-$palm_guitar = @0 %osc2=1 %osc2_oct=2 %osc2_fine=53 %osc2_mix=45 %hpf=20 %cutoff=100 %decay=40 %sustain=30 %release=8 %tdrive=70 %tdrive_type=2 %tdrive_os=1 %rev=10 %gain=99
-$phys_clean_guitar = $base_phys_guitar %rev=20 %gain=119
-$phys_mute_guitar = @17 %str_hard=25 %str_pos=30 %mute=30 %mute_vel=60 %body=60 %body_type=1 %release=10 %rev=15 %gain=157
-$phys_harmonics = @17 %str_hard=40 %str_pos=15 %str_decay=180 %str_key=30 %nharm=1 %nharm_mix=80 %body=40 %body_type=1 %release=80 %rev=45 %dly=30 %gain=122
-@layer lay_guitar_pad = @1 %voices=5 %detune=20 %width=90 %cutoff=55 %attack=40 %sustain=80 %release=60 %lay_level=45 %gain=132
-$lay_string_guitar = $base_phys_guitar %rev=30 %dly=20 %gain=116 @layer2 lay_guitar_pad
+$guitar_cab = $base_cab_eq %vel_tone=50 %gain=209
+$dist_guitar = $base_cab_eq @0 %osc2=1 %osc2_oct=2 %osc2_fine=53 %osc2_mix=45 %hpf=20 %cutoff=112 %decay=120 %sustain=70 %release=12 %tdrive=70 %tdrive_type=2 %tdrive_os=1 %rev=15 %vel_tone=50 %vel_amp=155 %gain=99
+$palm_guitar = @0 %osc2=1 %osc2_oct=2 %osc2_fine=53 %osc2_mix=45 %hpf=20 %cutoff=100 %decay=40 %sustain=30 %release=8 %tdrive=70 %tdrive_type=2 %tdrive_os=1 %rev=10 %vel_tone=50 %vel_amp=140 %gain=124
+$phys_clean_guitar = $base_phys_guitar %rev=20 %vel_tone=30 %vel_amp=125 %gain=104
+$phys_mute_guitar = @17 %str_hard=25 %str_pos=30 %mute=30 %mute_vel=60 %body=60 %body_type=1 %release=10 %rev=15 %vel_tone=30 %gain=164
+$phys_harmonics = @17 %str_hard=40 %str_pos=15 %str_decay=180 %str_key=30 %nharm=1 %nharm_mix=80 %body=40 %body_type=1 %release=80 %rev=45 %dly=30 %vel_tone=50 %vel_amp=80 %gain=126
+@layer lay_guitar_pad = @1 %voices=5 %detune=20 %width=90 %cutoff=55 %attack=40 %sustain=80 %release=60 %lay_level=45 %vel_tone=60 %gain=132
+$lay_string_guitar = $base_phys_guitar %rev=30 %dly=20 %vel_tone=30 %vel_amp=125 %gain=102 @layer2 lay_guitar_pad
+@layer lay_twelve_oct = @17 %poly=1 %str_exc=0 %str_hard=90 %str_pos=16 %str_damp=78 %str_decay=150 %str_beat=50 %hpf=40 %release=16 %lay_semi=60 %lay_cent=54 %lay_pan=64 %lay_level=65 %lay_delay=4 %vel_tone=60 %gain=110
+$nylon_guitar = @17 %poly=1 %str_exc=1 %str_hard=28 %str_pos=32 %str_damp=36 %str_decay=140 %str_key=35 %str_beat=15 %body=70 %body_type=1 %release=14 %rev=22 %vel_tone=70 %gain=59
+$steel_guitar = @17 %poly=1 %str_exc=0 %str_hard=78 %str_pos=20 %str_damp=68 %str_decay=165 %str_key=35 %str_inh=8 %str_beat=35 %body=65 %body_type=1 %hpf=25 %release=14 %rev=18 %vel_tone=70 %gain=115
+$strum_guitar = @17 %poly=1 %humanize=55 %str_exc=0 %str_hard=78 %str_pos=20 %str_damp=62 %str_decay=150 %str_beat=40 %str_inh=10 %body=45 %body_type=1 %hpf=38 %release=8 %rev=15 %drive=35 %vel_tone=40 %vel_amp=115 %gain=115
+$twelve_string = @17 %poly=1 %str_exc=0 %str_hard=80 %str_pos=18 %str_damp=70 %str_decay=165 %str_beat=50 %body=55 %body_type=1 %hpf=25 %release=16 %lay_pan=38 %rev=25 %vel_tone=30 %vel_amp=120 %gain=126 @layer2 lay_twelve_oct
+$jazz_guitar = @17 %poly=1 %str_exc=1 %str_hard=38 %str_pos=38 %str_damp=28 %str_decay=140 %str_beat=10 %eq_type=1 %eq_freq=52 %eq_gain=30 %eq_q=8 %cutoff=76 %release=10 %drive=10 %rev=18 %vel_tone=90 %vel_amp=90 %gain=66
+$chime_guitar = @17 %poly=1 %str_exc=0 %str_hard=70 %str_pos=16 %str_damp=72 %str_decay=165 %str_beat=25 %eq_type=1 %eq_freq=92 %eq_gain=32 %eq_q=8 %hpf=38 %release=14 %cho=55 %dly=20 %rev=30 %drive=25 %vel_tone=50 %vel_amp=80 %gain=51
+$funk_guitar = @17 %poly=1 %str_exc=0 %str_hard=75 %str_pos=16 %str_damp=52 %str_decay=130 %mute=0 %hpf=40 %release=4 %rev=8 %fader=170 %drive=50 %vel_tone=40 %vel_amp=120 %gain=83
+$tremolo_guitar = @17 %poly=1 %str_exc=0 %str_hard=65 %str_pos=22 %str_damp=60 %str_decay=180 %str_beat=15 %lfo_dest=2 %lfo_depth=60 %lfo_rate=60 %tdrive=20 %tdrive_type=2 %release=20 %rev=60 %rev_type=1 %vel_tone=30 %vel_amp=135 %gain=71
+$crunch_guitar = @17 %poly=1 %str_exc=0 %str_hard=75 %str_pos=16 %str_damp=60 %str_decay=170 %hpf=28 %tdrive=50 %tdrive_type=2 %tdrive_os=1 %eq_type=5 %eq_freq=28 %eq_q=7 %eq2_type=1 %eq2_freq=85 %eq2_gain=30 %eq2_q=8 %eq4_type=4 %eq4_freq=100 %eq4_q=7 %release=8 %rev=12 %comp=20 %vel_tone=50 %vel_amp=110 %gain=29
+$metal_guitar = @0 %osc2=1 %osc2_oct=1 %osc2_fine=54 %osc2_mix=50 %hpf=34 %cutoff=114 %decay=100 %sustain=80 %release=6 %tdrive=35 %tdrive_type=1 %tdrive_os=1 %eq_type=5 %eq_freq=30 %eq_q=7 %eq2_type=1 %eq2_freq=68 %eq2_gain=14 %eq2_q=8 %eq3_type=1 %eq3_freq=92 %eq3_gain=32 %eq3_q=9 %eq4_type=4 %eq4_freq=103 %eq4_q=7 %gate_th=15 %rev=6 %drive=85 %drive_type=1 %vel_tone=70 %gain=70
+$lead_guitar = @0 %poly=0 %osc2=1 %osc2_fine=52 %osc2_mix=35 %hpf=36 %cutoff=100 %vel_cutoff=30 %decay=200 %sustain=88 %release=12 %glide=35 %tdrive=80 %tdrive_type=2 %tdrive_os=1 %eq_type=5 %eq_freq=30 %eq_q=7 %eq2_type=1 %eq2_freq=78 %eq2_gain=33 %eq2_q=8 %eq4_type=4 %eq4_freq=98 %eq4_q=7 %fbk=45 %fbk_time=900 %lfo_dest=0 %lfo_depth=10 %lfo_rate=56 %lfo_fade=60 %dly=30 %rev=25 %mod1_src=6 %mod1_dst=2 %mod1_amt=0 %mod2_src=6 %mod2_dst=2 %mod2_amt=53 %vel_tone=70 %vel_amp=125 %gain=34
+$fuzz_guitar = @0 %osc2=2 %osc2_oct=3 %osc2_mix=15 %cutoff=96 %decay=160 %sustain=85 %release=8 %tdrive=30 %tdrive_type=3 %tdrive_os=1 %eq_type=5 %eq_freq=36 %eq_q=7 %eq4_type=4 %eq4_freq=92 %eq4_q=9 %rev=12 %drive=95 %drive_type=3 %hpf=44 %vel_tone=70 %gain=16
+$wah_guitar = @17 %poly=1 %str_exc=0 %str_hard=85 %str_pos=12 %str_damp=60 %str_decay=140 %tdrive=30 %tdrive_type=2 %eq_type=1 %eq_freq=74 %eq_gain=36 %eq_q=18 %lfo_dest=8 %lfo_depth=65 %lfo_sync=4 %lfo_key=1 %release=6 %rev=10 %vel_tone=40 %vel_amp=130 %gain=35

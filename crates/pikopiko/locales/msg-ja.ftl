@@ -112,6 +112,9 @@ diag-E0230-trigger-name = `!` の後にショットの名前が必要（`!kick`�
 diag-E0230-in-shot = ショットの中身の中ではショット `!{ $name }` を鳴らせない
 diag-E0230-volume = ショットの音量 `!{ $name },{ $value }` は 0〜15
 diag-E0231-number = `@bar` の後の小節の番号 `{ $value }` が正しくない（1 から数える。番号を書かなければ「どこかの小節の頭」）
+diag-E0231-until-missing = `]:` の後に小節の番号か、`+` と小節の数が必要（`]:17` は 17 小節目の頭まで、`]:+8` はここから 8 小節分くり返す）
+diag-E0231-until-zero = `]:` の後の小節の番号は 1 から数える
+diag-E0231-for-zero = `]:+` の後の小節の数は 1 以上にする
 diag-E0232-slot = `@layer` の後には層の番号（2 か 3）を空白をはさまずに書く（`@layer2 名前`・`@layer3 名前`）
 diag-E0232-name-missing = `@layer{ $slot }` の後に層の名前（英小文字で始まる）か `off` が必要（`@layer{ $slot } body`）
 diag-E0232-def-name = `@layer` の後に層の名前が必要（英小文字で始まり、英小文字・数字・`_` が使える。`@layer body = @13 %wt=2`）
@@ -129,6 +132,36 @@ diag-E0234-duplicate = バス `{ $name }` はもう定義した（{ $line } 行�
 diag-E0234-value = `#bus` の値は `%名前=値` と書く（`{ $word }` は読めない）
 diag-E0234-out-missing = `#out` には出口の名前が要る（`#out drums %comp=60`）
 diag-E0234-out-value = `#out` の値は `%名前=値` と書く（`{ $word }` は読めない）
+diag-E0235-track = `#lyrics` の後ろには歌わせるトラックの名前（`A`〜`Z` の 1 文字）を書く（`{ $name }` は読めない）
+diag-E0235-empty = `#lyrics` に歌詞がない（`#lyrics A かえるのうた`）
+diag-E0235-syllable = 歌詞の `{ $text }` は歌えない（歌えない音：小さい ぁぃぅぇぉ を使う音（ふぁ・てぃ など）と ゔ。使える音：清音・濁音・半濁音、きゃ などの拗音、ん、っ、伸ばし `ー`。ローマ字も同じ音）
+diag-E0235-extend = 伸ばし（`ー`・`-`）の前に音節がない
+diag-E0235-sokuon = 促音（`っ`、ローマ字の子音の重なり）の前に音節がない
+diag-E0236-no-note = 名前つきの装飾（`:cut`・`:tap`・`:roll`・`:cran`・`:slide`）は音符の音長の直後に書く（`d4:cut`）
+diag-E0236-chord = 名前つきの装飾 `:{ $name }` は和音には付けられない（音符だけ）
+diag-E0236-unknown = 装飾の名前 `:{ $name }` はない（`:cut`・`:tap`・`:roll`・`:cran`・`:slide` のどれか）
+diag-E0236-unopened = 前打音を始める `(` がない
+diag-E0236-unclosed = 前打音の `(` が同じ行で閉じていない
+diag-E0236-not-allowed = 前打音 `( )` の中に `{ $cmd }` は書けない（音長のない音符と `>` `<` だけ）
+diag-E0236-count = 前打音の音の数 { $count } は範囲外（1〜{ $max }）
+diag-E0236-no-main = 前打音 `( )` の直後（空白なし）に本音符を書く（`(e)d4`）
+diag-E0236-combined = 前打音を付けた音符にはロール `:` や名前つきの装飾を付けられない
+diag-E0236-grace-length = `@grace` の後に前打音 1 つの長さ（音長）が必要（`@grace 64`・`@grace %20`）
+diag-E0236-longer = 前打音の長さの合計（{ $grace } tick）が本音符の長さ（{ $length } tick）以上になる（tick は全音符 = 1920）
+diag-E0236-split = 装飾のロールの音長（{ $length } tick）を { $parts } つに分けられない（tick は全音符 = 1920）
+diag-E0236-no-params = `${ $name }` は仮引数のあるマクロではないので、`( )` を前打音として読んだ（前打音なら直後に空白なしで本音符を書く。引数を渡すなら `${ $name }(x) = …` と定義する）
+diag-E0237-def-unclosed = 引数つきマクロ `${ $name }` の定義の `(` が閉じていない（`${ $name }(x, y) = …`）
+diag-E0237-def-empty = 引数つきマクロ `${ $name }` の `( )` に仮引数がない（引数のないマクロは `${ $name } = …` と書く）
+diag-E0237-def-name = 引数つきマクロ `${ $name }` の仮引数の名前 `{ $param }` が正しくない（英数字と `_`。`,` で区切る）
+diag-E0237-def-twice = 引数つきマクロ `${ $name }` に同じ名前の仮引数 `{ $param }` が 2 つある
+diag-E0237-def-too-many = 引数つきマクロ `${ $name }` の仮引数が多すぎる（{ $max } 個まで）
+diag-E0237-body-unbalanced = 引数つきマクロ `${ $name }` の本文で、`[ ]`・`( )`・`{ "{" } { "}" }`・`' '` の対が合わないか、`|` がループの外にある
+diag-E0237-not-a-param = `${ "{" }{ $name }{ "}" }` の `{ $name }` は仮引数ではない（`${ "{" }{ "}" }` は引数つきマクロの本文の仮引数にだけ使う。ふつうのマクロは `${ $name }`）
+diag-E0237-brace = `${ "{" }` の後に仮引数の名前と `{ "}" }` が必要（`${ "{" }x{ "}" }4`）
+diag-E0237-unclosed = マクロ `${ $name }` の引数の `(` が同じ行で閉じていない
+diag-E0237-arg-empty = マクロ `${ $name }` の { $index } 番目の引数が空
+diag-E0237-arg-unbalanced = マクロ `${ $name }` の { $index } 番目の引数で、`[ ]`・`( )`・`{ "{" } { "}" }`・`' '` の対が合わないか、`|` がループの外にある
+diag-E0301-duty-value = 音色のエンベロープ（`@duty`）の値（音色番号）{ $value } は範囲外（0〜15）
 diag-E0301-envelope-value = エンベロープの値 { $value } は範囲外（0〜15）
 diag-E0301-frames = フレーム数 { $frames } は範囲外（1〜255）
 diag-E0301-gate-cut = `q%` の値 { $value } は範囲外（0〜{ $whole }、全音符 = { $whole }）
@@ -156,12 +189,14 @@ diag-E0401-undefined = マクロ `${ $name }` は定義されていない
 diag-E0402-recursive = マクロ `${ $name }` が自分自身を呼んでいる
 diag-E0403-duplicate = マクロ `${ $name }` はすでに定義されている
 diag-E0404-too-long = 展開後の曲が長すぎる（イベント { $events } 個、処理 { $steps } 歩まで）
+diag-E0404-calls = 引数つきマクロの展開が大きすぎる（入れ子は { $depth } 段、当てはめた字句は 1 曲で { $tokens } 個まで）
 diag-E0405-in-loop = ループ点 `*` はくり返し `[ ... ]` の中に書けない
 diag-E0405-twice = ループ点 `*` は1つのトラックに1つまで（{ $line }行目にもある、またはマクロで2回以上展開された）
 diag-E0406-mismatch = ループ点の位置がトラックごとに違う（{ $line }行目の `*` は tick { $first }、ここは tick { $here }。全音符 = 1920）
 diag-E0407-undefined = エンベロープ `@env { $name }` は定義されていない（行頭に `@env { $name } = 15 12 9 …` と書いて定義する）
 diag-E0408-duplicate = エンベロープ `~{ $name }` はすでに定義されている（{ $line }行目）
 diag-E0409-undefined = `{ $cmd } { $name }` は定義されていない（行頭に `{ $example }` と書いて定義する。解除は `{ $cmd } off`）
+diag-E0409-undefined-no-off = `{ $cmd } { $name }` は定義されていない（行頭に `{ $example }` と書いて定義する。内蔵のものへは音色 `@番号` で戻す）
 diag-E0409-undefined-wavetable = `@wavetable { $name }` は定義されていない（行頭に `@wavetable { $name } = 波形1 波形2 …` と書いて定義する。別の表は `%wt` で選ぶ）
 diag-E0410-duplicate = `{ $cmd } { $name }` はすでに定義されている（{ $line }行目）
 diag-E0411-across = 加速・減速（`t目標,長さ`）がループ点 `*` をまたいでいる。ループ点の前で終わるか、ループ点から始める
@@ -180,6 +215,17 @@ diag-E0423-cycle = バス `{ $name }` は `%bus` をたどると自分に戻る�
 diag-E0424-send = 出口 `{ $name }` はほかのバスへ送れない（出口の音は曲の外へ出る。まとめたいときは、送るバスを `#bus` で作る）
 diag-E0424-not-out = `%out=` の送り先は `#out` で定義した出口の名前（`{ $name }` は出口ではない。バスへ送るときは `%bus=`）
 diag-E0424-many = 出口は 1 曲に { $max } 個まで（`{ $name }` で超えた）
+diag-E0425-missing = マクロ `${ $name }` には引数が { $expected } 個要る（`${ $name }( … )` と、`(` を空白なしで続けて書く）
+diag-E0425-spaced = マクロ `${ $name }` の引数の `(` は、空白なしで続けて書く
+diag-E0425-count = マクロ `${ $name }` の引数は { $expected } 個だが、{ $count } 個渡している
+diag-E0426-uneven = トラック { $track } のくり返しが { $bar } 小節目の頭にちょうど着かない（1 回分は `{ $pass }`。{ $count } 回で残りが `{ $left }` になり、もう 1 回で行き過ぎる）
+diag-E0426-break = トラック { $track } のくり返しを抜ける `|` が、{ $bar } 小節目の頭にちょうど来ない（始まりから `|` までは `{ $part }`）
+diag-E0426-past = トラック { $track } はもう { $bar } 小節目の頭に着いているか、過ぎている（今は { $at_bar } 小節目 { $at_beat } 拍目{ $at_extra }）。くり返す所がない
+diag-E0426-empty = トラック { $track } のくり返しの中身が時間を進めないので、{ $bar } 小節目の頭に着かない
+diag-E0426-for-uneven = トラック { $track } のくり返しが { $bars } 小節分にちょうど収まらない（1 回分は `{ $pass }`。{ $count } 回で残りが `{ $left }` になり、もう 1 回で行き過ぎる）
+diag-E0426-for-break = トラック { $track } のくり返しを抜ける `|` が、始めた所から { $bars } 小節先にちょうど来ない（始まりから `|` までは `{ $part }`）
+diag-E0426-for-start = トラック { $track } の `]:+{ $bars }` が小節の途中から始まっている（今は { $at_bar } 小節目 { $at_beat } 拍目{ $at_extra }。小節の頭から `{ $late }` の長さだけ後ろ）。`]:+` のくり返しは小節の頭から始める
+diag-E0426-for-empty = トラック { $track } のくり返しの中身が時間を進めないので、{ $bars } 小節分にならない
 diag-E0501-missing = `#synth` の後に音源の名前が必要
 diag-E0501-unknown = 音源 `{ $name }` はない（使える音源: { $names }）
 diag-E0502-bad-choice = オプション `{ $key }` の値 `{ $value }` は使えない（{ $choices }）
@@ -202,7 +248,8 @@ diag-E0507-mixed = 範囲のない `#synth` は全部のトラックの音源な
 diag-E0507-count = 1 曲で使える音源は { $max } つまで
 diag-E0507-overlap = このトラックの範囲は、{ $line } 行目の `#synth` の範囲と重なっている
 diag-E0507-unassigned = トラック `{ $name }` がどの `#synth` の範囲にも入っていない。範囲に足す
-diag-E0507-mixer = 音源を 2 つ以上使う曲では、`#bus` と `#out` はまだ使えない
+diag-E0507-bus-number = 音源を組み合わせた曲では、番号のバス（`%bus={ $value }`）は同じ音源のトラックへだけ送れる。音源をまたいで送るときは `#bus` で名前のバスを定義して `%bus=名前` で送る
+diag-E0508-lyrics = トラック { $track } の音源 `{ $synth }` は歌えないので、`#lyrics` は書けない（歌詞は `#synth voice` などの歌える音源のトラックに書く）
 diag-E0503-range = 音源 `{ $synth }` のチャンネルは { $max } 個だが、範囲 `{ $range }` は { $count } トラック
 diag-E0604-not-wav = `{ $path }` は WAV ファイル（RIFF / WAVE）として読めない
 diag-E0604-unsupported = `{ $path }` は対応していない WAV の形式（形式 { $format }、{ $bits } ビット。対応は整数 PCM の 8・16・24・32 ビットと浮動小数点の 32 ビット）
@@ -225,6 +272,8 @@ diag-E0601-not-given = `{ $path }` が渡されていない（渡されている
 diag-E0601-not-given-none = `{ $path }` が渡されていない（読み込めるものがない）
 diag-E0601-read-failed = `{ $path }` を読めない: { $error }
 diag-E0601-sample-unavailable = `{ $path }` を読み込めない（この環境では `#sample` を使えない）
+diag-E0601-sample-no-dir = `{ $path }` を読み込めない（録音を読むフォルダーが指定されていない。MCP サーバーなら --sample-dir で指定する）
+diag-E0601-sample-outside = `{ $path }` を読み込めない（録音のフォルダーの中のパスだけを読める。`..`・絶対パス・外へ出るリンクは使えない）
 diag-E0601-wavetable-unavailable = `{ $path }` を読み込めない（この環境では `#wavetable` を使えない）
 diag-E0601-unavailable = `{ $path }` を読み込めない（この環境では `#include` を使えない）
 diag-E0601-library-none = `{ $path }` を読めない（組み込みの音色集を持つ音源がない。拡張音源の機能を入れてビルドする）
@@ -235,6 +284,7 @@ diag-E0602-self = `{ $path }` は自分自身を読み込んでいる（循環�
 diag-E0602-too-deep = `#include` の入れ子が深すぎる（{ $max } 段まで）
 diag-E0603-directive = 読み込まれる側には `#{ $head }` を書けない（書けるのは定義と `#include` だけ）
 diag-E0603-track = 読み込まれる側にはトラック行を書けない（書けるのは定義と `#include` だけ）
+diag-E0603-sample = 読み込まれる側の `#sample` に書けるのは組み込みの録音（`@pcm/kick` のように `@` で始まるもの）だけ。ファイルの録音は曲の本文に書く
 diag-W0101-unused = マクロ `${ $name }` は使われていない
 diag-W0102-unknown = 知らない指令 `#{ $name }`（使える指令: { $names }）
 diag-W0103-at-end = ループ点 `*` が曲の終わりにあるので、ループ再生では無音が続く
@@ -262,6 +312,9 @@ diag-W0122-binary = マイコン向けのバイナリでは、トラックのミ
 diag-W0123-fm = `@fm { $name }` の帰還が 7 で、雑音が多く音割れのように聞こえる（雑音にしたいのでなければ 6 以下にする）
 diag-W0124-peak = 区間 { $section }（{ $bar } 小節目から）の最大値が { $peak }dB で、音割れしているか、その手前（音量 `v` を下げる）
 diag-W0124-peak-bar = { $bar } 小節目からの区間の最大値が { $peak }dB で、音割れしているか、その手前（音量 `v` を下げる）
+diag-W0125-extra = 歌詞の音節が { $syllables } 個あるが、音節を受け取る音符は { $notes } 個しかない（ここから後ろの音節は歌わない）
+diag-W0125-short = 歌詞の音節が { $syllables } 個で、音節を受け取る音符（{ $notes } 個）より少ない（残りの音符は前の音節の母音で歌う）
+diag-W0126-rrev = `%rrev` を書いたが、`#synth { $synth }` に先読みの長さ `rrev_lead` がないので逆再生リバーブは鳴らない（`#synth { $synth } rrev_lead=300` のように書く）
 diag-W0114-duty = 音源 `{ $synth }` は音色の番号でパルス幅・波形を選ばないので、`@duty` は音色を動かさず別の音色に切り替えてしまう
 diag-W0106-buzz = `%env=1` でエンベロープが約 { $hz } Hz で繰り返している（`%env_shape={ $shape }` `%env_period={ $period }`）ので、音の高さはエンベロープで決まり（バズ音）、{ $what }はほとんど効かない
 diag-W0106-unpitched = 音源 `{ $synth }` の音色 `@{ $tone }`（{ $tone_desc }）には音の高さがないので、{ $what }は効かない
@@ -305,3 +358,5 @@ term-volume-change = 音量の増減
 
 ## 診断の表示の部品
 note-suggestion = （修正候補: { $suggestion }）
+note-called-from = （{ $line } 行目の `${ $name }` の呼び出しで）
+note-called-from-file = （{ $file } の { $line } 行目の `${ $name }` の呼び出しで）

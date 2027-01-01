@@ -18,6 +18,10 @@
 //!
 //! 時間の動き・クリックも出す。`--alias` で折り返し雑音も測る（試聴を 4 倍のレートでも鳴らすので重い）。
 //!
+//! 試聴はトラック A で鳴らす（音色集の音色を名前だけで測るときは、その音色のトラックと高さ）。
+//! `--track`（`D` など）・`--octave`（-4〜4）で選べる：チップの音源のノイズはトラック D でしか鳴らず、
+//! `sn76489` は o2a より低い音が出ないため。
+//!
 //! `--ref` で参照音（WAV）を渡すと、同じ物差しで測って比べる（`pikopiko::report::tone::compare`）：
 //! 表に「参照」「差」の列を足し、距離と違いの大きい項目、帯域ごとの差を出す。参照音の切り出しは
 //! `--ref-from`・`--ref-to`・`--ref-release`（秒）と基音 `--ref-note`（`pikopiko_cli::reference`）。
@@ -45,6 +49,10 @@ pub(crate) struct ToneArgs<'a> {
     pub out: Option<&'a str>,
     pub json: bool,
     pub alias: bool,
+    /// 試聴を鳴らすトラック（`--track`。`None` なら A か、音色集の音色のトラック）。
+    pub track: Option<&'a str>,
+    /// 試聴フレーズをずらすオクターブ（`--octave`。`None` なら 0 か、音色集の音色の値）。
+    pub octave: Option<&'a str>,
     pub reference: Option<ToneReference>,
 }
 
@@ -100,9 +108,10 @@ pub(crate) fn tone(args: ToneArgs<'_>) -> Result<ExitCode, String> {
     let timbre = timbre.join("\n");
     let synth = args.synth.unwrap_or("va");
     let spec = pikopiko::synth::find(pikopiko::synth::all(), synth);
+    let options = audition_options(spec, &timbre, &args)?;
     let mml = match spec {
-        Some(spec) => pikopiko::synth::tones::audition_mml_for(spec, cat, &timbre),
-        None => tone::audition_mml(cat, synth, &timbre),
+        Some(spec) => pikopiko::synth::tones::audition_mml_for_with(spec, cat, &timbre, &options),
+        None => tone::audition_mml_with(cat, synth, &timbre, &options),
     };
     // `#sample` の録音は音色のファイルのフォルダーから（標準入力なら今いるフォルダーから）読む
     let files = match args.file {
@@ -117,7 +126,6 @@ pub(crate) fn tone(args: ToneArgs<'_>) -> Result<ExitCode, String> {
         print_diagnostics(&mml, "<tone>", &diags);
         return Ok(ExitCode::from(1));
     };
-    let options = AuditionOptions::default().with_alias(args.alias);
     let mut report = tone::report_with(cat, &song, mml, RATE, options);
     if let Some(spec) = spec {
         pikopiko::synth::tones::compare(&mut report, spec, RATE, SIMILAR);
@@ -244,13 +252,9 @@ fn read_reference(r: &ToneReference) -> Result<ToneMetrics, String> {
         )
     })?;
     reference::measure_reference(&bytes, &r.cut).map_err(|e| {
-        let (key, vals) = e.parts();
-        let mut args: Vec<(&str, Arg)> = vals
-            .iter()
-            .map(|(k, v)| (*k, Arg::from(v.as_str())))
-            .collect();
-        args.push(("path", path.into()));
-        ta(&format!("cli-err-ref-{key}"), &args)
+        let (key, mut vals) = e.parts();
+        vals.push(("path", path.to_string()));
+        i18n().tr_parts("cli-err-ref-", key, &vals)
     })
 }
 
@@ -260,6 +264,7 @@ fn print_rows(m: &ToneMetrics, reference: Option<&ToneMetrics>) {
         let o = |v: Option<f32>| v.map(f64::from);
         vec![
             ("loud_db", Some(f64::from(m.loud_db)), 1),
+            ("lufs", Some(f64::from(m.lufs)), 1),
             ("peak_db", Some(f64::from(m.peak_db)), 1),
             ("attack_ms", Some(f64::from(m.attack_ms)), 0),
             ("sustain", Some(f64::from(m.sustain)), 2),
@@ -345,4 +350,18 @@ fn print_comparison(c: &tone::Comparison) {
         };
         println!("  {label:>6} {db:+6.1} {bar}");
     }
+}
+
+/// 試聴の設定（鳴らすトラックと高さ・折り返し雑音）。決め方は MCP の `measure_tone` と同じ
+/// [`pikopiko_cli::options::audition_options`]。範囲の外は誤りの文を返す。
+fn audition_options(
+    spec: Option<&pikopiko::synth::SynthSpec>,
+    timbre: &str,
+    args: &ToneArgs<'_>,
+) -> Result<AuditionOptions, String> {
+    pikopiko_cli::options::audition_options(spec, timbre, args.alias, args.track, args.octave)
+        .map_err(|e| {
+            let (key, vals) = e.parts();
+            i18n().tr_parts("cli-err-tone-", key, &vals)
+        })
 }

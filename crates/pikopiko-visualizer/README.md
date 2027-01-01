@@ -3,9 +3,9 @@
 [![crates.io](https://img.shields.io/crates/v/pikopiko-visualizer.svg)](https://crates.io/crates/pikopiko-visualizer)
 [![docs.rs](https://img.shields.io/docsrs/pikopiko-visualizer)](https://docs.rs/pikopiko-visualizer)
 [![License](https://img.shields.io/crates/l/pikopiko-visualizer.svg)](https://github.com/lovelygenerator/pikopiko#ライセンス)
-[![MSRV](https://img.shields.io/badge/rustc-1.82%2B-orange.svg)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/rustc-1.85%2B-orange.svg)](https://www.rust-lang.org)
 
-> **English**: Audio visualizer math with no drawing and no UI dependencies: log-spaced spectrum bars, a bass pulse, a level meter and an oscilloscope trigger. You feed it a waveform and peaks, and draw the numbers it returns in your own style. With the `mixer` feature it can read the output of pikopiko's mixer directly.
+> **English**: Audio visualizer math with no drawing and no UI dependencies: log-spaced spectrum bars, a bass pulse, level and loudness (LUFS) meters, the stereo field, beat and bar positions, and an oscilloscope trigger. You feed it a waveform and peaks, and draw the numbers it returns in your own style. With the `mixer` feature it can read the output of pikopiko's mixer directly.
 
 オーディオビジュアライザーの**画面を持たない計算**。波形やピークを受け取り、描画する側がそのまま使える数値にする。図形・色・座標は持たないので、見た目は使うアプリが自由に決められる（円形、棒グラフ、ゲーム画面の演出など）。UI のライブラリにも依存しない。
 
@@ -25,7 +25,7 @@
 
 ```toml
 [dependencies]
-pikopiko-visualizer = "0.3"
+pikopiko-visualizer = "0.4"
 ```
 
 ```rust
@@ -43,7 +43,7 @@ let frame = analyzer.frame();
 assert_eq!(frame.bars.len(), Config::default().bars);
 ```
 
-時間は呼び出し側が渡す（画面のフレームでも、固定間隔の書き出しでも使える）。FFT は自前の基数 2 で、外部のクレートは使わない。窓の長さは `Config::fft_size`（既定 2048、256〜8192）で変えられる。長いほど低音と音名が読みやすく、動きは遅れる。
+時間は呼び出し側が渡す（画面のフレームでも、固定間隔の書き出しでも使える）。FFT は自前の基数 2（実数の入力向けの形）で、外部のクレートは使わない。窓の長さは `Config::fft_size`（既定 2048、256〜8192）で変えられる。長いほど低音と音名が読みやすく、動きは遅れる。
 
 バーには、高い音ほど小さく見えるのを補う持ち上げ（`Config::tilt_db_per_octave`、既定は 1kHz を基準に 1 オクターブごとに 3dB）がかかる。0 にすると持ち上げなし。
 

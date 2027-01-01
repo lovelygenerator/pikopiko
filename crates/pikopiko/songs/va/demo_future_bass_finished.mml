@@ -1,0 +1,285 @@
+; デモ曲：kawaii future bass（演奏と音量の仕上げの見本。160BPM のハーフタイム、ヘ長調 → 最後のドロップでト長調、72 小節・約 1 分 48 秒）
+; demo_future_bass_structured.mml と同じ構成・コード・旋律のまま、演奏・編曲・ミックスだけを仕上げた曲。2 曲を聴き比べると、
+; 音符を変えずに何が変わるかが分かる（手順は取扱説明書の「曲を仕上げる」）。
+; 強弱：フレーズの山と拍の頭を強く、つなぎの音を弱く。ハイハットは 2 小節で一回りする強弱、スネアの前に小さなゴーストノート。
+; 刻み：和音はドロップで伸ばしと短い刻みを混ぜ、4・8 小節ごとにドラムのフィルと抜きを入れる。
+; 場面の差：イントロとブレイクは音数と音量を下げ、ドロップの直前に短い無音を置く。
+; 広がり：低音と主旋律は真ん中、和音・アルペジオ・飾りは左右へ。上の層だけを広げて、低音は濁らせない。
+; まとめ：ドラム・伴奏・声の 3 つのバスでまとめて整え、和音は声の帯域を空ける。
+; 書き出し: cargo run --release -p pikopiko-cli -- render crates/pikopiko/songs/va/demo_future_bass_finished.mml -o demo_future_bass_finished.wav --rate 48000
+#synth va
+#title kawaii future bass demo (finished)
+; ---- バス（まとめて整える） ----
+#bus drums %trim=36 %ts_atk=118 %comp=50 %comp_ratio=60 %comp_attack=0 %comp_release=8 %comp_makeup=100 %comp_mix=25 %fader=190
+#bus music %trim=60 %eq_type=1 %eq_freq=52 %eq_gain=21 %eq_q=8 %eq2_type=3 %eq2_freq=106 %eq2_gain=30 %comp=22 %comp_ratio=20 %comp_knee=8 %comp_attack=25 %comp_release=14 %comp_makeup=60 %img=155 %img_mono=38 %fader=200
+#bus vox %trim=70 %eq_type=5 %eq_freq=35 %eq2_type=1 %eq2_freq=92 %eq2_gain=27 %eq2_q=8 %comp=30 %comp_ratio=30 %comp_knee=6 %comp_attack=12 %comp_release=12 %deess=30 %img=135 %fader=128
+; ---- 音色（元の曲の値をもとに、低音の住み分け・強弱での明るさ・バスを足した） ----
+$k = @5 %decay=42 %gain=128 %vel_tone=0 %bus=drums
+$s = @8 %decay=28 %rev=16 %humanize=25 %pan=8 %gain=135 %bus=drums
+$c = @6 %decay=24 %rev=24 %humanize=30 %pan=7 %bus=drums
+$hc = @7 %decay=4 %humanize=30 %pan=10 %gain=160 %bus=drums
+$ho = @7 %decay=22 %humanize=30 %pan=6 %gain=145 %bus=drums
+$cr = @10 %decay=170 %rev=30 %gain=130 %pan=8
+$sh = @23 %decay=6 %pan=4 %gain=70 %humanize=40 %bus=drums
+$tm = @9 %decay=38 %bus=drums
+$bs = @0 %osc2=1 %osc2_fine=58 %osc2_mix=80 %cutoff=60 %fenv=34 %fdecay=14 %drive=28 %duck=85 %release=6 %hpf=26 %vel_tone=45 %exc=20 %exc_freq=75
+$sb = @3 %duck=90 %release=6 %attack=1
+$fc = @1 %voices=9 %detune=38 %width=100 %uni_drift=25 %phase_mode=1 %hpf=46 %cutoff=104 %penv=50 %pdecay=4 %release=22 %vel_tone=40 %lfo_dest=2 %lfo_depth=50 %lfo_sync=2 %lfo2_dest=1 %lfo2_depth=30 %lfo2_sync=2 %duck=92 %cho=25 %rev=22 %gain=100 %bus=music
+$fa = @1 %voices=7 %detune=30 %width=100 %uni_drift=25 %hpf=70 %cutoff=122 %penv=50 %pdecay=4 %release=25 %lfo_dest=2 %lfo_depth=50 %lfo_sync=3 %duck=90 %cho=40 %rev=40 %pan=9 %gain=105 %vel_tone=30 %bus=music
+$st = @1 %voices=9 %detune=45 %width=70 %hpf=46 %cutoff=100 %penv=50 %pdecay=3 %decay=40 %sustain=60 %release=16 %duck=80 %cho=20 %rev=22 %gain=100 %vel_tone=40 %bus=music
+$pd = @1 %voices=15 %detune=50 %width=100 %uni_drift=30 %hpf=40 %cutoff=78 %attack=55 %release=120 %rev=45 %cho=35 %duck=50 %gain=76 %bus=music
+$ep = @12 %fm_ratio=100 %fm_index=12 %fm_env=34 %fm_decay=15 %decay=80 %sustain=30 %release=40 %cho=35 %rev=22 %humanize=35 %hum_time=40 %vel_tone=55 %hpf=26 %gain=64 %bus=music
+$sp = @1 %voices=5 %detune=20 %width=85 %hpf=42 %cutoff=74 %fenv=48 %fdecay=10 %decay=25 %sustain=0 %release=25 %cho=30 %rev=42 %dly=32 %vel_tone=45 %gain=165 %bus=vox
+$kp = @2 %pw=30 %penv=60 %pdecay=2 %cutoff=70 %fenv=50 %fdecay=12 %decay=20 %sustain=0 %release=10 %dly=30 %rev=25 %duck=40 %vel_tone=40 %hpf=40 %pan=5 %gain=75 %bus=music
+$sk = @3 %osc2=3 %osc2_oct=1 %osc2_mix=25 %hpf=80 %decay=12 %sustain=0 %release=15 %duck=65 %rev=45 %dly=35 %gain=85 %lfo_dest=3 %lfo_depth=70 %lfo_sync=12 %lfo_key=0 %bus=music
+$vc = @2 %pw=40 %formant=100 %vowel=100 %formant_shift=19 %penv=55 %pdecay=2 %decay=18 %sustain=0 %release=8 %rev=24 %dly=22 %cho=22 %vel_tone=30 %duck=35 %bus=vox
+$vl = @1 %voices=3 %detune=15 %fader=88 %formant=100 %vowel=0 %formant_shift=17 %lfo_dest=7 %lfo_depth=40 %lfo_sync=8 %penv=52 %pdecay=4 %release=20 %rev=30 %dly=22 %gain=79 %vel_tone=30 %bus=vox
+$pl = @1 %voices=7 %detune=30 %width=85 %penv=60 %pdecay=25 %cutoff=106 %osc2=2 %osc2_oct=3 %osc2_mix=30 %release=20 %rev=32 %dly=28 %gain=62 %pan=11 %hpf=46 %vel_tone=30 %duck=70 %bus=music
+$nr = @4 %ftype=2 %cutoff=30 %res=40 %rev=35 %gain=70 %width=100
+$ar = @2 %pw=25 %cutoff=70 %fenv=50 %fdecay=12 %decay=15 %sustain=20 %release=8 %dly=35 %rev=20 %pan=11 %duck=50 %vel_tone=35 %hpf=46 %bus=music
+$tg = @1 %voices=9 %detune=40 %width=95 %cutoff=84 %fenv=0 %decay=30 %sustain=100 %release=10 %dly=0 %lfo_dest=2 %lfo_depth=100 %lfo_wave=3 %lfo_sync=1 %lfo_key=0 %rev=26 %gain=70 %duck=85 %hpf=46
+@shot thump duck = va @11 %decay=45 %drive=15 %master=42 o1 f8
+@shot clap = va @6 %decay=22 %master=40 o4 c8
+@shot whoosh = sfx-hd @7 o4 c4
+
+; A：キック（全体の値もここ）
+A t160 $k %sat=12 %master=64 %rev_pre=25 %rev_damp=20 %rev_low=0 %dly_lowcut=50 %duck_release=20 v15
+A [r1]8
+A @bar 9 o2 v11 f1 f1 f1 v11 f2^8 v7 f4. v11 f1 f1 v11 f2^8 v8 f4. v12 f4. v8 f8 v11 f4 v9 f8 v12 f8
+A @bar 17 o2 [v11 f4 v10 f4 v11 f4 v10 f4]4 [v12 f4 v11 f4 v12 f4 v11 f4]2 [v11 f8 v9 f8]4 v11 f8 v9 f8 v12 f8 v10 f8 v13 f8 v11 f8 r4
+A @bar 25 !whoosh o2 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v9 !thump f16 r8 v12 !thump f8 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v11 !thump f8. v13 !thump f8 v15 !thump f4. v12 !thump f2^8 v15 !thump f8. v8 !thump f8. v12 !thump f2^8 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v11 !thump f8. v13 !thump f8 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v9 !thump f16 r8 v12 !thump f8 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v11 !thump f8. v13 !thump f8 v15 !thump f4. v12 !thump f2^8 v15 !thump f8. v8 !thump f8. v12 !thump f2^8 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v11 !thump f8. v13 !thump f8
+A [r1]8
+A @bar 49 o2 [v11 f4 v10 f4 v11 f4 v10 f4]2 [v11 f8 v9 f8]4 [v11 f16 v9 f16]6 r4
+A @bar 53 !whoosh o2 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v9 !thump f16 r8 v12 !thump f8 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v11 !thump f8. v13 !thump f8 v15 !thump f8. v8 !thump f8. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v9 !thump f16 r8 v12 !thump f8 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v11 !thump f8. v13 !thump f8 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v9 !thump f16 r8 v12 !thump f8 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v11 !thump f8. v13 !thump f8 v15 !thump f8. v8 !thump f8. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v9 !thump f16 r8 v12 !thump f8 v15 !thump f4. v12 !thump f2^8 v15 !thump f4. v12 !thump f4^16 v11 !thump f8. v13 !thump f8
+A @bar 69 o2 v14 !thump f1
+A [r1]3
+
+; B：スネア（弱い打音はゴーストノート）
+B $s v12 o4
+B [r1]8
+B @bar 9 [r2 v11 c4^8 v4 c16 c16]3 r4 r8. v5 c16 v11 c4 v6 c8 v9 c16 v11 c16 [r2 v11 c4^8 v4 c16 c16]3 r2 v11 c4 v7 c16 v9 c16 v11 c16 v13 c16
+B @bar 17 [r4 v9 c4 v6 c8 v5 c8 v9 c4]2 [v6 c8 v7 c8 v9 c8 v7 c8]4 v6 c16 c16 v7 c16 c16 v7 c16 c16 v8 c16 c16 v7 c16 c16 v8 c16 c16 v8 c16 c16 v9 c16 c16 v8 c16 c16 v9 c16 c16 v9 c16 c16 v10 c16 c16 v9 c16 c16 v10 c16 c16 v10 c16 c16 v11 c16 c16 v8 c32 c32 c32 c32 v9 c32 c32 c32 c32 v9 c32 c32 c32 c32 v10 c32 c32 c32 c32 v10 c32 c32 c32 c32 v11 c32 c32 c32 c32 v11 c32 c32 c32 c32 v12 c32 c32 c32 c32 v11 c32 c32 c32 c32 v12 c32 c32 c32 c32 v13 c32 c32 c32 c32 v13 c32 c32 c32 c32 v14 c32 c32 c32 c32 v15 c32 c32 c32 c32 r4
+B @bar 25 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4 v3 c16 r8 v5 c16 v14 !clap c4 v4 c16 r16 v5 c16 c16 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4. v4 c16 v5 c16 v14 !clap c4 v5 c16 v7 c16 v10 !clap,8 c8 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r2 v14 !clap c4 v4 c16 v5 c16 r8 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4. v4 c16 v5 c16 v14 !clap c4 v5 c16 v7 c16 v10 !clap,8 c8 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4 v3 c16 r8 v5 c16 v14 !clap c4 v4 c16 r16 v5 c16 c16 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4. v4 c16 v5 c16 v14 !clap c4 v5 c16 v7 c16 v10 !clap,8 c8 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r2 v14 !clap c4 v4 c16 v5 c16 r8 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4 v5 c16 v7 c16 v9 c16 v10 c16 v14 !clap c8 v9 c16 c16 v11 c16 c16 v13 c16 v15 c16
+B [r1]8
+B @bar 49 v7 c8 v6 c8 v8 c8 v7 c8 v8 c8 v7 c8 v9 c8 v8 c8 v7 c16 c16 v8 c16 c16 v8 c16 c16 v9 c16 c16 v8 c16 c16 v9 c16 c16 v9 c16 c16 v10 c16 c16 v8 c32 c32 c32 c32 v9 c32 c32 c32 c32 v9 c32 c32 c32 c32 v9 c32 c32 c32 c32 v10 c32 c32 c32 c32 v10 c32 c32 c32 c32 v11 c32 c32 c32 c32 v11 c32 c32 c32 c32 v11 c32 c32 c32 c32 v12 c32 c32 c32 c32 v12 c32 c32 c32 c32 v13 c32 c32 c32 c32 v13 c32 c32 c32 c32 v14 c32 c32 c32 c32 r4
+B @bar 53 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4 v3 c16 r8 v5 c16 v14 !clap c4 v4 c16 r16 v5 c16 c16 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4. v4 c16 v5 c16 v14 !clap c4 v5 c16 v7 c16 v10 !clap,8 c8 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r2 v14 !clap c4 v4 c16 v5 c16 r8 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4. v4 c16 v5 c16 v14 !clap c4 v5 c16 v7 c16 v10 !clap,8 c8 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4 v3 c16 r8 v5 c16 v14 !clap c4 v4 c16 r16 v5 c16 c16 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4. v4 c16 v5 c16 v14 !clap c4 v5 c16 v7 c16 v10 !clap,8 c8 r2 v14 !clap c4 v4 c16 v5 c16 r8 r4 v3 c16 r8 v5 c16 v14 !clap c4 v4 c16 r16 v5 c16 c16 r4. v4 c16 r16 v14 !clap c4 r8. v4 c16 r4 v5 c16 v7 c16 v9 c16 v10 c16 v14 !clap c8 v9 c16 c16 v11 c16 c16 v13 c16 v15 c16
+B [r1]4
+
+; C：クラップ（2 拍目と 4 拍目 → ドロップ 2 は 3 拍目の重ね）
+C $c v9 o4
+C [r1]8
+C @bar 9 [r4 v9 c2 v8 c4]7 r4 v9 c2 v8 c8 v10 c8
+C [r1]16
+C @bar 33 [r2 v9 c2]8
+C [r1]12
+C @bar 53 [r2 v11 c2]15 r2 v11 c4 v8 c8 v11 c8
+C [r1]4
+
+; D：クローズハット（16 分の強弱と、小節ごとに違う刻み）
+D $hc %choke=1 %hum_time=0 v11 o5
+D [r1]8
+D @bar 9 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 v4 c16 r16 v10 c8 r8 v9 c8 v5 c16 v4 c16 v9 c16 v6 c16 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 r16 v4 c16 v10 c8 r8 v9 c8 v4 c16 r16 v10 c8 r8 v9 c8 v5 c16 v4 c16 v9 c16 v6 c16
+D @bar 17 [v8 c8 v5 c8 v7 c8 v5 c8]8 [v9 c8 v6 c16 v5 c16 v8 c8 v6 c16 v7 c16]6 [v10 c16 v6 c16 v8 c16 v6 c16]3 r4
+D @bar 25 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v7 c8 v10 c8 v6 c16 v5 c16 v11 c8 v7 c8 v9 c24 v7 c24 v8 c24 v9 c24 v8 c24 v10 c24 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v7 c16 v10 c16 v5 c16 v7 c8 v11 c8 v7 c8 v10 c16 v6 c16 v8 c16 v6 c16 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v7 c8 v10 c8 v6 c16 v5 c16 v11 c8 v7 c8 v9 c24 v7 c24 v8 c24 v9 c24 v8 c24 v10 c24 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v7 c8 v10 c8 v7 c8 v11 c8 v6 c32 c32 v7 c32 c32 v9 c8 v7 c32 c32 v8 c32 v10 c32 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v7 c8 v10 c8 v6 c16 v5 c16 v11 c8 v7 c8 v9 c24 v7 c24 v8 c24 v9 c24 v8 c24 v10 c24 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v7 c16 v10 c16 v5 c16 v7 c8 v11 c8 v7 c8 v10 c16 v6 c16 v8 c16 v6 c16 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v7 c8 v10 c8 v6 c16 v5 c16 v11 c8 v7 c8 v9 c24 v7 c24 v8 c24 v9 c24 v8 c24 v10 c24 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v7 c8 v10 c8 v7 c8 v11 c8 v6 c32 c32 v7 c32 c32 v9 c8 v7 c32 c32 v8 c32 v10 c32
+D [r1]8
+D @bar 49 [v9 c16 v5 c16 v7 c16 v5 c16]4 [v10 c16 v6 c16 v8 c16 v6 c16]8 [v11 c16 v7 c16 v9 c16 v7 c16]3 r4
+D @bar 53 v11 c8 v6 c16 v7 c16 v10 c16 v5 c16 v7 c8 v11 c8 v7 c8 v10 c16 v6 c16 v8 c16 v6 c16 v11 c8 v7 c8 v10 c8 v6 c16 v5 c16 v11 c8 v7 c8 v9 c24 v7 c24 v8 c24 v9 c24 v8 c24 v10 c24 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v7 c8 v10 c8 v7 c8 v11 c8 v6 c32 c32 v7 c32 c32 v9 c8 v7 c32 c32 v8 c32 v10 c32 v11 c8 v6 c16 v7 c16 v10 c16 v5 c16 v7 c8 v11 c8 v7 c8 v10 c16 v6 c16 v8 c16 v6 c16 v11 c8 v7 c8 v10 c8 v6 c16 v5 c16 v11 c8 v7 c8 v9 c24 v7 c24 v8 c24 v9 c24 v8 c24 v10 c24 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v7 c8 v10 c8 v6 c16 v5 c16 v11 c8 v7 c8 v9 c24 v7 c24 v8 c24 v9 c24 v8 c24 v10 c24 v11 c8 v6 c16 v7 c16 v10 c16 v5 c16 v7 c8 v11 c8 v7 c8 v10 c16 v6 c16 v8 c16 v6 c16 v11 c8 v7 c8 v10 c8 v6 c16 v5 c16 v11 c8 v7 c8 v9 c24 v7 c24 v8 c24 v9 c24 v8 c24 v10 c24 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v7 c8 v10 c8 v7 c8 v11 c8 v6 c32 c32 v7 c32 c32 v9 c8 v7 c32 c32 v8 c32 v10 c32 v11 c8 v6 c16 v7 c16 v10 c16 v5 c16 v7 c8 v11 c8 v7 c8 v10 c16 v6 c16 v8 c16 v6 c16 v11 c8 v7 c8 v10 c8 v6 c16 v5 c16 v11 c8 v7 c8 v9 c24 v7 c24 v8 c24 v9 c24 v8 c24 v10 c24 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v6 c16 v5 c16 v10 c8 v7 c8 v11 c8 v7 c8 v10 c8 v7 c8 v11 c8 v6 c32 c32 v7 c32 c32 v9 c8 v7 c32 c32 v8 c32 v10 c32
+D [r1]4
+
+; E：オープンハット（裏拍）
+E $ho %choke=1 v9 o5
+E [r1]24
+E @bar 25 r4. v9 c2 v7 c8 r4. v9 c2 v7 c8 r4. v9 c2 v7 c8 r4. v8 c8 r4. v9 c8 r4. v9 c2 v7 c8 r4. v9 c2 v7 c8 r4. v9 c2 v7 c8 r4. v8 c8 r4. v9 c8 r4. v9 c2 v7 c8 r4. v9 c2 v7 c8 r4. v9 c2 v7 c8 r4. v8 c8 r4. v9 c8 r4. v9 c2 v7 c8 r4. v9 c2 v7 c8 r4. v9 c2 v7 c8 r4. v8 c8 r4. v9 c8
+E [r1]12
+E @bar 53 r4. v9 c2 v7 c8 r8 v6 c4 v9 c2 r8 r4. v9 c2 v7 c8 r4. v8 c8 r4. v9 c8 r4. v9 c2 v7 c8 r8 v6 c4 v9 c2 r8 r4. v9 c2 v7 c8 r4. v8 c8 r4. v9 c8 r4. v9 c2 v7 c8 r8 v6 c4 v9 c2 r8 r4. v9 c2 v7 c8 r4. v8 c8 r4. v9 c8 r4. v9 c2 v7 c8 r8 v6 c4 v9 c2 r8 r4. v9 c2 v7 c8 r4. v8 c8 r4. v9 c8
+E [r1]4
+
+; F：シンバルと、区間の手前で膨らむ逆再生風のシンバル
+F $cr v10 o4
+F [r1]7
+F @bar 8 r2 @10 %attack=130 %decay=30 %sustain=100 %release=2 %hpf=60 %rev=15 %gain=190 v8 c2 $cr %attack=0 %sustain=100 %release=10 %hpf=0 v8 c1
+F [r1]6
+F @bar 16 r2 @10 %attack=130 %decay=30 %sustain=100 %release=2 %hpf=60 %rev=15 %gain=190 v8 c2 $cr %attack=0 %release=10 %hpf=0 v7 c1
+F [r1]5
+F @bar 23 @10 %attack=130 %decay=30 %sustain=100 %release=2 %hpf=60 %rev=15 %gain=190 %attack=200 v10 c1^2^4 r4 $cr %attack=0 %release=10 %hpf=0 v11 c1
+F [r1]7
+F @bar 33 v9 c1
+F [r1]6
+F @bar 40 r2 @10 %attack=130 %decay=30 %sustain=100 %release=2 %hpf=60 %rev=15 %gain=190 v7 c2 $cr %attack=0 %release=10 %hpf=0 v7 c1
+F [r1]9
+F @bar 51 @10 %attack=130 %decay=30 %sustain=100 %release=2 %hpf=60 %rev=15 %gain=190 %attack=200 v10 c1^2^4 r4 $cr %attack=0 %release=10 %hpf=0 v12 c1
+F [r1]7
+F @bar 61 v10 c1
+F [r1]7
+F @bar 69 v11 c1
+F [r1]3
+
+; G：シェイカー（16 分。裏を強く）
+G $sh v8 o5
+G [r1]8
+G @bar 9 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16
+G @bar 17 v1 c16 v3 c16 v6 c16 v3 c16 v1 c16 v3 c16 v5 c16 v2 c16 v1 c16 v3 c16 v6 c16 v3 c16 v1 c16 v3 c16 v5 c16 v2 c16 v1 c16 v3 c16 v6 c16 v3 c16 v1 c16 v3 c16 v5 c16 v2 c16 v1 c16 v3 c16 v6 c16 v3 c16 v1 c16 v3 c16 v5 c16 v2 c16 v1 c16 v3 c16 v6 c16 v3 c16 v1 c16 v3 c16 v5 c16 v2 c16 v1 c16 v3 c16 v6 c16 v3 c16 v1 c16 v3 c16 v5 c16 v2 c16 v1 c16 v3 c16 v6 c16 v3 c16 v1 c16 v3 c16 v5 c16 v2 c16 v1 c16 v3 c16 v6 c16 v3 c16 v1 c16 v3 c16 v5 c16 v2 c16
+G [r1]4
+G @bar 25 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16
+G [r1]12
+G @bar 53 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16 v3 c16 v5 c16 v8 c16 v5 c16 v3 c16 v5 c16 v7 c16 v4 c16
+G [r1]4
+
+; H：タム（区間の終わりの埋め）
+H $tm %rev=18 v11
+H [r1]15
+H @bar 16 r2 r8 %pan=5 o4 v9 e16 v7 e16 %pan=8 v10 c16 c16 %pan=11 v12 o3 a8
+H [r1]11
+H @bar 28 r2 r8 %pan=5 o4 v9 e16 v7 e16 %pan=8 v10 c16 c16 %pan=11 v12 o3 a8
+H [r1]3
+H @bar 32 r2 o4 v9 %pan=5 g16 v7 g16 v10 e16 v8 e16 %pan=8 v11 c16 v9 c16 %pan=11 v12 o3 a16 v13 a16
+H [r1]3
+H @bar 36 r2 r8 %pan=5 o4 v9 e16 v7 e16 %pan=8 v10 c16 c16 %pan=11 v12 o3 a8
+H [r1]3
+H @bar 40 r2 o4 v9 %pan=5 g16 v7 g16 v10 e16 v8 e16 %pan=8 v11 c16 v9 c16 %pan=11 v12 o3 a16 v13 a16
+H [r1]7
+H @bar 48 r2 r8 %pan=5 o4 v9 e16 v7 e16 %pan=8 v10 c16 c16 %pan=11 v12 o3 a8
+H [r1]7
+H @bar 56 r2 r8 %pan=5 o4 v9 e16 v7 e16 %pan=8 v10 c16 c16 %pan=11 v12 o3 a8
+H [r1]3
+H @bar 60 r2 o4 v9 %pan=5 g16 v7 g16 v10 e16 v8 e16 %pan=8 v11 c16 v9 c16 %pan=11 v12 o3 a16 v13 a16
+H [r1]3
+H @bar 64 r2 r8 %pan=5 o4 v9 e16 v7 e16 %pan=8 v10 c16 c16 %pan=11 v12 o3 a8
+H [r1]3
+H @bar 68 r2 o4 v9 %pan=5 g16 v7 g16 v10 e16 v8 e16 %pan=8 v11 c16 v9 c16 %pan=11 v12 o3 a16 v13 a16
+H [r1]4
+
+; I：中域のベース（和音の刻みに合わせ、次の小節の根音へ先に動く）
+I $bs v10 o2
+I [r1]8
+I @bar 9 v9 o2 b-4. v7 b-4. v8 b-8 c8 v9 c4. v7 c4. v8 c8 a8 v9 a4. v7 a4. v8 a4 v9 d4. v7 d4. v8 d8 f8 v9 g4. v7 g4. v8 g8 a8 v9 a4. v7 a4. v8 a8 b-8 v9 b-4. v7 b-4. v8 b-4 v9 c4. v7 c4. v9 c8 c8
+I @bar 17 %cutoff=50 %cutoff=78,%15360 [v9 b-8 v7 b-8]4 [v9 c8 v7 c8]4 [v9 a8 v7 a8]4 [v9 d8 v7 d8]4 [v9 g8 v7 g8]4 [v9 a8 v7 a8]4 [v9 b-8 v7 b-8]4 [v11 c8 v9 c8]3 r4 %cutoff=60
+I @bar 25 o2 v12 b-4^16 r16 v10 b-4^16 r16 v9 o3 b-8. r16 o2 v12 c4^16 r16 v10 c4 r16 v9 o3 c16 r16 v12 o2 a8. o2 v12 a4^16 r16 v10 a4^16 r16 v9 o3 a8. r16 o2 v12 d4^16 r16 v10 d4 r16 v9 o3 d16 r16 v12 o2 b-8. o2 v12 b-4^16 r16 v10 b-4^16 r16 v9 o3 b-8. r16 o2 v12 c4^16 r16 v10 c4 r16 v9 o3 c16 r16 v12 o2 a8. o2 v12 a4^16 r16 v8 o3 a16 r16 o2 v10 a8. r16 v9 o3 a8 v11 o2 a8 o2 v12 d4^16 r16 v10 d4^16 r16 v9 o3 d16 d16 v11 o2 d16 b-16 o2 v12 b-4^16 r16 v10 b-4^16 r16 v9 o3 b-8. r16 o2 v12 c4^16 r16 v10 c4 r16 v9 o3 c16 r16 v12 o2 a8. o2 v12 a4^16 r16 v10 a4^16 r16 v9 o3 a8. r16 o2 v12 d4^16 r16 v10 d4 r16 v9 o3 d16 r16 v12 o2 g8. o2 v12 g4^16 r16 v8 o3 g16 r16 o2 v10 g8. r16 v9 o3 g8 v11 o2 g8 o2 v12 a4^16 r16 v10 a4 r16 v9 o3 a16 r16 v12 o2 b-8. o2 v12 b-4^16 r16 v10 b-4^16 r16 v9 o3 b-8. r16 o2 v12 c4^16 r16 v10 c4^16 r16 v12 c8. r16
+I [r1]4
+I @bar 45 v7 g2 g2 a2 a2 b-2 b-2 c2 d2
+I @bar 49 %cutoff=54 %cutoff=80,%7680 [v10 a8 v8 a8]4 [v10 b8 v8 b8]4 [v10 c8 v8 c8]4 [v11 d8 v9 d8]3 r4 %cutoff=62
+I @bar 53 o2 v12 c4^16 r16 v10 c4^16 r16 v9 o3 c8. r16 o2 v12 d4^16 r16 v10 d4 r16 v9 o3 d16 r16 v12 o2 b8. o2 v12 b4^16 r16 v10 b4^16 r16 v9 o3 b8. r16 o2 v12 e4^16 r16 v10 e4^16 r16 v9 o3 e16 e16 v11 o2 e16 c16 o2 v12 c4^16 r16 v10 c4^16 r16 v9 o3 c8. r16 o2 v12 d4^16 r16 v10 d4 r16 v9 o3 d16 r16 v12 o2 b8. o2 v12 b4^16 r16 v8 o3 b16 r16 o2 v10 b8. r16 v9 o3 b8 v11 o2 b8 o2 v12 e4^16 r16 v10 e4 r16 v9 o3 e16 r16 v12 o2 c8. o2 v12 c4^16 r16 v10 c4^16 r16 v9 o3 c8. r16 o2 v12 d4^16 r16 v8 o3 d16 r16 o2 v10 d8. r16 v9 o3 d8 v11 o2 d8 o2 v12 b4^16 r16 v10 b4^16 r16 v9 o3 b8. r16 o2 v12 e4^16 r16 v10 e4^16 r16 v9 o3 e16 e16 v11 o2 e16 a16 o2 v12 a4^16 r16 v10 a4 r16 v9 o3 a16 r16 v12 o2 b8. o2 v12 b4^16 r16 v8 o3 b16 r16 o2 v10 b8. r16 v9 o3 b8 v11 o2 b8 o2 v12 c4^16 r16 v10 c4^16 r16 v9 o3 c8. r16 o2 v12 d4^16 r16 v10 d4^16 r16 v12 d8. r16
+I [r1]4
+
+; J：サブ（ドロップだけ。刻みで弾み直す）
+J $sb v7
+J [r1]24
+J @bar 25 o1 b-4. b-4^4 r8 o1 c4. c4^4 r8 o1 a4. a4^4 r8 o1 d4. d4. d8 r8 o1 b-4. b-4^4 r8 o1 c4. c4^4 r8 o1 a4. a4^4 r8 o1 d4. d4. d8 r8 o1 b-4. b-4^4 r8 o1 c4. c4^4 r8 o1 a4. a4^4 r8 o1 d4. d4. d8 r8 o1 g4. g4^4 r8 o1 a4. a4^4 r8 o1 b-4. b-4^4 r8 o1 c2 c4. r8
+J [r1]12
+J @bar 53 o1 c4. c4^4 r8 o1 d4. d4^4 r8 o1 b4. b4^4 r8 o1 e4. e4. e8 r8 o1 c4. c4^4 r8 o1 d4. d4^4 r8 o1 b4. b4^4 r8 o1 e4. e4. e8 r8 o1 c4. c4^4 r8 o1 d4. d4^4 r8 o1 b4. b4^4 r8 o1 e4. e4. e8 r8 o1 a4. a4^4 r8 o1 b4. b4^4 r8 o1 c4. c4^4 r8 o1 d2 d4. r8
+J @bar 69 o1 v8 g2. r4
+J [r1]3
+
+; K：ワブルの和音（刻みを小節ごとに変え、次の和音を 8 分先取り）
+K $fc v12
+K [r1]24
+K @bar 25 v13 o3 'b- > d f a'4. v11 o3 'b- > d f a'4. v12 o3 'b- > d f a'4 v13 o4 'c e g > c'4. v11 o4 'c e g > c'4. v10 o4 'c e g > c'8 v13 o3 'a > c e g'8 v13 o3 'a > c e g'4. v11 o3 'a > c e g'4. v12 o3 'a > c e g'4 v13 o3 'a > c d f'4. v11 o3 'a > c d f'8. v8 o3 'a > c d f'16 v9 o3 'a > c d f'16 v10 o3 'a > c d f'16 v11 o3 'a > c d f'8 v13 o3 'b- > d f a'8 v13 o3 'b- > d f a'4. v11 o3 'b- > d f a'4. v12 o3 'b- > d f a'4 v13 o4 'c e g > c'4. v11 o4 'c e g > c'4. v10 o4 'c e g > c'8 v13 o3 'a > c e g'8 v13 o3 'a > c e g'4. v9 o3 'a > c e g'8 v11 o3 'a > c e g'4 v10 o3 'a > c e g'8 v12 o3 'a > c e g'8 v14 o3 'a > c d f'4. v12 o3 'a > c d f'4. v9 o3 'a > c d f'16 v10 o3 'a > c d f'16 v11 o3 'a > c d f'16 v13 o3 'a > c d f'16 v13 o3 'b- > d f a'4. v11 o3 'b- > d f a'4. v12 o3 'b- > d f a'4 v13 o4 'c e g > c'4. v11 o4 'c e g > c'4. v10 o4 'c e g > c'8 v13 o3 'a > c+ e g'8 v13 o3 'a > c+ e g'4. v11 o3 'a > c+ e g'4. v12 o3 'a > c+ e g'4 v13 o3 'a > c d f'4. v11 o3 'a > c d f'8. v8 o3 'a > c d f'16 v9 o3 'a > c d f'16 v10 o3 'a > c d f'16 v11 o3 'a > c d f'8 v13 o3 'b- > d f g'8 v13 o3 'b- > d f g'4. v9 o3 'b- > d f g'8 v11 o3 'b- > d f g'4 v10 o3 'b- > d f g'8 v12 o3 'b- > d f g'8 v13 o3 'a > c e g'4. v11 o3 'a > c e g'4. v10 o3 'a > c e g'8 v13 o3 'b- > d f a'8 v13 o3 'b- > d f a'4. v11 o3 'b- > d f a'4. v12 o3 'b- > d f a'4 v13 o3 'b- > c f g'4. v10 o3 'b- > c f g'8 v12 o4 'c e g > c'4. v12 o4 'c e g > c'8
+K [r1]12
+K @bar 53 v14 o4 'c e g b'4. v12 o4 'c e g b'4. v13 o4 'c e g b'4 v14 o3 'a > d f+ a'4. v12 o3 'a > d f+ a'4. v11 o3 'a > d f+ a'8 v14 o3 'b > d f+ a'8 v14 o3 'b > d f+ a'4. v12 o3 'b > d f+ a'4. v13 o3 'b > d f+ a'4 v15 o3 'b > d e g'4. v13 o3 'b > d e g'4. v10 o3 'b > d e g'16 v11 o3 'b > d e g'16 v12 o3 'b > d e g'16 v14 o3 'b > d e g'16 v14 o4 'c e g b'4. v12 o4 'c e g b'4. v13 o4 'c e g b'4 v14 o3 'a > d f+ a'4. v12 o3 'a > d f+ a'4. v11 o3 'a > d f+ a'8 v14 o3 'b > d f+ a'8 v14 o3 'b > d f+ a'4. v10 o3 'b > d f+ a'8 v12 o3 'b > d f+ a'4 v11 o3 'b > d f+ a'8 v13 o3 'b > d f+ a'8 v14 o3 'b > d e g'4. v12 o3 'b > d e g'8. v9 o3 'b > d e g'16 v10 o3 'b > d e g'16 v11 o3 'b > d e g'16 v12 o3 'b > d e g'8 v14 o4 'c e g b'8 v14 o4 'c e g b'4. v12 o4 'c e g b'4. v13 o4 'c e g b'4 v14 o3 'a > d f+ a'4. v10 o3 'a > d f+ a'8 v12 o3 'a > d f+ a'4 v11 o3 'a > d f+ a'8 v13 o3 'a > d f+ a'8 v14 o3 'b > e- f+ a'4. v12 o3 'b > e- f+ a'4. v13 o3 'b > e- f+ a'4 v15 o3 'b > d e g'4. v13 o3 'b > d e g'4. v10 o3 'b > d e g'16 v11 o3 'b > d e g'16 v12 o3 'b > d e g'16 v14 o3 'b > d e g'16 v14 o3 'a > c e g'4. v12 o3 'a > c e g'4. v11 o3 'a > c e g'8 v14 o3 'b > d f+ a'8 v14 o3 'b > d f+ a'4. v10 o3 'b > d f+ a'8 v12 o3 'b > d f+ a'4 v11 o3 'b > d f+ a'8 v13 o3 'b > d f+ a'8 v14 o4 'c e g b'4. v12 o4 'c e g b'4. v13 o4 'c e g b'4 v14 o4 'c d g a'4. v11 o4 'c d g a'8 v13 o3 'a > d f+ a'4. v13 o3 'a > d f+ a'8
+K @bar 69 v11 o3 'b > d g a'1
+K [r1]3
+
+; L：高い和音の層
+L $fa v9
+L [r1]24
+L @bar 25 v9 o5 'd f a'4. v7 o5 'd f a'4. v8 o5 'd f a'4 v9 o5 'e g > c'4. v7 o5 'e g > c'4. v6 o5 'e g > c'8 v9 o5 'c e g'8 v9 o5 'c e g'4. v7 o5 'c e g'4. v8 o5 'c e g'4 v9 o5 'c d f'4. v7 o5 'c d f'8. v4 o5 'c d f'16 v5 o5 'c d f'16 v6 o5 'c d f'16 v7 o5 'c d f'8 v9 o5 'd f a'8 v9 o5 'd f a'4. v7 o5 'd f a'4. v8 o5 'd f a'4 v9 o5 'e g > c'4. v7 o5 'e g > c'4. v6 o5 'e g > c'8 v9 o5 'c e g'8 v9 o5 'c e g'4. v5 o5 'c e g'8 v7 o5 'c e g'4 v6 o5 'c e g'8 v8 o5 'c e g'8 v10 o5 'c d f'4. v8 o5 'c d f'4. v5 o5 'c d f'16 v6 o5 'c d f'16 v7 o5 'c d f'16 v9 o5 'c d f'16 v9 o5 'd f a'4. v7 o5 'd f a'4. v8 o5 'd f a'4 v9 o5 'e g > c'4. v7 o5 'e g > c'4. v6 o5 'e g > c'8 v9 o5 'c+ e g'8 v9 o5 'c+ e g'4. v7 o5 'c+ e g'4. v8 o5 'c+ e g'4 v9 o5 'c d f'4. v7 o5 'c d f'8. v4 o5 'c d f'16 v5 o5 'c d f'16 v6 o5 'c d f'16 v7 o5 'c d f'8 v9 o5 'd f g'8 v9 o5 'd f g'4. v5 o5 'd f g'8 v7 o5 'd f g'4 v6 o5 'd f g'8 v8 o5 'd f g'8 v9 o5 'c e g'4. v7 o5 'c e g'4. v6 o5 'c e g'8 v9 o5 'd f a'8 v9 o5 'd f a'4. v7 o5 'd f a'4. v8 o5 'd f a'4 v9 o5 'c f g'4. v6 o5 'c f g'8 v8 o5 'e g > c'4. v8 o5 'e g > c'8
+L [r1]12
+L @bar 53 v10 o5 'e g b'4. v8 o5 'e g b'4. v9 o5 'e g b'4 v10 o5 'd f+ a'4. v8 o5 'd f+ a'4. v7 o5 'd f+ a'8 v10 o5 'd f+ a'8 v10 o5 'd f+ a'4. v8 o5 'd f+ a'4. v9 o5 'd f+ a'4 v11 o5 'd e g'4. v9 o5 'd e g'4. v6 o5 'd e g'16 v7 o5 'd e g'16 v8 o5 'd e g'16 v10 o5 'd e g'16 v10 o5 'e g b'4. v8 o5 'e g b'4. v9 o5 'e g b'4 v10 o5 'd f+ a'4. v8 o5 'd f+ a'4. v7 o5 'd f+ a'8 v10 o5 'd f+ a'8 v10 o5 'd f+ a'4. v6 o5 'd f+ a'8 v8 o5 'd f+ a'4 v7 o5 'd f+ a'8 v9 o5 'd f+ a'8 v10 o5 'd e g'4. v8 o5 'd e g'8. v5 o5 'd e g'16 v6 o5 'd e g'16 v7 o5 'd e g'16 v8 o5 'd e g'8 v10 o5 'e g b'8 v10 o5 'e g b'4. v8 o5 'e g b'4. v9 o5 'e g b'4 v10 o5 'd f+ a'4. v6 o5 'd f+ a'8 v8 o5 'd f+ a'4 v7 o5 'd f+ a'8 v9 o5 'd f+ a'8 v10 o5 'e- f+ a'4. v8 o5 'e- f+ a'4. v9 o5 'e- f+ a'4 v11 o5 'd e g'4. v9 o5 'd e g'4. v6 o5 'd e g'16 v7 o5 'd e g'16 v8 o5 'd e g'16 v10 o5 'd e g'16 v10 o5 'c e g'4. v8 o5 'c e g'4. v7 o5 'c e g'8 v10 o5 'd f+ a'8 v10 o5 'd f+ a'4. v6 o5 'd f+ a'8 v8 o5 'd f+ a'4 v7 o5 'd f+ a'8 v9 o5 'd f+ a'8 v10 o5 'e g b'4. v8 o5 'e g b'4. v9 o5 'e g b'4 v10 o5 'd g a'4. v7 o5 'd g a'8 v9 o5 'd f+ a'4. v9 o5 'd f+ a'8
+L [r1]4
+
+; M：刻みの和音（ビルド。だんだん開く）
+M $st v8
+M [r1]16
+M @bar 17 %cutoff=80 %cutoff=118,%15360 r4 v8 o3 'b- > d f a'4 r4 v7 o3 'b- > d f a'4 r4 v8 o4 'c e g > c'4 r4 v7 o4 'c e g > c'4 r4 v8 o3 'a > c e g'4 r4 v7 o3 'a > c e g'4 r4 v8 o3 'a > c d f'4 r4 v7 o3 'a > c d f'4 [v8 o3 'b- > d f g'8 v6 o3 'b- > d f g'8]4 [v8 o3 'a > c e g'8 v6 o3 'a > c e g'8]4 [v8 o3 'b- > d f a'8 v6 o3 'b- > d f a'8]4 [v9 o3 'b- > c f g'8 v7 o3 'b- > c f g'8]2 v10 o4 'c e g > c'8 v8 o4 'c e g > c'8 r4
+M [r1]24
+M @bar 49 %cutoff=84 %cutoff=122,%7680 [v9 o3 'a > c e g'8 v7 o3 'a > c e g'8]4 [v9 o3 'b > d f+ a'8 v7 o3 'b > d f+ a'8]4 [v9 o4 'c e g b'8 v7 o4 'c e g b'8]4 [v10 o4 'c d g a'8 v8 o4 'c d g a'8]2 v11 o3 'a > d f+ a'8 v9 o3 'a > d f+ a'8 r4
+M [r1]20
+
+; N：パッド
+N $pd v7
+N [r1]4
+N @bar 5 v5 o3 'b- > d f a'1 v6 o4 'c e g > c'1 v7 o3 'a > c e g'1 v7 'b- > c f g'2 v8 o4 'c e g > c'2
+N [r1]32
+N @bar 41 v6 o3 'b- > d f a'1 o4 'c e g > c'1 o3 'a > c e g'1 'a > c d f'1 v7 'b- > d f g'1 'a > c e g'1 v8 'b- > d f a'1 'b- > c f g'2 v9 o4 'c d g a'2
+N [r1]20
+N @bar 69 v7 o3 'b > d g a'1 v6 o4 'c e g b'1 v5 o3 'a > d f+ a'1 v5 'b > d g a'1
+
+; O：エレピ（和音をわずかに崩して弾く。強弱は拍で変える）
+O $ep v10
+O @bar 1 %fader=140 o3 v9 'b- > d f a'2. v6 o4 'd f a'8 o3 v7 'b- > d f a'8 o4 v9 'c e g > c'2. v7 'c e g > c'4 o3 v9 'a > c e g'2. v6 o4 'c e g'8 o3 v7 'a > c e g'8 v9 'a > c d f'2. v7 'a > c d f'4 o3 v10 'b- > d f a'2. v6 'b- > d f a'8 v7 'b- > d f a'8 o4 v9 'c e g > c'2. v7 'c e g > c'4 o3 v10 'a > c e g'2. v7 'a > c e g'8 v8 'a > c e g'8 v9 'b- > c f g'2 v10 o4 'c e g > c'2
+O @bar 9 %fader=100 v10 o3 'b- > d f a'4. v8 o3 'b- > d f a'4. v8 o3 'b- > d f a'4 v10 o4 'c e g > c'4. v8 o4 'c e g > c'4. v6 o4 'c e g > c'8 v8 o4 'c e g > c'8 v10 o3 'a > c e g'4. v8 o3 'a > c e g'4. v8 o3 'a > c e g'4 v10 o3 'a > c d f'4. v6 o3 'a > c d f'8 v8 o3 'a > c d f'4 v6 o3 'a > c d f'8 v8 o3 'a > c d f'8 v10 o3 'b- > d f g'4. v8 o3 'b- > d f g'4. v8 o3 'b- > d f g'4 v10 o3 'a > c e g'4. v8 o3 'a > c e g'4. v6 o3 'a > c e g'8 v8 o3 'a > c e g'8 v10 o3 'b- > d f a'4. v8 o3 'b- > d f a'4. v8 o3 'b- > d f a'4 v10 o3 'b- > c f g'4. v8 o3 'b- > c f g'4. v9 o4 'c e g > c'4
+O @bar 17 v8 o3 'b- > d f a'1 v7 o4 'c e g > c'1 v5 o3 'a > c e g'1 v4 'a > c d f'1
+O [r1]20
+O @bar 41 o3 v8 'b- > d f a'2. v5 'b- > d f a'4 v8 o4 'c e g > c'2. v5 'c e g > c'4 v8 o3 'a > c e g'2. v5 'a > c e g'4 v7 'a > c d f'1
+O [r1]28
+
+; P：プラック（イントロとアウトロのフック）
+P $sp v11
+P @bar 1 o4 o6 v10 c8 r8 v12 a8 r8 a8. r16 r8 r8 v13 g8. r8. v10 c8 r8 e8 r4 c8 r8 v12 a8 r8 a8. r16 r8 r8 o7 v14 c8. r8. o6 v11 f8 r8 v12 a4. v10 c8 v11 a8 v10 a8 v11 g8 v12 a8. o7 v11 c16 r8 o6 f8 v13 g8. v10 e8. c8 v11 d8 v10 e8 v12 g4 v10 c8 v11 a8 v10 a8 v11 g8 v12 a8. o7 v11 c16 r8 v12 d8 v15 c2. r4
+P [r1]60
+P @bar 69 o6 v10 d8 b8 b8 a8 v13 b2 g4 v11 e4 c2 v10 d4 v11 f+4 v12 a2 v13 g1
+
+; Q：きらめき（1 拍ごとに強弱。左右に散らす）
+Q $sk v9
+Q [r1]24
+Q @bar 25 o6 v10 b-16 o7 v6 f16 v8 d16 v5 a16 v9 f16 o6 v6 b-16 o7 v8 a16 v5 d16 o6 v10 b-16 o7 v6 f16 v8 d16 v5 a16 v9 f16 o6 v6 b-16 o7 v8 a16 v5 d16 v10 c16 v6 g16 v8 e16 o8 v5 c16 o7 v9 g16 v6 c16 o8 v8 c16 o7 v5 e16 v10 c16 v6 g16 v8 e16 o8 v5 c16 o7 v9 g16 v6 c16 o8 v8 c16 o7 v5 e16 o6 v10 a16 o7 v6 e16 v8 c16 v5 g16 v9 e16 o6 v6 a16 o7 v8 g16 v5 c16 o6 v10 a16 o7 v6 e16 v8 c16 v5 g16 v9 e16 o6 v6 a16 o7 v8 g16 v5 c16 o6 v10 a16 o7 v6 d16 v8 c16 v5 f16 v9 d16 o6 v6 a16 o7 v8 f16 v5 c16 o6 v10 a16 o7 v6 d16 v8 c16 v5 f16 v9 d16 o6 v6 a16 o7 v8 f16 v5 c16 o6 v10 b-16 o7 v6 f16 v8 d16 v5 a16 v9 f16 o6 v6 b-16 o7 v8 a16 v5 d16 o6 v10 b-16 o7 v6 f16 v8 d16 v5 a16 v9 f16 o6 v6 b-16 o7 v8 a16 v5 d16 v10 c16 v6 g16 v8 e16 o8 v5 c16 o7 v9 g16 v6 c16 o8 v8 c16 o7 v5 e16 v10 c16 v6 g16 v8 e16 o8 v5 c16 o7 v9 g16 v6 c16 o8 v8 c16 o7 v5 e16 o6 v10 a16 o7 v6 e16 v8 c16 v5 g16 v9 e16 o6 v6 a16 o7 v8 g16 v5 c16 o6 v10 a16 o7 v6 e16 v8 c16 v5 g16 v9 e16 o6 v6 a16 o7 v8 g16 v5 c16 o6 v10 a16 o7 v6 d16 v8 c16 v5 f16 v9 d16 o6 v6 a16 o7 v8 f16 v5 c16 o6 v10 a16 o7 v6 d16 v8 c16 v5 f16 v9 d16 o6 v6 a16 o7 v8 f16 v5 c16 o6 v10 b-16 o7 v6 f16 v8 d16 v5 a16 v9 f16 o6 v6 b-16 o7 v8 a16 v5 d16 o6 v10 b-16 o7 v6 f16 v8 d16 v5 a16 v9 f16 o6 v6 b-16 o7 v8 a16 v5 d16 v10 c16 v6 g16 v8 e16 o8 v5 c16 o7 v9 g16 v6 c16 o8 v8 c16 o7 v5 e16 v10 c16 v6 g16 v8 e16 o8 v5 c16 o7 v9 g16 v6 c16 o8 v8 c16 o7 v5 e16 o6 v10 a16 o7 v6 e16 v8 c+16 v5 g16 v9 e16 o6 v6 a16 o7 v8 g16 v5 c+16 o6 v10 a16 o7 v6 e16 v8 c+16 v5 g16 v9 e16 o6 v6 a16 o7 v8 g16 v5 c+16 o6 v10 a16 o7 v6 d16 v8 c16 v5 f16 v9 d16 o6 v6 a16 o7 v8 f16 v5 c16 o6 v10 a16 o7 v6 d16 v8 c16 v5 f16 v9 d16 o6 v6 a16 o7 v8 f16 v5 c16 o6 v10 b-16 o7 v6 f16 v8 d16 v5 g16 v9 f16 o6 v6 b-16 o7 v8 g16 v5 d16 o6 v10 b-16 o7 v6 f16 v8 d16 v5 g16 v9 f16 o6 v6 b-16 o7 v8 g16 v5 d16 o6 v10 a16 o7 v6 e16 v8 c16 v5 g16 v9 e16 o6 v6 a16 o7 v8 g16 v5 c16 o6 v10 a16 o7 v6 e16 v8 c16 v5 g16 v9 e16 o6 v6 a16 o7 v8 g16 v5 c16 o6 v10 b-16 o7 v6 f16 v8 d16 v5 a16 v9 f16 o6 v6 b-16 o7 v8 a16 v5 d16 o6 v10 b-16 o7 v6 f16 v8 d16 v5 a16 v9 f16 o6 v6 b-16 o7 v8 a16 v5 d16 o6 v10 b-16 o7 v6 f16 v8 c16 v5 g16 v9 f16 o6 v6 b-16 o7 v8 g16 v5 c16 v10 c16 v6 g16 v8 e16 o8 v5 c16 o7 v9 g16 v6 c16 o8 v8 c16 o7 v5 e16
+Q [r1]8
+Q @bar 49 o6 v8 a16 o7 v5 e16 v7 c16 v4 g16 v8 e16 o6 v5 a16 o7 v7 g16 v4 c16 o6 v8 a16 o7 v5 e16 v7 c16 v4 g16 v8 e16 o6 v5 a16 o7 v7 g16 v4 c16 o6 v8 b16 o7 v5 f+16 v7 d16 v4 a16 v8 f+16 o6 v5 b16 o7 v7 a16 v4 d16 o6 v8 b16 o7 v5 f+16 v7 d16 v4 a16 v8 f+16 o6 v5 b16 o7 v7 a16 v4 d16 v8 c16 v5 g16 v7 e16 v4 b16 v8 g16 v5 c16 v7 b16 v4 e16 v8 c16 v5 g16 v7 e16 v4 b16 v8 g16 v5 c16 v7 b16 v4 e16 v8 c16 v5 g16 v7 d16 v4 a16 v8 g16 v5 c16 v7 a16 v4 d16 o6 v8 a16 o7 v5 f+16 v7 d16 v4 a16 r4
+Q @bar 53 o7 v11 c16 v7 g16 v9 e16 v6 b16 v10 g16 v7 c16 v9 b16 v6 e16 v11 c16 v7 g16 v9 e16 v6 b16 v10 g16 v7 c16 v9 b16 v6 e16 o6 v11 a16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 a16 o7 v9 a16 v6 d16 o6 v11 a16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 a16 o7 v9 a16 v6 d16 o6 v11 b16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 b16 o7 v9 a16 v6 d16 o6 v11 b16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 b16 o7 v9 a16 v6 d16 o6 v11 b16 o7 v7 e16 v9 d16 v6 g16 v10 e16 o6 v7 b16 o7 v9 g16 v6 d16 o6 v11 b16 o7 v7 e16 v9 d16 v6 g16 v10 e16 o6 v7 b16 o7 v9 g16 v6 d16 v11 c16 v7 g16 v9 e16 v6 b16 v10 g16 v7 c16 v9 b16 v6 e16 v11 c16 v7 g16 v9 e16 v6 b16 v10 g16 v7 c16 v9 b16 v6 e16 o6 v11 a16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 a16 o7 v9 a16 v6 d16 o6 v11 a16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 a16 o7 v9 a16 v6 d16 o6 v11 b16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 b16 o7 v9 a16 v6 d16 o6 v11 b16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 b16 o7 v9 a16 v6 d16 o6 v11 b16 o7 v7 e16 v9 d16 v6 g16 v10 e16 o6 v7 b16 o7 v9 g16 v6 d16 o6 v11 b16 o7 v7 e16 v9 d16 v6 g16 v10 e16 o6 v7 b16 o7 v9 g16 v6 d16 v11 c16 v7 g16 v9 e16 v6 b16 v10 g16 v7 c16 v9 b16 v6 e16 v11 c16 v7 g16 v9 e16 v6 b16 v10 g16 v7 c16 v9 b16 v6 e16 o6 v11 a16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 a16 o7 v9 a16 v6 d16 o6 v11 a16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 a16 o7 v9 a16 v6 d16 o6 v11 b16 o7 v7 f+16 v9 e-16 v6 a16 v10 f+16 o6 v7 b16 o7 v9 a16 v6 e-16 o6 v11 b16 o7 v7 f+16 v9 e-16 v6 a16 v10 f+16 o6 v7 b16 o7 v9 a16 v6 e-16 o6 v11 b16 o7 v7 e16 v9 d16 v6 g16 v10 e16 o6 v7 b16 o7 v9 g16 v6 d16 o6 v11 b16 o7 v7 e16 v9 d16 v6 g16 v10 e16 o6 v7 b16 o7 v9 g16 v6 d16 o6 v11 a16 o7 v7 e16 v9 c16 v6 g16 v10 e16 o6 v7 a16 o7 v9 g16 v6 c16 o6 v11 a16 o7 v7 e16 v9 c16 v6 g16 v10 e16 o6 v7 a16 o7 v9 g16 v6 c16 o6 v11 b16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 b16 o7 v9 a16 v6 d16 o6 v11 b16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 b16 o7 v9 a16 v6 d16 v11 c16 v7 g16 v9 e16 v6 b16 v10 g16 v7 c16 v9 b16 v6 e16 v11 c16 v7 g16 v9 e16 v6 b16 v10 g16 v7 c16 v9 b16 v6 e16 v11 c16 v7 g16 v9 d16 v6 a16 v10 g16 v7 c16 v9 a16 v6 d16 o6 v11 a16 o7 v7 f+16 v9 d16 v6 a16 v10 f+16 o6 v7 a16 o7 v9 a16 v6 d16
+Q [r1]4
+
+; R：分散和音のプラック（A メロ後半から）
+R $kp v9
+R [r1]12
+R @bar 13 o4 v8 b-8 o5 v7 d8 v8 f8 g8 v9 f8 v8 d8 o4 b-8 o5 d8 o4 v9 a8 o5 v8 c8 v9 e8 v8 g8 v9 e8 v7 c8 o4 v8 a8 o5 v7 c8 o4 v8 b-8 o5 v7 d8 v8 f8 a8 v9 f8 v8 d8 o4 b-8 o5 d8 o4 v9 b-8 o5 v8 c8 v9 f8 v8 g8 g8 e8 c8 v7 e8
+R @bar 17 %cutoff=60 %cutoff=88,%15360 o4 v8 b-16 o5 v7 d16 v8 f16 a16 v9 f16 v7 d16 o4 v8 b-16 o5 v7 d16 o4 v9 b-16 o5 v8 d16 v9 f16 v8 a16 v9 f16 v8 d16 o4 b-16 o5 d16 v10 c16 v8 e16 v9 g16 o6 c16 o5 v10 g16 v8 e16 c16 e16 v9 c16 v8 e16 v9 g16 o6 v8 c16 o5 v9 g16 v7 e16 c16 e16 o4 v8 a16 o5 v6 c16 v8 e16 v7 g16 v9 e16 v7 c16 o4 v8 a16 o5 v7 c16 o4 v9 a16 o5 v7 c16 v9 e16 v8 g16 v9 e16 v8 c16 o4 a16 o5 c16 o4 v10 a16 o5 v8 c16 v9 d16 v8 f16 v9 d16 v7 c16 o4 v8 a16 o5 v7 c16 o4 v9 a16 o5 v7 c16 v8 d16 v7 f16 v8 d16 v7 c16 o4 a16 o5 v6 c16 o4 v8 b-16 o5 v7 d16 v8 f16 v7 g16 v9 f16 v7 d16 o4 v8 b-16 o5 v7 d16 o4 v9 b-16 o5 v8 d16 v9 f16 v8 g16 v9 f16 v8 d16 o4 b-16 o5 d16 o4 v10 a16 o5 v8 c16 v9 e16 v8 g16 v9 e16 v7 c16 o4 v8 a16 o5 v7 c16 o4 v9 a16 o5 v7 c16 v8 e16 g16 v9 e16 v7 c16 o4 a16 o5 v6 c16 o4 v8 b-16 o5 v7 d16 v8 f16 a16 v9 f16 v7 d16 o4 v8 b-16 o5 v7 d16 o4 v9 b-16 o5 v8 d16 v9 f16 v8 a16 v9 f16 v8 d16 o4 b-16 o5 d16 o4 v10 b-16 o5 v8 c16 v9 f16 v8 g16 v9 f16 v7 c16 o4 v8 b-16 o5 v7 c16 v8 c16 e16 v9 g16 o6 v8 c16 r4
+R [r1]24
+R @bar 49 %cutoff=66 %cutoff=92,%7680 o4 v8 a16 o5 v6 c16 v8 e16 v7 g16 v9 e16 v7 c16 o4 a16 o5 c16 o4 v9 a16 o5 v7 c16 v8 e16 g16 v9 e16 v7 c16 o4 v8 a16 o5 v7 c16 o4 v10 b16 o5 v8 d16 v9 f+16 v8 a16 v10 f+16 v8 d16 o4 b16 o5 v7 d16 o4 v9 b16 o5 v7 d16 v8 f+16 a16 v9 f+16 v7 d16 o4 b16 o5 v6 d16 v9 c16 v7 e16 v8 g16 b16 v9 g16 v7 e16 v8 c16 v7 e16 v9 c16 v8 e16 v9 g16 v8 b16 v10 g16 v8 e16 c16 e16 v10 c16 v8 d16 v9 g16 v8 a16 v10 g16 v8 d16 c16 v7 d16 o4 v9 a16 o5 v7 d16 v8 f+16 a16 r4
+R [r1]20
+
+; S：声のチョップ（主役。句の終わりだけディレイを多く）
+S $vc v11
+S [r1]24
+S @bar 25 %dly=22 o4 %vowel=0 o5 v10 c8 a8 a8 g8 v12 a8. o6 v10 c16 r8 o5 f8 %vowel=100 v13 g8. v10 e8. c8 v11 d8 e8 v13 g4 %vowel=300 v12 c8 a8 v11 a8 g8 v13 a8. o6 v11 c16 r8 v12 d8 %dly=55 o6 %vowel=200 v13 c8. o5 v10 a8. f8 v12 g8 v11 a4. %dly=22 o5 %vowel=0 v10 c8 a8 a8 g8 v12 a8. o6 v10 c16 r8 o5 f8 %vowel=100 v13 g8. v10 e8. c8 v11 d8 e8 v13 g4 %vowel=300 v12 c8 a8 v11 a8 g8 v13 a8. o6 v11 c16 r8 v12 d8 %dly=55 o6 %vowel=200 v13 c8. o5 v10 a8. f8 v12 g8 v11 a4. %dly=22 o5 %vowel=0 v10 c8 a8 a8 g8 v12 a8. o6 v10 c16 r8 o5 f8 %vowel=100 v13 g8. v10 e8. c8 v11 d8 e8 v13 g4 %vowel=300 v12 c+8 a8 v11 a8 g8 v13 a8. o6 v11 c+16 r8 v12 d8 %dly=55 o6 %vowel=200 v13 c8. o5 v10 a8. f8 v12 g8 v11 a4. %dly=22 o5 %vowel=0 d8 v10 b-8 b-8 v11 a8 v12 g8. v9 f16 r8 v10 e8 %vowel=100 v12 f8. v10 e8. c8 v12 e8 v11 g8 v13 a4 %vowel=300 o6 v14 c4 o5 v12 a8 v11 f8 v13 a8. o6 v11 c16 v14 d4 %dly=55 o6 %vowel=200 c2. r4
+S [r1]12
+S @bar 53 %fader=66 %dly=22 o6 %vowel=0 v10 d8 b8 b8 a8 v11 b16 v8 b16 v10 b16 o7 d16 r8 o6 g8 %vowel=100 v12 a16 v8 a16 v10 a16 v9 f+16 f+16 f+16 v10 d8 v11 e8 f+8 a16 v8 a16 v10 a16 v8 a16 %vowel=300 v12 d8 v11 b8 b8 a8 v12 b16 v9 b16 v11 b16 o7 v10 d16 r8 v12 e8 %dly=55 o7 %vowel=200 v13 d16 v9 d16 v11 d16 o6 v10 b16 b16 v9 b16 v10 g8 v12 a8 v10 b16 v8 b16 v10 b16 v8 b16 v9 b16 v8 b16 %dly=22 o6 %vowel=0 v10 d8 b8 b8 a8 v11 b16 v8 b16 v10 b16 o7 d16 r8 o6 g8 %vowel=100 v12 a16 v8 a16 v10 a16 v9 f+16 f+16 f+16 v10 d8 v11 e8 f+8 a16 v8 a16 v10 a16 v8 a16 %vowel=300 v12 d8 v11 b8 b8 a8 v12 b16 v9 b16 v11 b16 o7 v10 d16 r8 v12 e8 %dly=55 o7 %vowel=200 v13 d16 v9 d16 v11 d16 o6 v10 b16 b16 v9 b16 v10 g8 v12 a8 v10 b16 v8 b16 v10 b16 v8 b16 v9 b16 v8 b16 %dly=22 o6 %vowel=0 v10 d8 b8 b8 a8 v11 b16 v8 b16 v10 b16 o7 d16 r8 o6 g8 %vowel=100 v12 a16 v8 a16 v10 a16 v9 f+16 f+16 f+16 v10 d8 v11 e8 f+8 a16 v8 a16 v10 a16 v8 a16 %vowel=300 v12 e-8 v11 b8 b8 a8 v12 b16 v9 b16 v11 b16 o7 e-16 r8 v12 e8 %dly=55 o7 %vowel=200 v13 d16 v9 d16 v11 d16 o6 v10 b16 b16 v9 b16 v10 g8 v12 a8 v10 b16 v8 b16 v10 b16 v8 b16 v9 b16 v8 b16 %dly=22 o6 %vowel=0 v10 e8 o7 c8 c8 o6 v11 b8 a16 v8 a16 v10 a16 v9 g16 r8 v10 f+8 %vowel=100 v11 g16 v8 g16 v10 g16 v9 f+16 f+16 f+16 v10 d8 v12 f+8 v11 a8 v12 b16 v9 b16 v11 b16 v9 b16 %vowel=300 o7 v13 d16 v9 d16 v11 d16 v9 d16 o6 v12 b8 v11 g8 v12 b16 v9 b16 v11 b16 o7 v10 d16 v12 e16 v10 e16 v11 e16 v9 e16 %dly=55 o7 %vowel=200 o6 v11 g16 v8 g16 v9 g16 v8 g16 v11 a16 v8 a16 v10 a16 v8 a16 v10 f+16 v7 f+16 v9 f+16 v7 f+16 v10 a16 v7 a16 v9 a16 v7 a16
+S [r1]4
+
+; T：声のリード（A メロ・ブレイク・ドロップ 2 の 1 オクターブ下）
+T $vl v10
+T [r1]8
+T @bar 9 %fader=72 o4 %vowel=0 r8 o4 v9 a8 a8 b-8 o5 v12 d4 v11 c8 o4 v10 a8 %vowel=100 v12 g4 v10 e8 v9 f8 v12 g2 %vowel=300 r8 v9 e8 v10 g8 a8 o5 v12 c4 o4 v11 a8 v9 g8 %vowel=0 v12 a4 v10 f8 v8 d8 v10 f2 %vowel=0 r8 v9 b-8 b-8 o5 v10 c8 v12 d4 f8 v11 d8 %vowel=100 v13 c4 o4 v11 a8 v10 g8 v12 a2 %vowel=300 r8 v9 f8 v11 a8 o5 c8 v13 f4 v12 e8 v11 d8 %vowel=400 %release=150 %dly=40 %rev=50 v13 c1^2 r2
+T [r1]23
+T @bar 41 %fader=80 %release=30 %dly=35 %rev=45 %pan=8 o4 %vowel=0 o5 v10 c4 v11 a4 a4 g4 %vowel=100 g4. o6 c8 r4 o5 e4 %vowel=300 v13 g4. v11 e4. c4 %vowel=0 v12 d4 v11 e4 f2 %vowel=0 d2 f2 %vowel=100 v12 e2 v11 c2 %vowel=300 v13 f2 v11 d2 %vowel=0 v12 f2 a2
+T [r1]4
+T @bar 53 %fader=100 %duck=45 %release=20 %dly=18 %rev=30 %pan=6 o5 v6 d8 b8 b8 a8 v8 b8. o6 v6 d16 r8 o5 g8 v9 a8. v6 f+8. d8 v7 e8 f+8 v9 a4 v8 d8 b8 v7 b8 a8 v9 b8. o6 v7 d16 r8 v8 e8 v9 d8. o5 v6 b8. g8 v8 a8 v7 b4. v6 d8 b8 b8 a8 v8 b8. o6 v6 d16 r8 o5 g8 v9 a8. v6 f+8. d8 v7 e8 f+8 v9 a4 v8 d8 b8 v7 b8 a8 v9 b8. o6 v7 d16 r8 v8 e8 v9 d8. o5 v6 b8. g8 v8 a8 v7 b4. v6 d8 b8 b8 a8 v8 b8. o6 v6 d16 r8 o5 g8 v9 a8. v6 f+8. d8 v7 e8 f+8 v9 a4 v8 e-8 b8 v7 b8 a8 v9 b8. o6 v7 e-16 r8 v8 e8 v9 d8. o5 v6 b8. g8 v8 a8 v7 b4. e8 o6 v6 c8 c8 o5 v7 b8 v8 a8. v5 g16 r8 v6 f+8 v8 g8. v6 f+8. d8 v8 f+8 v7 a8 v9 b4 o6 v10 d4 o5 v8 b8 v7 g8 v9 b8. o6 v7 d16 v10 e4 o5 v9 g4 v8 a4 f+4 a4
+T [r1]4
+
+; U：ドロップ 2 の対旋律
+U $pl v9
+U [r1]32
+U @bar 33 %fader=70 v7 o4 f2. d4 v8 e2. e4 v7 c+2. e4 v8 f1 v8 d2. f4 v8 e2. c4 v9 d2 f2 v9 g2 e4. r8 %fader=100
+U [r1]12
+U @bar 53 o4 v11 g2. v10 e4 v11 f+2. v10 d4 d2. v11 f+4 v12 g1 v9 g2. v10 e4 v11 f+2. v10 d4 d2. v11 f+4 v12 g1 v9 g2. v10 e4 v11 f+2. v10 d4 v11 e-2. f+4 v12 g1 v10 e2. v9 c4 v11 d2. f+4 v12 g2 b2 g2 v10 f+2
+U [r1]4
+
+; V：上昇と下降のノイズ
+V $nr v10
+V [r1]15
+V @bar 16 %cutoff=20 %cutoff=120,%16800 v5 o4 c1^1^1^1 v7 c1^1^1^1^2^4 r4 %ftype=0 %res=20 %gain=60 %cutoff=112 %cutoff=20,%3840 v10 c1^1
+V [r1]14
+V @bar 41 %cutoff=95 %cutoff=20,%3840 v6 o4 c1^1
+V [r1]6
+V @bar 49 %ftype=2 %res=40 %gain=70 %cutoff=40 %cutoff=125,%7200 v9 c1^1^1^2^4 r4 %ftype=0 %res=20 %gain=60 %cutoff=112 %cutoff=20,%3840 v10 c1^1
+V [r1]14
+V @bar 69 %cutoff=105 %cutoff=20,%3840 v9 c1^1
+V [r1]2
+
+; W：分散和音（ドロップ 1）→ 刻むパッド（ドロップ 2）
+W $ar v7
+W [r1]24
+W @bar 25 o4 v9 b-16 o5 v5 d16 v7 f16 v5 a16 o4 v9 b-16 o5 v5 d16 v7 f16 v5 a16 o4 v9 b-16 o5 v5 d16 v7 f16 v5 a16 o4 v9 b-16 o5 v5 d16 v7 f16 v5 a16 v9 c16 v5 e16 v7 g16 o6 v5 c16 o5 v9 c16 v5 e16 v7 g16 o6 v5 c16 o5 v9 c16 v5 e16 v7 g16 o6 v5 c16 o5 v9 c16 v5 e16 v7 g16 o6 v5 c16 o4 v9 a16 o5 v5 c16 v7 e16 v5 g16 o4 v9 a16 o5 v5 c16 v7 e16 v5 g16 o4 v9 a16 o5 v5 c16 v7 e16 v5 g16 o4 v9 a16 o5 v5 c16 v7 e16 v5 g16 o4 v9 a16 o5 v5 c16 v7 d16 v5 f16 o4 v9 a16 o5 v5 c16 v7 d16 v5 f16 o4 v9 a16 o5 v5 c16 v7 d16 v5 f16 o4 v9 a16 o5 v5 c16 v7 d16 v5 f16 o4 v9 b-16 o5 v5 d16 v7 f16 v5 a16 o4 v9 b-16 o5 v5 d16 v7 f16 v5 a16 o4 v9 b-16 o5 v5 d16 v7 f16 v5 a16 o4 v9 b-16 o5 v5 d16 v7 f16 v5 a16 v9 c16 v5 e16 v7 g16 o6 v5 c16 o5 v9 c16 v5 e16 v7 g16 o6 v5 c16 o5 v9 c16 v5 e16 v7 g16 o6 v5 c16 o5 v9 c16 v5 e16 v7 g16 o6 v5 c16 o4 v9 a16 o5 v5 c16 v7 e16 v5 g16 o4 v9 a16 o5 v5 c16 v7 e16 v5 g16 o4 v9 a16 o5 v5 c16 v7 e16 v5 g16 o4 v9 a16 o5 v5 c16 v7 e16 v5 g16 o4 v9 a16 o5 v5 c16 v7 d16 v5 f16 o4 v9 a16 o5 v5 c16 v7 d16 v5 f16 o4 v9 a16 o5 v5 c16 v7 d16 v5 f16 o4 v9 a16 o5 v5 c16 v7 d16 v5 f16
+W @bar 33 %fader=75 o4 v8 b-16 o5 v4 d16 v6 f16 v4 a16 o4 v8 b-16 o5 v4 d16 v6 f16 v4 a16 o4 v8 b-16 o5 v4 d16 v6 f16 v4 a16 o4 v8 b-16 o5 v4 d16 v6 f16 v4 a16 v8 c16 v4 e16 v6 g16 o6 v4 c16 o5 v8 c16 v4 e16 v6 g16 o6 v4 c16 o5 v8 c16 v4 e16 v6 g16 o6 v4 c16 o5 v8 c16 v4 e16 v6 g16 o6 v4 c16 o4 v8 a16 o5 v4 c+16 v6 e16 v4 g16 o4 v8 a16 o5 v4 c+16 v6 e16 v4 g16 o4 v8 a16 o5 v4 c+16 v6 e16 v4 g16 o4 v8 a16 o5 v4 c+16 v6 e16 v4 g16 o4 v8 a16 o5 v4 c16 v6 d16 v4 f16 o4 v8 a16 o5 v4 c16 v6 d16 v4 f16 o4 v8 a16 o5 v4 c16 v6 d16 v4 f16 o4 v8 a16 o5 v4 c16 v6 d16 v4 f16 %fader=100
+W [r1]16
+W @bar 53 $tg %pan=8 v8 o4 'c e g b'1 o3 'a > d f+ a'1 'b > d f+ a'1 'b > d e g'1 o4 'c e g b'1 o3 'a > d f+ a'1 'b > d f+ a'1 'b > d e g'1 o4 'c e g b'1 o3 'a > d f+ a'1 'b > e- f+ a'1 'b > d e g'1 'a > c e g'1 'b > d f+ a'1 o4 'c e g b'1 'c d g a'2 o3 'a > d f+ a'2
+W [r1]4

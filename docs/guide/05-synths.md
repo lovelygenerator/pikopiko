@@ -6,10 +6,10 @@
 
 | 音源 | 内容 |
 | --- | --- |
-| `basic` | 標準。トラック26本まで、どのトラックでも6音色 |
-| `ay-3-8912` | AY-3-8910/8912（ZX Spectrum 128、Amstrad CPC、MSX など）。3チャンネル、共有ノイズ、ハードウェアエンベロープ |
-| `ym2149` | YM2149（Atari ST など）。AY互換で、エンベロープが32段階 |
-| `buzzer` | 圧電ブザー（DAC のないマイコン向け）。同時に 1 音で、トラックを短い間隔で切り替えて混ぜる（[圧電ブザー（buzzer）](#圧電ブザーbuzzer)） |
+| `basic` | 標準。トラック26本まで、どのトラックでも6音色。`basic` 機能（既定で入る） |
+| `ay-3-8912` | AY-3-8910/8912（ZX Spectrum 128、Amstrad CPC、MSX など）。3チャンネル、共有ノイズ、ハードウェアエンベロープ。`pikopiko` の `ay` 機能（既定で入る） |
+| `ym2149` | YM2149（Atari ST など）。AY互換で、エンベロープが32段階。`ay` 機能（既定で入る） |
+| `buzzer` | 圧電ブザー（DAC のないマイコン向け）。同時に 1 音で、トラックを短い間隔で切り替えて混ぜる（[圧電ブザー（buzzer）](#圧電ブザーbuzzer)）。`buzzer` 機能（既定で入る） |
 | `sn76489` | TI SN76489（マスターシステム・メガドライブ・ゲームギア・BBC Micro）。矩形波 3 ＋ノイズ 1、10 ビットの分周、2dB 刻みの減衰（[SN76489](#sn76489)）。`pikopiko` の `sn76489` 機能か、CLI・MCP の `sn76489` 機能（既定で入る）で使える |
 | `2a03` | ファミコン / NES の APU（Ricoh 2A03。DPCM なし）。パルス 2・三角波 1・ノイズ 1、スイープ（[2A03](#2a03)）。別名 `apu`・`nes`・`famicom`。`pikopiko` の `apu2a03` 機能か、CLI・MCP の `apu2a03` 機能（既定で入る）で使える |
 | `scc` | コナミ SCC（MSX のカートリッジ）。5 チャンネルの波形メモリ音源で、波形を `@wave` で作れる（[SCC](#scc)）。`pikopiko` の `scc` 機能か、CLI・MCP の `scc` 機能（既定で入る）で使える |
@@ -57,6 +57,11 @@ D $noise_hat v9 o1 l8 [a]8
 | `basic` | `@basic/pluck` | `pulse_pluck`、`echo_pluck`（尾を少し長く引く）、`tri_pluck`（三角波） |
 | `basic` | `@basic/bell` | `chip_bell`、`tri_bell`（三角波、出だしだけ 1 オクターブ上）、`soft_bell`（やわらかい） |
 | `basic` | `@basic/bass` | `tri_bass`（三角波）、`pulse_bass`（矩形波）、`thin_bass`（25% の細い音） |
+| `basic` | `@basic/strings` | `pulse_strings`（ゆっくり立ち上がる）、`solo_strings`（深いビブラート）、`tremolo_strings`（トレモロ） |
+| `basic` | `@basic/brass` | `pulse_brass`（下から入る）、`fall_brass`（離すと落ちる）、`swell_brass`（ふくらむ） |
+| `basic` | `@basic/guitar` | `pulse_guitar`（遅れてかかるビブラート）、`power_guitar`（パワーコード）、`mute_guitar`（ブリッジミュート） |
+| `basic` | `@basic/perc` | `tri_timpani`（ティンパニ）、`steel_drum`（スチールドラム）、`cowbell`（カウベル） |
+| `basic` | `@basic/fx` | `siren`（サイレン）、`riser`（ライザー）、`alarm`（アラーム） |
 | `basic` | `@basic/kick` | `tri_kick`（三角波の高さを急に落とす）、`short_kick`（短く締まる）、`pulse_kick`（矩形波） |
 | `basic` | `@basic/snare` | `noise_snare`、`tone_snare`（胴鳴りつき）、`short_snare`（短く乾く） |
 | `basic` | `@basic/hat` | `noise_hat`、`open_hat`（余韻を引く）、`tick_hat`（ごく短い） |
@@ -68,6 +73,11 @@ D $noise_hat v9 o1 l8 [a]8
 | AY / YM | `@ay/pluck` | `ay_pluck`、`ay_octave_pluck`（出だしだけ 1 オクターブ上）、`ay_stab_pluck`（すぐ切れる） |
 | AY / YM | `@ay/bell` | `ay_bell`、`ay_short_bell`（短く消える）、`ay_chime`（短いチャイム） |
 | AY / YM | `@ay/bass` | `ay_bass`、`ay_pluck_bass`、`ay_thin_bass`（1 オクターブ上の細い音） |
+| AY / YM | `@ay/strings` | `ay_strings`（ゆっくり立ち上がる）、`ay_solo_strings`（深いビブラート）、`ay_tremolo_strings`（トレモロ） |
+| AY / YM | `@ay/brass` | `ay_brass`（下から入る）、`ay_fall_brass`（離すと落ちる）、`ay_swell_brass`（ふくらむ） |
+| AY / YM | `@ay/guitar` | `ay_guitar`（遅れてかかるビブラート）、`ay_power_guitar`（パワーコード）、`ay_mute_guitar`（ブリッジミュート） |
+| AY / YM | `@ay/perc` | `ay_timpani`（ティンパニ）、`ay_steel_drum`（スチールドラム）、`ay_cowbell`（カウベル） |
+| AY / YM | `@ay/fx` | `ay_siren`（サイレン）、`ay_riser`（ライザー）、`ay_alarm`（アラーム） |
 | AY / YM | `@ay/kick` | `ay_kick`、`ay_short_kick`（短く締まる）、`ay_noise_kick`（ノイズ入り） |
 | AY / YM | `@ay/snare` | `ay_snare`（矩形波とノイズ）、`ay_short_snare`（短く乾く）、`ay_tone_snare`（胴鳴り強め） |
 | AY / YM | `@ay/hat` | `ay_hat`、`ay_open_hat`（余韻を引く）、`ay_tick_hat`（ごく短い） |
@@ -77,13 +87,15 @@ D $noise_hat v9 o1 l8 [a]8
 | AY / YM | `@ay/all` | AY / YM の全部 |
 | `buzzer` | `@buzzer/lead` | `buzz_lead`（50% の矩形波、遅れてかかるビブラート）、`buzz_thin_lead`（12.5% の細いパルス波）、`buzz_octave_lead`（数フレームごとにオクターブ上へ跳ぶ） |
 | `buzzer` | `@buzzer/bass` | `buzz_bass`（50% の矩形波）、`buzz_pulse_bass`（25% のパルス波）、`buzz_walk_bass`（オクターブ上へ跳ぶ） |
+| `buzzer` | `@buzzer/fx` | `buzz_siren`（50% の矩形波のサイレン）、`buzz_riser`（2 オクターブ下から上がる）、`buzz_alarm`（2 つの高さを交互に鳴らす） |
 | `buzzer` | `@buzzer/all` | `buzzer` の全部 |
 
-- `buzzer` は音量が変わらず、ノイズも出せないので、持つのは単音の `lead`・`bass` だけ。音色は波形（デューティ比）・ビブラート・アルペジオで作り、`@env` は書かない。 一覧や補完では短い別名の `@beep/lead` の形でも出る（どちらでも読める）。
+- `buzzer` は音量が変わらず、ノイズも出せないので、持つのは単音の `lead`・`bass`・`fx` だけ。音色は波形（デューティ比）・ビブラート・アルペジオで作り、`@env` は書かない。 一覧や補完では短い別名の `@beep/lead` の形でも出る（どちらでも読める）。
 - 音色は波形（`@n`）と `@env`・`@vib`・`@arp`・`@detune` を全部決める（使わないものは `off`）。音色を切り替えても、前の音色の効果が残らない。
 - 音量（`v`）は決めない。この 2 つの音源には `%gain` がないので、音量は曲の `v` で決める。
 - AY / YM のノイズの高さは音源全体の `%noise`（1 つのノイズを全チャンネルで共有する）なので、音色では決めない。`@ay/…` は YM2149 の曲でも使える。
 - どの音源も単音なので、和音で鳴らす種類（パッド・和音・鍵盤）はない。
+- `fm4`・`sn76489`・`2a03`・`scc`・`dmg` の音色集は、それぞれの音源の節に書く。
 - 一覧は `pikopiko library`（`--json`）と MCP の `list_synths`（`library`）・`get_tones`、ライブラリからは `pikopiko::composer::library::tones(&pikopiko::synth::BASIC)`。
 - 音色を測る道具（`pikopiko tone`・MCP の `measure_tone`）でも測れる。音色の前に `@env` などの定義の行を置け、音色集の音色は `$pulse_pluck` のように名前だけでよい（YM2149 の曲でも `$ay_lead` だけで `@ay/…` を読み込む）。この 2 つの音源には `%gain` がないので、音量・最大値・帯域の割合は目安と比べず、音量の直し方も出さない（[音色を数値で測る](06-va.md#音色を数値で測る)）。
 
@@ -119,8 +131,9 @@ D @1 o3 l2 c g
 - 範囲の先頭の名前が、その音源のチャンネル 0（上の `D` は `va` の 1 本目）。`%`・`@` はトラックの音源のもので書く。
 - 鳴らす側は何も変えなくてよい：`pikopiko::synth::player`・`Player::new`・`render` 系は、曲の音源を作って束ねる（`pikopiko::synth::create_for_song`。中身はランタイムの `pikopiko_runtime::rack::Rack`）。音源ごとの遅れ（`va` の先読みのリミッターなど）はそろえて鳴らす。
 - 曲の情報は `Song::synths`（音源の一覧）と `Song::track_synths`（トラックごとの音源の番号）。音源が 1 つの曲は今までどおり 1 つで、`Song::primary_synth` で取り出せる。
-- 今は、組み合わせた曲で `#bus`・`#out` を使えない。VGM にもできず、効果音の割り込みも使えない。マイコン向けのバイナリ（`build`）には書き出せる（鳴らし方は [マイコンで鳴らす](08-embedded.md#音源を組み合わせた曲を鳴らす)）。
-- 音源ごとに仕上げ（リミッターなど）をかけてから足すので、音量はトラックの `v` と `%mix.trim` で合わせる。
+- `#bus`・`#out` は音源をまたいで使える（PC で鳴らすとき）。たとえばチップのドラムと `va` のベースを同じバスのコンプに通せる。バスの値は先頭の `#synth` の音源で書く。番号のバス（`%bus=6`）は同じ音源のトラックへだけ送れる。
+- 音源の音を足した後に、リミッターを 1 回だけかける。音量はトラックの `v` と `%mix.trim` で合わせる。
+- VGM にはできない。効果音の割り込みは、束の中の 1 つの音源のトラックだけを借りる（PC の `Player`。[効果音の割り込み](03-playback.md#効果音の割り込み)）。マイコン向けのバイナリ（`build`）には書き出せる（鳴らし方は [マイコンで鳴らす](08-embedded.md#音源を組み合わせた曲を鳴らす)）。ただし、バス・出口を使う曲はバイナリにできない。
 
 ## AY-3-8912 / YM2149
 
@@ -191,19 +204,26 @@ A t120 @fm bell o5 l8 c e g >c
 ```
 
 - LFO の例：`A %lfo=5 %pms=4 @6 o4 c1`（ストリングスに軽いビブラート。はっきり揺らすなら `%pms=6`）。`%lfo` は音源全体の値なので、どのトラックで書いても全部のチャンネルに効く。
+- SSG-EG：`%ssg1`〜`%ssg4`（オペレーター 1〜4、0〜15）。8〜15 で効き、エンベロープが約 48dB 下がるたびに形をくり返す（8 くり返し・9 下がって止まる・10 往復・11 下がって大きいまま止まる・12 逆向きのくり返し・13 上がって大きいまま止まる・14 逆向きの往復・15 上がって無音で止まる）。0〜7 は使わない。下がり続ける音色（SL が大きく DR・SR が速い）のキャリアに掛けると、音の大きさが速く揺れる。例：`A @4 %ssg4=10 %ssg2=10 o5 c1`。
+- オペレーターごとの音程のずれ：`%sd1`〜`%sd4`（セント。2400 = ずらさない、1200 = 1 オクターブ下、3600 = 1 オクターブ上）。FM 音源の「3 チャンネル目の特殊モード」の代わりで、どのトラックでも使える。キャリアをわずかにずらすと厚みが出て（`%sd2=2407`）、モジュレーターを半端な高さにすると金属的な音になる。
 - 音色集：`#include "@fm4/bass"` のように読み、`$fm4_bass` で呼ぶ（`@fm4/drums` はドラム、`@fm4/all` は全部）。内蔵の `@1`〜`@7` は同じ名前の音色と同じ値なので、`@fm` の値の手本にもなる。
 
 | ファイル | 音色 |
 | --- | --- |
 | `@fm4/lead` | `fm4_lead`・`fm4_square_lead`・`fm4_organ` |
-| `@fm4/pluck` | `fm4_epiano`・`fm4_clav` |
-| `@fm4/bell` | `fm4_bell`・`fm4_glock` |
-| `@fm4/bass` | `fm4_bass`・`fm4_sub_bass` |
-| `@fm4/brass` | `fm4_brass`・`fm4_syn_brass` |
-| `@fm4/strings` | `fm4_strings` |
-| `@fm4/kick` | `fm4_kick` |
-| `@fm4/snare` | `fm4_snare` |
-| `@fm4/tom` | `fm4_tom` |
+| `@fm4/pluck` | `fm4_epiano`・`fm4_clav`・`fm4_harp` |
+| `@fm4/bell` | `fm4_bell`・`fm4_glock`・`fm4_tubular` |
+| `@fm4/bass` | `fm4_bass`・`fm4_sub_bass`・`fm4_slap_bass` |
+| `@fm4/brass` | `fm4_brass`・`fm4_syn_brass`・`fm4_horn` |
+| `@fm4/strings` | `fm4_strings`・`fm4_slow_strings`・`fm4_solo_strings` |
+| `@fm4/guitar` | `fm4_guitar`・`fm4_clean_guitar`・`fm4_mute_guitar` |
+| `@fm4/perc` | `fm4_timpani`・`fm4_marimba`・`fm4_cowbell` |
+| `@fm4/fx` | `fm4_siren`・`fm4_riser`・`fm4_laser` |
+| `@fm4/kick` | `fm4_kick`・`fm4_short_kick`・`fm4_punch_kick` |
+| `@fm4/snare` | `fm4_snare`・`fm4_short_snare`・`fm4_low_snare` |
+| `@fm4/hat` | `fm4_hat`・`fm4_open_hat`・`fm4_tick_hat` |
+| `@fm4/crash` | `fm4_crash`・`fm4_ride`・`fm4_splash` |
+| `@fm4/tom` | `fm4_tom`・`fm4_low_tom`・`fm4_drop_tom` |
 
 ```text
 #synth fm4
@@ -216,7 +236,6 @@ C $fm4_kick o1 l4 [a $fm4_snare a $fm4_kick]4
 - 続けて弾いた音（前の音のリリースの途中）は、波形を続きから鳴らし、大きさも飛ばさずに最速で近づける（プチノイズを防ぐ）。止まった状態から弾いた音は毎回同じ立ち上がり。
 - 組み合わせた曲の見本は `crates/pikopiko/songs/fm4/demo_16bit_stage.mml`（140 BPM、32 小節、約 55 秒。`fm4` のベース・リード・和音・ブラス、`sn76489` のアルペジオと対旋律、`pcm` の組み込みのドラムキット）。音量は `v` で、3 つの音源がほぼ同じ大きさに聞こえ、重なっても音割れしないように合わせてある。
 - 帰還 7 は雑音が多く、音割れのように聞こえる。曲に書いた `@fm` の帰還が 7 なら警告 W0123（音色集のスネアのように、わざと雑音にするときは無視してよい）。音源を組み合わせて音量を上げた曲は、`pikopiko check --peak` で音割れも調べられる（W0124）。
-- まだないもの：SSG-EG、3 チャンネル目のオペレーターごとの音程。
 
 ## PCM
 
@@ -236,13 +255,43 @@ H @2 l8 [c c c c c c c c]4
 - 組み込みのドラムキット：WAV がなくても `#sample 0 "@pcm/kick"` のように書けば鳴る。`kick`（キック）・`snare`（スネア）・`hat`（クローズのハイハット）・`open_hat`（オープンのハイハット）・`clap`（クラップ）・`tom`（タム。高さを変えて鳴らし分ける）・`crash`（クラッシュ）・`rim`（リム）の 8 つ。合成して作った音で、利用者の WAV と同じように変換・バイナリへの埋め込みをする。
 - 自分の録音は `#sample スロット "パス" [元の高さ]` で読み、`@0`〜`@7` でスロット 0〜7 を選ぶ。`#sample` のないスロットを選ぶと鳴らない（警告 W0115）。
 - 録音は音源を作るときに、モノラル・直流なし・`rate=` の速さ（既定 16000Hz、8000〜32000）・8 ビットに変換する。1 つの録音は 65535 サンプル（16kHz で約 4 秒）までで、超えた分は切り捨てる。
+- `#synth pcm format=adpcm` で、録音を 4 ビットの ADPCM（IMA 方式）で持つ（既定は `format=pcm8`）。録音の表はほぼ半分の大きさになり（16kHz で 1 秒 8KB）、マイコンのフラッシュを節約できる。戻した音は 16 ビットの精度で、8 ビットの PCM より細かい音量は出るが、高い音（ハイハットなど）は 4 ビットの刻みの分だけ少し濁る。鳴らす間の計算も整数だけで、`Player` とイベント列バイナリは同じ音。
 - 鍵盤の高さで再生の速さを変える（元の高さ（既定 `o4 c`）で元の速さ、1 オクターブ上で 2 倍）。ドラムは元の高さで鳴らせば録音どおり。
 - 音量 `v`（0〜15）は 1 段 2dB、`v0` は無音。
 - ループ：`#sample 0 "pad.wav" 60 loop=4410,8820` のように元の WAV のサンプルの位置でループ点を書くと、押している間ループの中を繰り返す（`loop=4410` は終わりまで、`loop=off` はループしない）。書かなければ、WAV に書き込まれたループ（`smpl` チャンク）を使う。離すと `%release`（ミリ秒）の長さで下げて止める。
 - パラメータ：`%pan`（0〜16）、`%oneshot`（1 = 最後まで鳴らす（既定、ドラム向け）、0 = 音を離したら止める）、`%interp`（0 = サンプルの間を補わない（既定、8 ビットらしい粗さ）、1 = 直線で補う）、`%release`（離したときに下げる長さ、ミリ秒、0〜2000。0 は約 1ms。ループする録音と `%oneshot=0` に効く）。止めるときと、同じチャンネルで弾き直すときは、前の音を約 1ms で下げる（プチノイズを防ぐ）。
-- 実体は `pikopiko-runtime` の `synth::pcm::PcmSynth`（`pcm` 機能、`no_std`・ヒープなし）。録音の表（バイト列）を借りて鳴らす。表は本体の `pikopiko::synth::pcm::bank_bytes` で作れる。
+- 実体は `pikopiko-runtime` の `synth::pcm::PcmSynth`（`pcm` 機能、`no_std`・ヒープなし）。録音の表（バイト列）を借りて鳴らす。表は本体の `pikopiko::synth::pcm::bank_for`（曲の `#synth pcm` の設定から）か `encode_bank` で作れる。
 - `pikopiko build` で作るイベント列バイナリ（マイコン向け）には録音が入る。マイコンでは `Sequencer::pcm_bank_of(音源の番号)`（`pcm` が 1 つなら `pcm_bank()`）で取り出した録音の表を `PcmSynth::new` に貸して鳴らす（コピーしない）。録音の表は `pcm` の音源ごとに 1 つで、それぞれ 1MB まで。効果音は BGM の録音の表で鳴る。
 - `pcm` を 2 つ組み合わせるときは、`#sample 0 "kick.wav" on=G` のように、録音を渡す音源をそのトラックで指す（`on=` がなければ全部の音源に渡る）。
+
+### 音色集（`#include "@pcm/…"`）
+
+`#include "@pcm/<種類>"` で、組み込みのドラムキットの録音と、それを鳴らす音色を読み込み、`$名前` で呼ぶ。音色集のファイルは録音を `#sample` で読むので、曲に `#sample` を書かなくてよい。
+
+- スロットはキットの順に決まっている（`kick` 0・`snare` 1・`hat` 2・`open_hat` 3・`clap` 4・`tom` 5・`crash` 6・`rim` 7）。どのファイルも同じスロットに同じ録音を読むので、いくつ読んでもぶつからない。
+- 曲の本文に同じスロットの `#sample` を書くと、書いた順によらず本文の録音を使う（`#sample 0 "mykick.wav" 33` で `$pcm_kick` を自分の録音で鳴らせる）。
+- 録音の元の高さは `o1 a`（33）。`o1 a` で鳴らせば録音どおりの速さ（ほかの音源のドラムの音色集と同じ高さ）。
+- 録音は 8 つのドラムだけなので、旋律の種類は持たない。音程のある打楽器（`perc`）は録音の高さを落として響きを伸ばしたもの。
+
+| 読み込む名前 | トラック | 音色 |
+| --- | --- | --- |
+| `@pcm/kick` | A〜D | `pcm_kick`・`pcm_tight_kick`・`pcm_low_kick` |
+| `@pcm/snare` | A〜D | `pcm_snare`・`pcm_high_snare`・`pcm_clap`・`pcm_rim` |
+| `@pcm/hat` | A〜D | `pcm_hat`・`pcm_open_hat`・`pcm_pedal_hat` |
+| `@pcm/crash` | A〜D | `pcm_crash`・`pcm_splash`・`pcm_dark_crash` |
+| `@pcm/tom` | A〜D | `pcm_tom`・`pcm_high_tom`・`pcm_low_tom` |
+| `@pcm/perc` | A〜D | `pcm_timpani`・`pcm_gong`・`pcm_metal` |
+| `@pcm/drums` | | ドラム（kick・snare・hat・crash・tom）の全部 |
+| `@pcm/all` | | 全部 |
+
+```text
+#synth fm4 A-F
+#synth pcm G-H
+#include "@pcm/drums"
+A t140 @2 o2 l8 [c c >c< c]4
+G o1 l4 [$pcm_kick a $pcm_snare a $pcm_kick a $pcm_clap a]4
+H o1 l8 [$pcm_hat a a a $pcm_open_hat a]8
+```
 
 ## SN76489
 
@@ -259,6 +308,41 @@ D t140 %noise_mode=0 %noise_rate=1 l8 [c r c c]4
 - 音量は 2dB 刻みの 4 ビットの減衰。`v15` が最大、`v0` が消音。
 - クロックは `clock=` で変える（NTSC = 3579545（既定）、PAL = 3546893、BBC Micro = 4000000）。ゲームギアの左右の振り分けは、実機のレジスタの代わりに `%pan`（0〜16）で持つ。
 - 実体は `pikopiko-runtime` の `synth::sn76489::Sn76489Synth`（`sn76489` 機能、`no_std`・ヒープなし）。`write_tone`・`write_attenuation`・`write_noise` で、レジスタ相当の値を直接書いて鳴らせる。
+
+### 音色集（`#include "@psg/…"`）
+
+`#include "@psg/<種類>"` で音色を読み込み、`$名前` で呼ぶ。決まったトラックでしか出ない音色は、表のトラックで使う。
+
+| 読み込む名前 | トラック | 音色 |
+| --- | --- | --- |
+| `@psg/lead` | A〜C | `psg_lead`・`psg_soft_lead`・`psg_echo_lead` |
+| `@psg/pluck` | A〜C | `psg_pluck`・`psg_fifth_pluck`・`psg_blip_pluck` |
+| `@psg/bell` | A〜C | `psg_bell`・`psg_glass_bell`・`psg_chime` |
+| `@psg/bass` | A〜C | `psg_bass`・`psg_pluck_bass`・`psg_slap_bass` |
+| `@psg/strings` | A〜C | `psg_strings`・`psg_solo_strings`・`psg_tremolo_strings` |
+| `@psg/brass` | A〜C | `psg_brass`・`psg_fall_brass`・`psg_swell_brass` |
+| `@psg/guitar` | A〜C | `psg_guitar`・`psg_power_guitar`・`psg_mute_guitar` |
+| `@psg/perc` | A〜C | `psg_timpani`・`psg_steel_drum`・`psg_cowbell` |
+| `@psg/fx` | A〜C | `psg_siren`・`psg_riser`・`psg_alarm` |
+| `@psg/kick` | D | `psg_kick`・`psg_short_kick`・`psg_noise_kick` |
+| `@psg/snare` | D | `psg_snare`・`psg_short_snare`・`psg_low_snare` |
+| `@psg/hat` | D | `psg_hat`・`psg_open_hat`・`psg_tick_hat` |
+| `@psg/crash` | D | `psg_crash`・`psg_dark_crash`・`psg_splash` |
+| `@psg/tom` | A〜C | `psg_tom`・`psg_low_tom`・`psg_drop_tom` |
+| `@psg/drums` | | ドラム（kick・snare・hat・crash・tom）の全部 |
+| `@psg/all` | | 全部 |
+
+```text
+#synth sn76489
+#include "@psg/all"
+A t140 $psg_lead v12 o5 l8 [c e g e]4
+B $psg_bass v13 o3 l8 [c c g c]4
+D $psg_kick v15 l8 [c $psg_hat c $psg_snare c $psg_hat c $psg_kick]4
+```
+
+- ドラムはトラック D のノイズで鳴らす（音の高さは効かない）。ドラムの音色はノイズの種類と速さ（`%noise_mode`・`%noise_rate`）も決めるので、続けて別のドラムを鳴らしても前の音色のノイズが残らない。
+- o2a より低い音は出ないので、ベースは o3 前後で使う。
+- 音色は波形と `@env`・`@vib`・`@arp`・`@detune` を全部決め、音量（`v`）は決めない（`basic`・AY / YM の音色集と同じ約束）。測る道具（`pikopiko tone`・MCP の `measure_tone`）で音色集の音色を名前だけ渡すと、表のトラックで鳴らして測る。自分で作った音色は `--track D`（MCP は `track`）でトラックを選ぶ。
 
 ## 2A03
 
@@ -280,6 +364,40 @@ D t150 %noise_mode=1 %noise_period=9 l8 [c r c c]4
 - クロックは `clock=` で変える（NTSC = 1789773（既定）、PAL = 1662607）。左右の振り分けは実機にないので `%pan`（0〜16）で持つ。
 - 実体は `pikopiko-runtime` の `synth::apu2a03::Apu2a03Synth`（`apu2a03` 機能、`no_std`・ヒープなし）。`write_timer`・`write_volume`・`write_duty`・`write_noise` でレジスタ相当の値を直接書ける。
 
+### 音色集（`#include "@apu/…"`）
+
+`#include "@apu/<種類>"` で音色を読み込み、`$名前` で呼ぶ。決まったトラックでしか出ない音色は、表のトラックで使う。
+
+| 読み込む名前 | トラック | 音色 |
+| --- | --- | --- |
+| `@apu/lead` | A・B | `apu_lead`・`apu_soft_lead`・`apu_echo_lead` |
+| `@apu/pluck` | A・B | `apu_pluck`・`apu_fifth_pluck`・`apu_blip_pluck` |
+| `@apu/bell` | A・B | `apu_bell`・`apu_glass_bell`・`apu_chime` |
+| `@apu/bass` | C | `apu_bass`・`apu_drop_bass`・`apu_short_bass` |
+| `@apu/strings` | A・B | `apu_strings`・`apu_solo_strings`・`apu_tremolo_strings` |
+| `@apu/brass` | A・B | `apu_brass`・`apu_fall_brass`・`apu_swell_brass` |
+| `@apu/guitar` | A・B | `apu_guitar`・`apu_power_guitar`・`apu_mute_guitar` |
+| `@apu/perc` | A・B | `apu_timpani`・`apu_steel_drum`・`apu_cowbell` |
+| `@apu/fx` | A・B | `apu_siren`・`apu_riser`・`apu_alarm` |
+| `@apu/kick` | C | `apu_kick`・`apu_short_kick`・`apu_long_kick` |
+| `@apu/snare` | D | `apu_snare`・`apu_short_snare`・`apu_low_snare` |
+| `@apu/hat` | D | `apu_hat`・`apu_open_hat`・`apu_tick_hat` |
+| `@apu/crash` | D | `apu_crash`・`apu_dark_crash`・`apu_splash` |
+| `@apu/tom` | C | `apu_tom`・`apu_low_tom`・`apu_drop_tom` |
+| `@apu/drums` | | ドラム（kick・snare・hat・crash・tom）の全部 |
+| `@apu/all` | | 全部 |
+
+```text
+#synth 2a03
+#include "@apu/all"
+A t150 $apu_lead v12 o5 l8 [c e g e]4
+C $apu_bass v15 o2 l8 [c c g c]4
+D $apu_hat v10 l8 [c c $apu_snare c $apu_hat c]4
+```
+
+- ベース・キック・タムはトラック C の三角波（音量は鳴るか止まるかだけなので、音の長さで形を作る）、スネア・ハイハット・クラッシュはトラック D のノイズ。ノイズの音色は `%noise_mode`・`%noise_period` も決める。
+- 音色は波形と `@env`・`@vib`・`@arp`・`@detune` を全部決め、音量（`v`）は決めない（`basic`・AY / YM の音色集と同じ約束）。測る道具（`pikopiko tone`・MCP の `measure_tone`）で音色集の音色を名前だけ渡すと、表のトラックで鳴らして測る。自分で作った音色は `--track D`（MCP は `track`）でトラックを選ぶ。
+
 ## SCC
 
 コナミの MSX 用カートリッジの波形メモリ音源。5 チャンネル（トラック A〜E）が、それぞれ 32 サンプル（符号つき 8 ビット）の波形を持つ。波形は `@wave` で自作でき、内蔵の波形を `@0`〜`@7` で選ぶこともできる。
@@ -296,6 +414,38 @@ B t140 o3 l4 @3 [c g]4
 - 実機では 5 チャンネル目が 4 チャンネル目と波形を共有する。既定では 5 チャンネルとも独立にし、`%share=1` で実機と同じ（トラック E がトラック D の波形を使う）にできる。
 - クロックは `clock=`（既定は MSX の 3579545）。左右の振り分けは実機にないので `%pan`（0〜16）で持つ。
 - 実体は `pikopiko-runtime` の `synth::scc::SccSynth`（`scc` 機能、`no_std`・ヒープなし）。`write_period`・`write_volume` で値を直接書き、`Synth::set_wave` で波形メモリを書き換える。
+
+### 音色集（`#include "@scc/…"`）
+
+`#include "@scc/<種類>"` で音色を読み込み、`$名前` で呼ぶ。決まったトラックでしか出ない音色は、表のトラックで使う。
+
+| 読み込む名前 | トラック | 音色 |
+| --- | --- | --- |
+| `@scc/lead` | A〜E | `scc_lead`・`scc_soft_lead`・`scc_echo_lead` |
+| `@scc/pluck` | A〜E | `scc_pluck`・`scc_fifth_pluck`・`scc_blip_pluck` |
+| `@scc/bell` | A〜E | `scc_bell`・`scc_glass_bell`・`scc_chime` |
+| `@scc/bass` | A〜E | `scc_bass`・`scc_pluck_bass`・`scc_soft_bass` |
+| `@scc/strings` | A〜E | `scc_strings`・`scc_solo_strings`・`scc_tremolo_strings` |
+| `@scc/brass` | A〜E | `scc_brass`・`scc_horn`・`scc_fall_brass`・`scc_swell_brass` |
+| `@scc/guitar` | A〜E | `scc_guitar`・`scc_power_guitar`・`scc_mute_guitar` |
+| `@scc/perc` | A〜E | `scc_timpani`・`scc_steel_drum`・`scc_cowbell` |
+| `@scc/fx` | A〜E | `scc_siren`・`scc_riser`・`scc_alarm` |
+| `@scc/kick` | A〜E | `scc_kick`・`scc_short_kick`・`scc_punch_kick` |
+| `@scc/tom` | A〜E | `scc_tom`・`scc_low_tom`・`scc_drop_tom` |
+| `@scc/drums` | | ドラム（kick・tom）の全部 |
+| `@scc/all` | | 全部 |
+
+```text
+#synth scc
+#include "@scc/all"
+A t140 $scc_lead v12 o5 l8 [c e g e]4
+B $scc_strings v10 o4 l2 [e g]4
+C $scc_bass v13 o2 l8 [c c g c]4
+D $scc_kick v15 o1 l4 [a $scc_tom a $scc_kick]4
+```
+
+- 内蔵の波形（`@0`〜`@7`）を使い分ける。ノイズがないので、ドラムは波形の高さを落とすキックとタムだけ（スネアやハイハットはほかの音源と組み合わせる）。
+- 音色は波形と `@env`・`@vib`・`@arp`・`@detune` を全部決め、音量（`v`）は決めない（`basic`・AY / YM の音色集と同じ約束）。測る道具（`pikopiko tone`・MCP の `measure_tone`）で音色集の音色を名前だけ渡すと、表のトラックで鳴らして測る。自分で作った音色は `--track D`（MCP は `track`）でトラックを選ぶ。
 
 ## ゲームボーイ（dmg）
 
@@ -314,6 +464,42 @@ D t150 %noise_shift=3 %noise_div=2 %noise_width=1 l8 [c r c c]4
 - スイープ（`%sweep_shift`・`%sweep_period`・`%sweep_neg`）はトラック A に効く。`%sweep_period` が 1〜7 なら 128Hz の 値 回ごとに動き、0 ならスイープしない（実機のレジスタと同じ値の意味。`2a03` の「(値 + 1) 回ごと」とは違う）。既定の `%sweep_period` は 0 なので、スイープを使うときは `%sweep_shift` と一緒に 1 以上を書く。`%sweep_neg=0` は音程が上がる向き、`1` は下がる向き（実機と同じ）。**`2a03` とは 0・1 の向きが逆**なので、写すときは向きを確かめる。ビブラートやポルタメントで音の高さを動かしても、スイープで動いた分は保たれる。
 - クロックは `clock=`（既定 4194304）。実機のチャンネルごとの左右の切り替えの代わりに `%pan`（0〜16）を持つ。
 - 実体は `pikopiko-runtime` の `synth::dmg::DmgSynth`（`dmg` 機能、`no_std`・ヒープなし）。
+
+### 音色集（`#include "@gb/…"`）
+
+`#include "@gb/<種類>"` で音色を読み込み、`$名前` で呼ぶ。決まったトラックでしか出ない音色は、表のトラックで使う。
+
+| 読み込む名前 | トラック | 音色 |
+| --- | --- | --- |
+| `@gb/lead` | A・B | `gb_lead`・`gb_soft_lead`・`gb_echo_lead` |
+| `@gb/pluck` | A・B | `gb_pluck`・`gb_fifth_pluck`・`gb_blip_pluck` |
+| `@gb/bell` | A・B | `gb_bell`・`gb_glass_bell`・`gb_chime` |
+| `@gb/bass` | C | `gb_bass`・`gb_saw_bass`・`gb_soft_bass` |
+| `@gb/strings` | A・B | `gb_strings`・`gb_solo_strings`・`gb_tremolo_strings` |
+| `@gb/brass` | A・B | `gb_brass`・`gb_fall_brass`・`gb_swell_brass` |
+| `@gb/guitar` | A・B | `gb_guitar`・`gb_power_guitar`・`gb_mute_guitar` |
+| `@gb/perc` | A・B | `gb_timpani`・`gb_steel_drum`・`gb_cowbell` |
+| `@gb/fx` | A・B | `gb_siren`・`gb_riser`・`gb_alarm` |
+| `@gb/kick` | A・B | `gb_kick`・`gb_short_kick`・`gb_thin_kick` |
+| `@gb/snare` | D | `gb_snare`・`gb_short_snare`・`gb_low_snare` |
+| `@gb/hat` | D | `gb_hat`・`gb_open_hat`・`gb_tick_hat` |
+| `@gb/crash` | D | `gb_crash`・`gb_dark_crash`・`gb_splash` |
+| `@gb/tom` | C | `gb_tom`・`gb_low_tom`・`gb_drop_tom` |
+| `@gb/drums` | | ドラム（kick・snare・hat・crash・tom）の全部 |
+| `@gb/all` | | 全部 |
+
+```text
+#synth dmg
+#include "@gb/all"
+A t150 $gb_lead v12 o5 l8 [c e g e]4
+B $gb_kick v15 o2 l4 [c r c r]4
+C $gb_bass v15 o2 l8 [c c g c]4
+D $gb_hat v10 l8 [c c $gb_snare c $gb_hat c]4
+```
+
+- ベース・タムはトラック C の波形メモリ（音量は 4 段）、キックはパルス（トラック A・B）、スネア・ハイハット・クラッシュはトラック D のノイズ。ノイズの音色は `%noise_width`・`%noise_shift`・`%noise_div` も決める。
+- 旋律の音色をトラック A で使うときはスイープを使わない（`%sweep_shift=0`、既定）。
+- 音色は波形と `@env`・`@vib`・`@arp`・`@detune` を全部決め、音量（`v`）は決めない（`basic`・AY / YM の音色集と同じ約束）。測る道具（`pikopiko tone`・MCP の `measure_tone`）で音色集の音色を名前だけ渡すと、表のトラックで鳴らして測る。自分で作った音色は `--track D`（MCP は `track`）でトラックを選ぶ。
 
 ## 圧電ブザー（buzzer）
 
@@ -338,6 +524,23 @@ B @1 o3 l4 c g a f
 効果音の割り込み（[効果音の割り込み・マーカー・通知](03-playback.md#効果音の割り込みマーカー通知)）で効果音を鳴らすと、効果音が借りたチャンネルが鳴っている間は、そのチャンネルだけを鳴らす（BGM は聞こえなくなる）。効果音が終わると、BGM の切り替えに戻る。`Interrupt` は効果音を始めたときと止めたときに、借りているチャンネルを `Synth::set_sfx_mask` で音源に知らせる。
 
 マイコンで鳴らすときは [マイコン・Wasm で鳴らす](08-embedded.md#圧電ブザーを鳴らす) を参照。
+
+## 歌う音源（voice）
+
+録音を使わず、音声学の一般的な値で作った「架空の歌い手」が、旋律を歌詞で歌う音源（PC だけ。`voice` 機能、CLI・MCP では既定で入る）。コーラス・掛け声・ボコーダーのモジュレーターに使う。
+
+```text
+#synth voice
+A t100 @1 o4 l4 c d e f e d c r e f g a g f e r
+#lyrics A かえるのうたが きこえてくるよ
+```
+
+- 1 トラックが 1 人（単音、8 人まで）。音の高さは書いた音符のとおり。歌詞は `#lyrics トラック 歌詞` で、音符に書いた順に 1 音節ずつ割り当てる（書き方と使える音は [文法仕様 3.21](../spec.md#321-歌詞)）。`&` でつないだ音は、同じ音節のまま高さを変える。
+- 濁音・半濁音（`だ`・`ぱ` など）、拗音（`きゃ`・`しゃ`、1 音符）、`ん`（1 音符。次の音で m・n・ŋ・鼻にかかった母音に変わる）、`っ`（音符を取らず、前の音の終わりを止めて次の子音を拍の頭で鳴らす。「がっこう」は 3 音符）も歌える。し・ち・つ・ふ は本来の音（sh・ch・ts・ɸ）で歌う。
+- 音色は組み込みの声：`@0` = `plain`（成人男性、`o3` 前後）、`@1` = `sweet`（甘く柔らかな女の子の声、`o4` 前後）、`@2` = `genki`（元気な掛け声の女の子の声、`o4` 前後）。高すぎる音域では、母音によって大きさがそろわなくなる（倍音が口の共鳴に重なるため）。`sweet` を `o5` で歌うときは `%high=100`（高い音域の補正）でそろう。
+- 声の値は `%名前=値`（整数）で上書きできる。`tract`（声道の長さ、%）・`oq`（声帯の開き、%）・`breath`（息、‰）・`bright`（明るさ、%）・`jitter`・`shim`（周期ごとの揺れ、‰）・`vib`（ビブラートの深さ、セント）・`vrate`（速さ、0.1Hz）・`vdelay`（始まるまで、ms）・`cons`（子音の強さ、%）・`smooth`（抑揚のなめらかさ、%）・`drift`（揺らぎ、セント）・`presence`・`ring`（響き、dB）・`swell`（音量の山、%）・`air`（空気感）・`high`（高い音域の補正、%。既定 0 は補正しない）。範囲と説明は `pikopiko synths`。
+- 音量 `v`・`@env`・`@vib`・`{ }`、トラックのミキサーの値（`%pan`・`%rev`・`#bus` など。[チップの音源でミキサーを使う](#チップの音源でミキサーを使うpc)と同じ）が使える。
+- 同じ声・同じ曲からは同じ音になる。歌い方の計算はライブラリの `pikopiko::voice::render`（音節の列を歌う）と同じ部品。マイコン向けのバイナリでは鳴らせない。
 
 ## 独自の音源（Synth）を足す
 
@@ -486,10 +689,12 @@ fn play() -> pikopiko::Player {
 - `param` は、効果音の割り込みでチャンネルを返すときに、効果音が書く前のパラメータの値を読むのに使う。実装しなければ既定値に戻す。`set_sfx_mask` は、効果音が借りているチャンネルを知らせる（`buzzer` のように、効果音を優先して鳴らす音源が使う）。
 - 説明の文 `texts` のキーは `synth-<名前>`、`synth-<名前>-tone-<番号>`、`synth-<名前>-param-<名前>` など（`synth::text_key`）。表に無い言語は英語（`en`）の文、それも無ければ空になる。`locales/synths-*.ftl` から `pikopiko-textgen` で作ることもできる。
 - イベント列バイナリ（[マイコン・Wasm で鳴らす](08-embedded.md)）でも、`pikopiko-runtime` の `Synth` を `no_std` で実装すれば同じ音源を `Sequencer` で鳴らせる（`SynthSpec` は PC での検査と変換にだけ使う）。
+- **使える音源を絞る**（ゲームで使う音源だけを選ばせる）ときも、一覧を `with_synths` に渡す。一覧にない音源の `#synth` は E0501。`#synth` を書かない曲は、一覧に `basic` があれば `basic`、なければ**一覧の先頭**の音源で鳴る（`fm4` を先頭にした一覧なら `fm4`）。鳴らすときは同じ一覧を `pikopiko::synth::player_with(&一覧, 曲, レート)` に渡す（`synth::player` は `synth::all()` から探す）。見つからない音源は黙って `basic` で鳴るので、翻訳と再生で一覧がずれていないかは `synth::missing_synths(&一覧, &曲)`（空なら全部ある）で確かめられる。
 - CLI（`pikopiko`）と MCP サーバー（`pikopiko-mcp`）は、決まった音源の一覧（`synth::ALL`）だけを使う。外から音源は足せない。
 - `set_tempo` は、`Player` を作ったとき・シークしたとき・テンポ（`t`）かテンポ倍率（`Command::SetTempoScale`）が変わったときに呼ばれる。ディレイや LFO を拍に合わせる音源が使う。
 - `chord_on` は、和音 `'c e g'4` を鳴らすときに呼ばれる。`keys` は 2〜`polyphony` 音で、書いた順。`legato` は曲で和音の前に `&` を書いて前の音につないだとき `true`（その前の `note_off` は来ない）。`&` がなければ、隙間なく続く和音でも先に `note_off` が来て `legato` は `false`。既定の実装は「`legato` なら `note_off`、それから 1 音目を `note_on`」で、`polyphony` が 1 の音源には和音が来ない（検査で E0506 になる）。和音はイベント列バイナリにできない。
 - `tail_frames` は、曲の終わりで全チャンネルに `note_off` を呼んだ後に一度だけ問い合わせる。返した数だけ `next` を呼んで余韻を鳴らしてから、`is_finished()` が `true` になる。事前レンダリング（`render_to_vec_with` など）の長さにも余韻が入る。ループ再生でループ点へ戻るときは使わない。
+- `next_block`・`next_block_with` は、イベントの来ない何フレームかをまとめて作るときに呼ばれる（`next_block_with` は曲の中の録音（ショット）を一緒に渡す形）。結果は `next`（と `mix_input`）を同じ回数続けて呼んだときとビット単位で同じでなければならない。既定の実装はそのとおりに 1 フレームずつ呼ぶので、書かなくてよい。トラックの多い音源が、トラックごとにまとめて作って速くするための口。
 
 ## 音色を手で直す口（つまみと書き換え）
 

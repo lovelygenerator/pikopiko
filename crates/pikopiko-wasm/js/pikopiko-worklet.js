@@ -1,39 +1,46 @@
-// pikopiko-wasm を AudioWorklet で鳴らす例（まだブラウザでの動作は確かめていない）。
+// pikopiko-wasm を AudioWorklet で鳴らす例（Chrome 158・Firefox 155・Safari の WebKit 26.6 で音が出ることを確かめた）。
+//
+// 組み立て：wasm-pack build crates/pikopiko-wasm --target web --out-dir pkg
+// （または cargo build --target wasm32-unknown-unknown のあと wasm-bindgen --target web --out-dir pkg）。
+// このファイルと pikopiko-text-shim.js を pkg/ と同じ場所に置く（置き場所を変えたら下の import の道を直す）。
 //
 // 使い方（メインスレッド）：
-//   const wasmBytes = await (await fetch("pikopiko_wasm_bg.wasm")).arrayBuffer();
-//   const module = await WebAssembly.compile(wasmBytes);
+//   const module = await WebAssembly.compileStreaming(fetch("pkg/pikopiko_wasm_bg.wasm"));
 //   const ctx = new AudioContext();
 //   await ctx.audioWorklet.addModule("pikopiko-worklet.js");
 //   const node = new AudioWorkletNode(ctx, "pikopiko", { outputChannelCount: [2] });
 //   node.connect(ctx.destination);
-//   // glue は wasm-pack build --target web --out-dir pkg で作る。AudioWorkletGlobalScope には
-//   // TextDecoder・fetch がないので、この例は glue を worklet 側に取り込む（import）代わりに、
-//   // 下の PikopikoProcessor が「messages」で受けたものだけを使う。
-//   node.port.postMessage({ type: "init", module, glueUrl: "pkg/pikopiko_wasm.js" });
+//   node.port.postMessage({ type: "init", module });
 //   node.port.postMessage({ type: "load", mml: "A t120 o4 l4 c d e f", options: '{"lang":"ja"}' });
 //   node.port.postMessage({ type: "command", name: "play", a: 0, b: 0 });
+//   // ブラウザは利用者の操作（クリックなど）のあとでないと音を出さない。その中で ctx.resume() を呼ぶ。
 //
 // メッセージ（メインスレッド → worklet）：init / load / command / notify
-// メッセージ（worklet → メインスレッド）：diagnostics（JSON の文字列）/ notice（JSON の文字列）/ error
+// メッセージ（worklet → メインスレッド）：ready / diagnostics（JSON の文字列）/ notice（JSON の文字列）/ error
 //
-// 注意：worklet では動的な import() が使えない環境がある。その場合は glue を 1 つのファイルに
-// まとめ（バンドラー）、TextDecoder の代わりになる小さな実装を先頭に足す。
+// worklet の約束：
+// - 動的な import() は使えない（WorkletGlobalScope では禁じられている）ので、glue は静的に import する。
+// - TextDecoder・TextEncoder がないので、glue より先に pikopiko-text-shim.js を import する（順番が大事）。
+// - fetch もないので、wasm はメインスレッドで WebAssembly.Module にしてから送り、initSync で開く。
 
-let wasm = null; // glue のモジュール（compile・Song・Player）
+import "./pikopiko-text-shim.js";
+import { initSync, compile } from "./pkg/pikopiko_wasm.js";
+
 let player = null;
 
 class PikopikoProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.port.onmessage = async (e) => {
+    this.ready = false;
+    this.port.onmessage = (e) => {
       const m = e.data;
       try {
         if (m.type === "init") {
-          wasm = await import(m.glueUrl);
-          wasm.initSync({ module: m.module });
-        } else if (m.type === "load" && wasm) {
-          const out = wasm.compile(m.mml, m.options || "");
+          initSync({ module: m.module });
+          this.ready = true;
+          this.port.postMessage({ type: "ready" });
+        } else if (m.type === "load" && this.ready) {
+          const out = compile(m.mml, m.options || "");
           this.port.postMessage({ type: "diagnostics", json: out.diagnostics });
           if (out.ok) {
             const song = out.takeSong();

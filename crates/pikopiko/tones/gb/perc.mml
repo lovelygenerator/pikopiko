@@ -1,0 +1,10 @@
+; DMG の音色集：音程のある打楽器（#include "@gb/perc"）。トラック A・B のパルス。o2〜o4 で鳴らす。離した後も響く（@env の / の後ろ）
+@env gb_timpani = 15 14 13 12 11 10:2 9:2 * 9 / 8:4 7:5 6:6 5:7 4:8 3:9 2:10 1:12 0
+@detune gb_timpani = 30:2 15:2 0
+$gb_timpani = @2 @env gb_timpani @vib off @arp off @detune gb_timpani
+@env gb_steel_drum = 15 13 12 11 10 9:2 8:2 * 7 / 6:4 5:5 4:6 3:7 2:8 1:10 0
+@arp gb_steel_drum = 12:2 0
+$gb_steel_drum = @1 @env gb_steel_drum @vib off @arp gb_steel_drum @detune off
+@env gb_cowbell = 15 12 10 9 8:2 * 7 / 6:3 5:4 4:5 3:6 2:8 1:10 0
+@arp gb_cowbell = * 0 7
+$gb_cowbell = @0 @env gb_cowbell @vib off @arp gb_cowbell @detune off

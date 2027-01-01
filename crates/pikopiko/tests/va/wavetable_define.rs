@@ -2,11 +2,10 @@
 //! `@13` で鳴らす（`@wavetable 名前` が `%wt=9 %wt_slot=…` になる）。
 #![cfg(feature = "va")]
 
+use super::util::SR;
 use pikopiko::compiler::include::Files;
 use pikopiko::synth::WavetableSource;
 use pikopiko::CompileOptions;
-
-const SR: u32 = 48_000;
 
 /// `@wave 名前 = …` の行（32 点）。
 fn wave(name: &str, f: impl Fn(usize) -> i32) -> String {

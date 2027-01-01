@@ -2,13 +2,7 @@
 //! エンベロープ・フィルター・LFO はトラックで 1 つを共有する（パラフォニック）。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{render, SR};
 
 /// `from`〜`to` 秒の左チャンネルの、`hz` の成分の大きさ（Goertzel）。
 fn tone_at(pcm: &[[f32; 2]], from: f32, to: f32, hz: f32) -> f32 {

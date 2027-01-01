@@ -1,11 +1,13 @@
 //! リバーブ（センド。`%rev` で送り、`%rev_size`・`%rev_damp`・`%rev_pre`）とシマー（`%shimmer`）。
 //!
-//! 合成の部品 [`Reverb`]（Freeverb 型。ルームとプレート）、ホールの [`Hall`]（`hall.rs`）と [`Shimmer`]（1 オクターブ上へずらすピッチシフター）、
+//! 合成の部品 [`Reverb`]（Freeverb 型。ルームとプレート）、ホールの [`Hall`]（`hall.rs`）と [`Shimmer`]（1 オクターブ上へずらす
+//! ピッチシフター。`shimmer.rs`）、
 //! センドのバスに入れる [`ReverbFx`] を置く。シマーは残響をずらしてリバーブに戻す帰還なので、
 //! リバーブと同じエフェクトの中に持つ（外に分けると 1 サンプルの帰還を外でつなぐことになる）。
 
-use crate::mixer::dsp::{DelayLine, Svf};
+use crate::mixer::dsp::{Allpass, Comb, DelayLine};
 use crate::mixer::fx::send::hall::Hall;
+use crate::mixer::fx::send::shimmer::Shimmer;
 use crate::mixer::fx::send::tail::{Tail, TailWatch};
 use crate::mixer::fx::send::{SendCtx, SendFx};
 use crate::mixer::fx::Params;
@@ -16,36 +18,6 @@ use crate::mixer::param;
 /// 音の力を 1/(1-fb²) 倍にするので、`√(1-fb²)` を掛けて、残響の長さ（`rev_size`）によらず
 /// 1 回りで増えすぎないようにする（増えると自己発振して鳴りやまない。`tests/integration/effects.rs` が見張る）。
 const SHIMMER_GAIN: f32 = 8.0;
-
-/// Freeverb のくし形フィルター。
-struct Comb {
-    line: DelayLine,
-    store: f32,
-}
-
-impl Comb {
-    fn process(&mut self, x: f32, feedback: f32, damp: f32) -> f32 {
-        let n = self.line.len();
-        let out = self.line.tap(n - 1);
-        self.store = out * (1.0 - damp) + self.store * damp;
-        self.line.push(x + self.store * feedback);
-        out
-    }
-}
-
-/// Freeverb のオールパスフィルター。
-struct Allpass {
-    line: DelayLine,
-}
-
-impl Allpass {
-    fn process(&mut self, x: f32) -> f32 {
-        let n = self.line.len();
-        let buf = self.line.tap(n - 1);
-        self.line.push(x + buf * 0.5);
-        buf - x
-    }
-}
 
 /// リバーブの響きの作り（櫛形フィルターとオールパスの遅れ。44.1kHz のときのサンプル数）。
 struct Tuning {
@@ -90,17 +62,12 @@ impl Reverb {
             let combs = tuning
                 .combs
                 .iter()
-                .map(|&t| Comb {
-                    line: DelayLine::new(((t + spread) as f32 * scale) as usize),
-                    store: 0.0,
-                })
+                .map(|&t| Comb::new(((t + spread) as f32 * scale) as usize))
                 .collect();
             let aps = tuning
                 .allpasses
                 .iter()
-                .map(|&t| Allpass {
-                    line: DelayLine::new(((t + spread) as f32 * scale) as usize),
-                })
+                .map(|&t| Allpass::new(((t + spread) as f32 * scale) as usize))
                 .collect();
             (combs, aps)
         };
@@ -147,85 +114,12 @@ impl Reverb {
     pub fn clear(&mut self) {
         for side in 0..2 {
             for c in &mut self.combs[side] {
-                c.line.clear();
-                c.store = 0.0;
+                c.clear();
             }
             for a in &mut self.allpasses[side] {
                 a.line.clear();
             }
         }
-    }
-}
-
-/// シマー用のピッチシフター。入った音を 1 オクターブ上にずらして返す。
-///
-/// 2 つの読み出し位置を、書き込みの 2 倍の速さで窓の中を動かし（遅れが 1 サンプルずつ縮む）、
-/// 三角形の窓で重ねてつなぎ目を消す（位置が飛ぶところで音量が 0 になる）。四則演算だけで、
-/// どの環境でも同じ値になる。ずらした音は低音と高音を削ってから返す（何度も戻すうちに
-/// 低音が濁らず、高音は少しずつ消えていく）。
-pub struct Shimmer {
-    line: DelayLine,
-    /// 窓の長さ（サンプル）。
-    window: f32,
-    phase: f32,
-    hp: Svf,
-    lp: Svf,
-}
-
-impl Shimmer {
-    /// 窓の長さ（秒）。長いほど滑らかだが、ずれた音が遅れて出る。
-    const WINDOW_SECS: f32 = 0.06;
-
-    pub fn new(sample_rate: u32) -> Self {
-        let sr = sample_rate.max(1) as f32;
-        let window = Self::WINDOW_SECS * sr;
-        let mut hp = Svf::default();
-        hp.set(300.0, 1.4, sr);
-        let mut lp = Svf::default();
-        lp.set(7000.0, 1.4, sr);
-        Shimmer {
-            line: DelayLine::new(window as usize + 4),
-            window,
-            phase: 0.0,
-            hp,
-            lp,
-        }
-    }
-
-    pub fn process(&mut self, x: f32) -> f32 {
-        self.line.push(x);
-        let w = self.window;
-        let tri = |p: f32| 1.0 - (2.0 * p - 1.0).abs();
-        let p1 = self.phase;
-        let p2 = if p1 >= 0.5 { p1 - 0.5 } else { p1 + 0.5 };
-        let y = self.line.tap_frac((1.0 - p1) * w) * tri(p1)
-            + self.line.tap_frac((1.0 - p2) * w) * tri(p2);
-        self.phase += 1.0 / w;
-        if self.phase >= 1.0 {
-            self.phase -= 1.0;
-        }
-        let y = self.hp.process(y).hp;
-        self.lp.process(y).lp
-    }
-
-    fn regions(&self, f: &mut dyn FnMut(&[f32])) {
-        f(self.line.raw());
-        f(&[self.hp.max_abs(), self.lp.max_abs()]);
-    }
-
-    pub fn clear(&mut self) {
-        self.line.clear();
-        self.phase = 0.0;
-        self.hp.clear();
-        self.lp.clear();
-    }
-
-    /// 尾を 0 にする。窓の位相は止めない（尾を 0 にしたあとに音が来ても、尾を続けていた場合と
-    /// 同じ位相でずれた音が出る）。
-    fn flush(&mut self) {
-        self.line.clear();
-        self.hp.clear();
-        self.lp.clear();
     }
 }
 

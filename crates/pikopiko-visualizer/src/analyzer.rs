@@ -17,7 +17,7 @@
 //! - 脈動は「低音の強さ」と「ふだんの低音より急に強くなった分」の合成。鳴りっぱなしの低音で
 //!   張り付かず、キックの瞬間に大きく立ち上がり、ゆっくり戻る。
 
-use crate::fft::{fft, hann, twiddles};
+use crate::fft::{hann, RealFft};
 
 /// FFT の窓の長さの既定（2 の冪。[`Config::fft_size`] の既定値）。[`Analyzer::update`] に渡す波形の長さは
 /// [`Analyzer::window_len`]（設定を変えなければこの値）。
@@ -237,6 +237,8 @@ impl Config {
     }
 }
 
+/// The result of one analysis step of the [`Analyzer`].
+///
 /// 1 フレームぶんの分析結果。描く側はこれを読む。
 ///
 /// 0.x の間は、項目が増えることがある（`Frame { .. }` を自分で組み立てる場合は、増えるたびに
@@ -298,6 +300,8 @@ impl Default for Frame<'_> {
     }
 }
 
+/// Analyzes audio frames for visualizers: spectrum, peaks, bass pulse, bands, beat, brightness, flux and chroma. Draws nothing.
+///
 /// 周波数の分析と、バー・脈動・ビートの状態。
 pub struct Analyzer {
     config: Config,
@@ -305,15 +309,18 @@ pub struct Analyzer {
     /// FFT の窓の長さ（[`Config::fft_size`]）。
     n: usize,
     window: Vec<f32>,
-    twiddle: Vec<(f32, f32)>,
+    /// 実数入力の FFT（表と作業用の配列を持つ）。窓をかけた波形から `power` を求める。長さ n の複素 FFT より
+    /// 計算がおよそ半分で、結果は丸めの分だけ違う（`fft` モジュールの説明）。
+    fft: RealFft,
     /// バーごとの FFT のビンの範囲（始め以上、終わり未満）。
     bar_bins: Vec<(usize, usize)>,
     /// バーごとの持ち上げ（dB）。バーの中心の周波数で決める。
     bar_tilt_db: Vec<f32>,
     /// 低・中・高の帯域の状態。
     band: [Band; BANDS],
-    re: Vec<f32>,
-    im: Vec<f32>,
+    /// ビンごとのパワー（`|X[k]|²`、0..=n/2）。バー・重心・音名・帯域が同じ値を何度も求めないよう、
+    /// FFT のあとに 1 回だけ求めて共有する。
+    power: Vec<f32>,
     bars: Vec<f32>,
     peaks: Vec<f32>,
     /// ピークの印が止まってからの経過時間（秒）。
@@ -406,12 +413,11 @@ impl Analyzer {
             sample_rate,
             n,
             window: hann(n),
-            twiddle: twiddles(n),
+            fft: RealFft::new(n),
             bar_bins,
             bar_tilt_db,
             band,
-            re: vec![0.0; n],
-            im: vec![0.0; n],
+            power: vec![0.0; n / 2 + 1],
             bars: vec![0.0; bars],
             peaks: vec![0.0; bars],
             peak_age: vec![0.0; bars],
@@ -600,20 +606,22 @@ impl Analyzer {
     pub fn update(&mut self, samples: &[f32], dt: f32) {
         assert_eq!(samples.len(), self.n, "窓の長さが違う");
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
-        for (i, (&s, &w)) in samples.iter().zip(&self.window).enumerate() {
-            self.re[i] = if s.is_finite() { s * w } else { 0.0 };
-            self.im[i] = 0.0;
-        }
-        fft(&mut self.re, &mut self.im, &self.twiddle);
+        // 窓をかけ（有限でないサンプルは 0）、ビンごとのパワーを求める
+        self.fft.power(samples, &self.window, &mut self.power);
+        // 下の計算は `self` のほかの項目を書き換えるので、表をいったん外に出して読む（最後に戻す。確保はしない）
+        let power = std::mem::take(&mut self.power);
 
         // 0dBFS の正弦波がハン窓で 1.0 になるよう、N/4 で割る
         let norm = 4.0 / self.n as f32;
         let floor = self.config.floor_db;
-        // 大きさ（正規化前）と持ち上げ（dB）から、0〜1 の強さにする
-        let level = |re: f32, im: f32, tilt_db: f32| {
-            let m = (re * re + im * im).sqrt() * norm;
+        // パワー（正規化前の大きさの 2 乗）と持ち上げ（dB）から、0〜1 の強さにする。
+        // パワーについて単調に増える（減らない）ので、範囲の中で一番強いビンはパワーの最大で選べる
+        let level = |p: f32, tilt_db: f32| {
+            let m = p.sqrt() * norm;
             ((20.0 * m.max(1e-9).log10() + tilt_db - floor) / -floor).clamp(0.0, 1.0)
         };
+        // 大きさ（パワーの平方根など）から強さにする。`level(x * x + 0.0 * 0.0, 0.0)` と同じ値
+        let level_of = |x: f32| level(x * x + 0.0 * 0.0, 0.0);
         let up = 1.0 - (-dt / self.config.bar_attack).exp();
         let down = 1.0 - (-dt / self.config.bar_release).exp();
         let hit_k = (-dt / self.config.hit_release).exp();
@@ -626,10 +634,9 @@ impl Analyzer {
             .zip(&self.bar_tilt_db)
             .zip(&mut self.prev_targets)
         {
-            // 範囲の中で一番強いビン（山を見せる）
-            let target = (a..b)
-                .map(|k| level(self.re[k], self.im[k], tilt))
-                .fold(0.0f32, f32::max);
+            // 範囲の中で一番強いビン（山を見せる）。強さはパワーについて単調なので、パワーの最大を
+            // 1 回だけ強さにする（ビンごとに対数を求めるのと同じ値になる）
+            let target = level(power[a..b].iter().copied().fold(0.0f32, f32::max), tilt);
             let rate = if target > *bar { up } else { down };
             *bar += (target - *bar) * rate;
             rise_sum += (target - *prev_target).max(0.0);
@@ -648,12 +655,11 @@ impl Analyzer {
         let bin_hz = self.sample_rate / self.n as f32;
         let (ca, cb) = self.centroid_bins;
         let (mut sum_p, mut sum_fp) = (0.0f32, 0.0f32);
-        for k in ca..cb {
-            let p = self.re[k] * self.re[k] + self.im[k] * self.im[k];
+        for (k, &p) in power.iter().enumerate().take(cb).skip(ca) {
             sum_p += p;
             sum_fp += p * k as f32 * bin_hz;
         }
-        let audible = level((sum_p / (cb - ca) as f32).sqrt(), 0.0, 0.0) > 0.0;
+        let audible = level_of((sum_p / (cb - ca) as f32).sqrt()) > 0.0;
         let centroid_target = if audible && sum_p > 0.0 {
             let span = (self.config.max_hz.min(self.sample_rate * 0.5) / self.config.min_hz)
                 .max(1.0 + f32::EPSILON)
@@ -671,9 +677,9 @@ impl Analyzer {
         // 強さにする（同じ音名の中で一番強い山）
         let mut chroma_target = [0.0f32; PITCH_CLASSES];
         let (la, lb) = self.chroma_bins;
-        let mag = |k: usize| (self.re[k] * self.re[k] + self.im[k] * self.im[k]).sqrt();
-        for k in la..lb {
-            let (m0, m1, m2) = (mag(k - 1), mag(k), mag(k + 1));
+        // ビン k（la..lb）と両隣の 3 つずつを見る（la は 1 以上、lb の次のビンも表の中にある）
+        for (k, w) in (la..).zip(power[la - 1..lb + 1].windows(3)) {
+            let (m0, m1, m2) = (w[0].sqrt(), w[1].sqrt(), w[2].sqrt());
             if m1 <= 0.0 || m1 < m0 || m1 <= m2 {
                 continue;
             }
@@ -686,7 +692,7 @@ impl Analyzer {
             let hz = (k as f32 + delta) * bin_hz;
             let midi = 69.0 + 12.0 * (hz / 440.0).log2();
             let pc = (midi.round() as i32).rem_euclid(PITCH_CLASSES as i32) as usize;
-            let l = level(self.re[k], self.im[k], 0.0);
+            let l = level(w[1], 0.0);
             if l > chroma_target[pc] {
                 chroma_target[pc] = l;
             }
@@ -702,11 +708,8 @@ impl Analyzer {
         let mut raw = [0.0f32; BANDS];
         for (r, b) in raw.iter_mut().zip(&self.band) {
             let (a, e) = b.bins;
-            let power: f32 = (a..e)
-                .map(|k| self.re[k] * self.re[k] + self.im[k] * self.im[k])
-                .sum::<f32>()
-                / (e - a) as f32;
-            *r = level(power.sqrt(), 0.0, 0.0);
+            let mean: f32 = power[a..e].iter().sum::<f32>() / (e - a) as f32;
+            *r = level_of(mean.sqrt());
         }
 
         // 脈動は低音（0 番の帯域）の強さと立ち上がりから
@@ -747,6 +750,7 @@ impl Analyzer {
             b.level += (raw - b.level) * rate;
             b.avg = b.avg * avg_k + raw * (1.0 - avg_k);
         }
+        self.power = power;
     }
 }
 

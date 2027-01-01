@@ -242,6 +242,24 @@ impl SfxParams {
         }
     }
 
+    /// 値の並び（[`id`] の順、[`SfxParams::values`] と同じ形）から作る。範囲の外の値は範囲に丸める。
+    /// 数が [`id::COUNT`] と違えば `None`。
+    ///
+    /// 何のためにあるか：つまみの画面などが値の並びだけを持っているとき、プリセットを作ってから 1 つずつ
+    /// [`SfxParams::set`] せずに、[`crate::synth::sfx::mutate`] などへ渡す値にするため。
+    pub fn from_values(values: &[u16]) -> Option<SfxParams> {
+        if values.len() != id::COUNT {
+            return None;
+        }
+        let mut p = SfxParams {
+            values: [0; id::COUNT],
+        };
+        for (i, &v) in values.iter().enumerate() {
+            p.set(i, u32::from(v));
+        }
+        Some(p)
+    }
+
     /// 名前でパラメータを設定する。名前が無ければ `false`。
     pub fn set_by_name(&mut self, name: &str, v: u32) -> bool {
         match param_index(name) {

@@ -7,6 +7,8 @@
 //!          → サイドチェイン（duck）とパン（モノの成分は等パワー・広がりはバランス。`pan.rs`）→ バス（bus）か全体へ ＋ リバーブ・ディレイ・コーラスへの送り
 //!          →（逆再生リバーブを使う曲では）遅らせて手前に膨らみを足す ＋ 弦の共鳴への送り
 //!          →（出口につないだトラックは）全体へ混ぜずに出口の枠へ（[`TrackMixer::route_out`]。master は掛ける）
+//!          →（音源を組み合わせた曲で、曲全体のミキサーのバスへ送るトラックは）全体へ混ぜずに送りの枠へ
+//!            （[`TrackMixer::route_bus`]。master の前）
 //! 全体：センドの戻りと混ぜる → master（master / 100 × 0.5）→ ショットの音を足す → マスターのチェーン（FxChain::master。
 //!       最後に先読みのリミッター）
 //! ```
@@ -99,6 +101,8 @@ pub(crate) struct TrackMixer {
     duck: f32,
     duck_attack: bool,
     duck_smooth: f32,
+    /// サイドチェインの戻り・沈み・角の丸めの係数の覚え書き（パラメータが変わったときだけ求め直す）。
+    duck_coefs: [dsp::CoefCache; 3],
     /// 値の世代（値が変わるたびに進める。チェーンが係数の計算を飛ばしてよいかの目印）。
     gen: u32,
     sample_rate: u32,
@@ -110,6 +114,10 @@ pub(crate) struct TrackMixer {
     out_slot: Vec<u8>,
     /// 直前の 1 サンプルで出口の枠へ分けた音（[`TrackMixer::outs`]）。
     outs: [[f32; 2]; MAX_OUTS],
+    /// トラックごとのバスへの送りの枠（[`NO_OUT`] なら送らない。[`TrackMixer::route_bus`]）。
+    bus_slot: Vec<u8>,
+    /// 直前の 1 サンプルでバスへの送りの枠へ分けた音（[`TrackMixer::bus_sends`]。全体の音量の前）。
+    bus_sends: [[f32; 2]; BUS_TRACKS],
 }
 
 /// 出口につないでいない印（[`TrackMixer`] の `out_slot`）。
@@ -131,12 +139,15 @@ impl TrackMixer {
             duck: 0.0,
             duck_attack: false,
             duck_smooth: 0.0,
+            duck_coefs: [dsp::CoefCache::NEW; 3],
             gen: 0,
             sample_rate: sr,
             rev_gain: 1.0,
             pans: vec![(8.0, Pan::CENTER); tracks],
             out_slot: vec![NO_OUT; tracks],
             outs: [[0.0; 2]; MAX_OUTS],
+            bus_slot: vec![NO_OUT; tracks],
+            bus_sends: [[0.0; 2]; BUS_TRACKS],
         }
     }
 
@@ -160,6 +171,27 @@ impl TrackMixer {
     /// 直前の `process` で出口の枠へ分けた音（`[枠]`、分けていない枠は 0）。
     pub(crate) fn outs(&self) -> &[[f32; 2]] {
         &self.outs
+    }
+
+    /// トラック `track` の音を、全体へ混ぜずにバスへの送りの枠 `slot`（0〜31）へ分ける（`None` で全体へ戻す。
+    /// `Synth::route_bus`）。受け付けたら `true`。分けるのは出口（[`TrackMixer::route_out`]）と同じトラックの音だが、
+    /// 全体の音量（`master`）を掛ける前の音。音源を組み合わせた曲で、曲全体のミキサーのバスへ送るため。
+    /// 出口とバスへの送りの両方をつないだトラックは、バスへの送りを先にする。
+    pub(crate) fn route_bus(&mut self, track: usize, slot: Option<u8>) -> bool {
+        let Some(s) = self.bus_slot.get_mut(track) else {
+            return false;
+        };
+        match slot {
+            Some(k) if (k as usize) < BUS_TRACKS => *s = k,
+            Some(_) => return false,
+            None => *s = NO_OUT,
+        }
+        true
+    }
+
+    /// 直前の `process` でバスへの送りの枠へ分けた音（`[枠]`、分けていない枠は 0）。
+    pub(crate) fn bus_sends(&self) -> &[[f32; 2]] {
+        &self.bus_sends
     }
 
     /// リバーブへの送りに倍率 `gain` を掛ける。`%rev` の値はそのままで、戻りの大きさだけを変える。
@@ -192,6 +224,7 @@ impl TrackMixer {
         self.limiter.clear();
         self.bus_in.fill([0.0; 2]);
         self.outs = [[0.0; 2]; MAX_OUTS];
+        self.bus_sends = [[0.0; 2]; BUS_TRACKS];
         self.input = [0.0; 2];
         self.duck = 0.0;
         self.duck_attack = false;
@@ -241,11 +274,46 @@ impl TrackMixer {
         self.fx.iter().map(|f| f.buffer_bytes()).sum()
     }
 
+    /// トラック `i` は、入力が 0 のあいだ [`TrackMixer::process_awake`] で飛ばしても、混ぜた音も状態も
+    /// 1 ビットも変わらないか。`params` はトラックの値の並び。
+    ///
+    /// 何のためにあるか：トラックの多い曲では、ほとんどのトラックが休んでいる時間が長い。その分の計算を省く。
+    /// 余韻が聞こえないほど小さくなったかは見ず、飛ばしても厳密に同じになる場合だけ `true` にする：
+    ///
+    /// - かかっているエフェクトが 1 つもない（入力の 0 がそのまま出て、進む状態もない）
+    /// - 逆再生リバーブの遅延線がない（入力が 0 でも時刻を進める）
+    /// - 弦の共鳴へ送らない（音が 0 でも、応える弦の表は渡す）
+    ///
+    /// 呼ぶ側は、入力が左右とも 0・エフェクトや送りへの揺れがない・音の頭がないことを確かめる。
+    /// 値（[`TrackMixer::touch`]）が変わったら聞き直す。
+    pub(crate) fn can_sleep(&self, i: usize, params: &[u32]) -> bool {
+        i < BUS_TRACKS
+            && self.rrev.is_none()
+            && params[param::RESO as usize] == 0
+            && self.fx[i].is_bypassed(self.gen, self.sample_rate as f32)
+    }
+
+    /// 1 サンプル分を混ぜる（眠らせるトラックなし。[`TrackMixer::process_awake`]）。
+    #[inline(always)]
+    pub(crate) fn process<'a>(
+        &mut self,
+        strip: impl FnMut(usize) -> Option<Strip<'a>>,
+        synth: &[u32],
+        audible: u32,
+        bpm: f32,
+    ) -> [f32; 2] {
+        self.process_awake(0, strip, synth, audible, bpm)
+    }
+
     /// 1 サンプル分を混ぜる。`strip(i)` はトラック `i` の入力（`None` のトラックはミキサーを通さない。`va` の層の
     /// トラックなど）。`synth` は音源全体の値の並び。`audible` のビットが立っていないトラックは、チェーンまで
     /// 通して状態を進めるが鳴らさない。`bpm` はディレイの間隔に使う。
-    pub(crate) fn process<'a>(
+    ///
+    /// `asleep` のビットが立っているトラックは、バスで音が届いていなければ `strip` も呼ばずに飛ばす。
+    /// [`TrackMixer::can_sleep`] の条件を満たすトラックだけを立てる。
+    pub(crate) fn process_awake<'a>(
         &mut self,
+        asleep: u32,
         mut strip: impl FnMut(usize) -> Option<Strip<'a>>,
         synth: &[u32],
         audible: u32,
@@ -253,19 +321,20 @@ impl TrackMixer {
     ) -> [f32; 2] {
         let sr = self.sample_rate as f32;
         let sp = |i: usize| synth[i] as f32;
-        let duck_k = dsp::coef(sp(param::DUCK_RELEASE as usize) * 0.01 / 3.0, sr);
+        let [rel_c, atk_c, smooth_c] = &mut self.duck_coefs;
+        let duck_k = rel_c.get(sp(param::DUCK_RELEASE as usize) * 0.01 / 3.0, sr);
         // 沈む速さ(秒)。速すぎると、音量の急な変化が歪みのように聞こえる
         let duck_attack = sp(param::DUCK_ATTACK as usize) / 1000.0;
         if self.duck_attack {
             // キックの直後は、短い時間で沈める
-            self.duck += (1.0 - self.duck) * dsp::coef(duck_attack, sr);
+            self.duck += (1.0 - self.duck) * atk_c.get(duck_attack, sr);
             if self.duck > 0.99 {
                 self.duck_attack = false;
             }
         }
         // 沈み終わりと戻り始めの角を丸める(折れ曲がる所で音量が急に変わらないように)
         self.duck_smooth +=
-            (self.duck - self.duck_smooth) * dsp::coef(duck_attack * DUCK_SMOOTH_RATIO, sr);
+            (self.duck - self.duck_smooth) * smooth_c.get(duck_attack * DUCK_SMOOTH_RATIO, sr);
         let n = self.fx.len();
         let mut dry = [0.0f32; 2];
         let (mut rev_in, mut dly_in, mut cho_in) = (0.0f32, 0.0f32, 0.0f32);
@@ -273,7 +342,11 @@ impl TrackMixer {
         let mut res_free = 0u128;
         self.bus_in.fill([0.0; 2]);
         self.outs = [[0.0; 2]; MAX_OUTS];
+        self.bus_sends = [[0.0; 2]; BUS_TRACKS];
         for i in 0..n {
+            if i < BUS_TRACKS && asleep & (1 << i) != 0 && self.bus_in[i] == [0.0; 2] {
+                continue;
+            }
             let Some(s) = strip(i) else {
                 continue;
             };
@@ -369,16 +442,24 @@ impl TrackMixer {
                 res_in += mono * reso / 100.0;
                 res_free |= s.reso_free;
             }
-            match self.out_slot[i] {
-                NO_OUT => {
-                    dry[0] += frame[0];
-                    dry[1] += frame[1];
-                }
-                k => {
-                    // 出口につないだトラック：全体へは混ぜず、出口の枠へ
-                    let o = &mut self.outs[k as usize];
-                    o[0] += frame[0];
-                    o[1] += frame[1];
+            let bus = self.bus_slot[i];
+            if bus != NO_OUT {
+                // 曲全体のミキサーのバスへ：全体へは混ぜず、全体の音量の前の音を送りの枠へ
+                let o = &mut self.bus_sends[bus as usize];
+                o[0] += frame[0];
+                o[1] += frame[1];
+            } else {
+                match self.out_slot[i] {
+                    NO_OUT => {
+                        dry[0] += frame[0];
+                        dry[1] += frame[1];
+                    }
+                    k => {
+                        // 出口につないだトラック：全体へは混ぜず、出口の枠へ
+                        let o = &mut self.outs[k as usize];
+                        o[0] += frame[0];
+                        o[1] += frame[1];
+                    }
                 }
             }
             rev_in += frame[2];
@@ -387,6 +468,15 @@ impl TrackMixer {
         }
         if !self.duck_attack {
             self.duck -= self.duck * duck_k;
+        }
+        if let Some(b) = &mut self.rrev {
+            if b.holds_back() {
+                // 逆再生リバーブの遅れを増やした分の間は、後段を進めない（`RrevBank::holds_back`）。
+                // ショットは遅延線に入れておく
+                b.input(core::mem::take(&mut self.input));
+                b.tick();
+                return [0.0; 2];
+            }
         }
         let params = Params::new(synth).with_gen(self.gen);
         let returns = self.sends.process(

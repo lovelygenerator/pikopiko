@@ -1,0 +1,9 @@
+; SN76489 の音色集：ギター（#include "@psg/guitar"）。トラック A〜C の矩形波。o3 前後のリフで使う
+@env psg_guitar = 15 14 * 13 / 10:3 7:4 4:6 2:8 1:8
+@vib psg_guitar = 30 55 15
+$psg_guitar = @0 @env psg_guitar @vib psg_guitar @arp off @detune off
+@env psg_power_guitar = 15 * 14 / 10:3 6:4 3:6 1:8
+@arp psg_power_guitar = * 0 7 12
+$psg_power_guitar = @0 @env psg_power_guitar @vib off @arp psg_power_guitar @detune off
+@env psg_mute_guitar = 15 11 8 6 4 3 2 1 0
+$psg_mute_guitar = @0 @env psg_mute_guitar @vib off @arp off @detune off

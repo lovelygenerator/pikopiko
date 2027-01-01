@@ -3,13 +3,7 @@
 //! それぞれが期待どおりに効くことを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{max_diff, render, SR};
 
 fn energy(pcm: &[[f32; 2]], from: f32, to: f32) -> f32 {
     let a = (from * SR as f32) as usize;
@@ -26,13 +20,6 @@ fn brightness(pcm: &[[f32; 2]]) -> f32 {
         .map(|w| (w[1][0] - w[0][0]).powi(2) + (w[1][1] - w[0][1]).powi(2))
         .sum();
     (diff / energy(pcm, 0.0, 100.0).max(1e-9)).sqrt()
-}
-
-fn max_diff(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
-    a.iter()
-        .zip(b)
-        .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
-        .fold(0.0, f32::max)
 }
 
 fn song(extra: &str) -> String {

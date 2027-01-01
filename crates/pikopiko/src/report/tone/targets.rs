@@ -39,6 +39,9 @@ pub enum Category {
     Perc,
     /// 金管（トランペット・ホルン・トロンボーン・セクション）。o4 の旋律で測る。
     Brass,
+    /// 笛・リード（ティンホイッスル・パイプ・アコーディオンなど）。o5 の旋律で測る。笛はほぼ純音なので
+    /// 倍音の多さの下限は置かない。
+    Wind,
 }
 
 /// 測る数値の名前（目安の規則と、外れた項目で使う）。
@@ -48,6 +51,8 @@ pub enum Category {
 #[non_exhaustive]
 pub enum Metric {
     LoudDb,
+    /// 聞こえる大きさ（音量の目安はこれで見る）。
+    Lufs,
     PeakDb,
     AttackMs,
     Sustain,
@@ -64,6 +69,7 @@ impl Metric {
     pub const fn name(self) -> &'static str {
         match self {
             Metric::LoudDb => "loud_db",
+            Metric::Lufs => "lufs",
             Metric::PeakDb => "peak_db",
             Metric::AttackMs => "attack_ms",
             Metric::Sustain => "sustain",
@@ -80,6 +86,7 @@ impl Metric {
     pub fn value(self, m: &ToneMetrics) -> Option<f32> {
         Some(match self {
             Metric::LoudDb => m.loud_db,
+            Metric::Lufs => m.lufs,
             Metric::PeakDb => m.peak_db,
             Metric::AttackMs => m.attack_ms as f32,
             Metric::Sustain => m.sustain,
@@ -137,7 +144,7 @@ pub struct Deviation {
 }
 
 /// 全部の種類（一覧の順）。
-pub const ALL: [Category; 18] = [
+pub const ALL: [Category; 19] = [
     Category::Lead,
     Category::Pluck,
     Category::Pad,
@@ -156,10 +163,18 @@ pub const ALL: [Category; 18] = [
     Category::Fx,
     Category::Perc,
     Category::Brass,
+    Category::Wind,
 ];
 
 /// どの種類にもかかる目安：最大値は -1dB 以下（重ねたときの余裕）。
 const PEAK: Rule = rule(Metric::PeakDb, None, Some(-1.0));
+
+/// 旋律を弾く種類（リード・声・弦・ギター・金管・笛・ベル・鍵盤）の聞こえる大きさ（LUFS）。
+/// 旋律を別の種類の音色に差し替えても、`v` を書き直さずに済むように 1 つの値にする。
+const MELODY_LUFS: f32 = -12.0;
+/// 旋律の後ろで鳴らす種類（プラック・パッド・和音）の聞こえる大きさ（LUFS）。旋律より 3dB 小さくして、
+/// 同じ `v` で重ねたときに旋律が前に出るようにする。
+const BACKING_LUFS: f32 = -15.0;
 
 impl Category {
     /// 名前（`lead` など。JSON・CLI・MCP で使う）。
@@ -183,6 +198,7 @@ impl Category {
             Category::Fx => "fx",
             Category::Perc => "perc",
             Category::Brass => "brass",
+            Category::Wind => "wind",
         }
     }
 
@@ -230,18 +246,20 @@ impl Category {
             Category::Perc => "o2 l4 d d < a > d16",
             // o4 の金管らしい跳躍の旋律。最後の音を伸ばして、伸びと余韻を測る
             Category::Brass => "o4 l8 c e g > c4 < g4 e2",
+            // o5 の旋律（リードと同じ）。最後の音を伸ばして、伸びと余韻を測る
+            Category::Wind => "o5 l8 c d e g a4 g4 e2",
         }
     }
 
     /// 試聴フレーズの最後の音（`harm` の基音、Hz）。ドラムは `None`。
     pub const fn fundamental_hz(self) -> Option<f64> {
         match self {
-            Category::Lead | Category::Vocal => Some(659.255), // e5
-            Category::Strings | Category::Brass => Some(329.628), // e4
-            Category::Guitar => Some(164.814),                 // e3
+            Category::Lead | Category::Vocal | Category::Wind => Some(659.255), // e5
+            Category::Strings | Category::Brass => Some(329.628),               // e4
+            Category::Guitar => Some(164.814),                                  // e3
             Category::Pluck | Category::Bell | Category::Keys => Some(523.251), // c5
-            Category::Pad | Category::Chord | Category::Fx => Some(261.626), // c4
-            Category::Bass => Some(65.406),                    // c2
+            Category::Pad | Category::Chord | Category::Fx => Some(261.626),    // c4
+            Category::Bass => Some(65.406),                                     // c2
             Category::Kick
             | Category::Snare
             | Category::Hat
@@ -254,10 +272,11 @@ impl Category {
     /// 目安（叩き台）。どれにも最大値 -1dB 以下が付く。
     pub fn rules(self) -> Vec<Rule> {
         use Metric::*;
-        let loud = |c: f32, w: f32| rule(LoudDb, Some(c - w), Some(c + w));
+        // 音量は、曲での役目が同じ種類どうしを同じ値にする（[`MELODY_LUFS`]・[`BACKING_LUFS`]）
+        let loud = |c: f32, w: f32| rule(Lufs, Some(c - w), Some(c + w));
         let mut r = match self {
             Category::Lead => vec![
-                loud(-15.0, 3.0),
+                loud(MELODY_LUFS, 3.0),
                 rule(AttackMs, None, Some(400.0)),
                 rule(Sustain, Some(0.4), None),
                 rule(TailS, Some(0.5), Some(1.5)),
@@ -265,36 +284,36 @@ impl Category {
                 rule(Harm, Some(1.4), None),
             ],
             Category::Pluck => vec![
-                loud(-18.0, 3.0),
+                loud(BACKING_LUFS, 3.0),
                 rule(AttackMs, None, Some(20.0)),
                 rule(Sustain, None, Some(0.2)),
                 rule(TailS, None, Some(0.8)),
                 rule(MonoLossDb, Some(-1.5), None),
             ],
             Category::Pad => vec![
-                loud(-18.0, 3.0),
+                loud(BACKING_LUFS, 3.0),
                 rule(AttackMs, Some(200.0), None),
                 rule(Sustain, Some(0.4), None),
                 rule(TailS, Some(0.8), None),
                 rule(MonoLossDb, Some(-1.5), None),
             ],
-            Category::Chord => vec![loud(-18.0, 3.0), rule(MonoLossDb, Some(-1.5), None)],
+            Category::Chord => vec![loud(BACKING_LUFS, 3.0), rule(MonoLossDb, Some(-1.5), None)],
             Category::Bell => vec![
-                loud(-16.0, 3.0),
+                loud(MELODY_LUFS, 3.0),
                 rule(AttackMs, None, Some(20.0)),
                 // 長く響くベルもあるので、プラックより少し緩い
                 rule(Sustain, None, Some(0.3)),
             ],
-            Category::Keys => vec![loud(-16.0, 3.0), rule(AttackMs, None, Some(30.0))],
-            Category::Vocal => vec![loud(-15.0, 3.0)],
+            Category::Keys => vec![loud(MELODY_LUFS, 3.0), rule(AttackMs, None, Some(30.0))],
+            Category::Vocal => vec![loud(MELODY_LUFS, 3.0)],
             // 弓で弾くので立ち上がりはゆっくりでよく、倍音の多さも楽器で大きく違うので置かない
             Category::Strings => vec![
-                loud(-15.0, 3.0),
+                loud(MELODY_LUFS, 3.0),
                 rule(Sustain, Some(0.3), None),
                 rule(TailS, Some(0.3), Some(1.5)),
             ],
             // 歪ませた音は伸び続けるので、音量だけを見る
-            Category::Guitar => vec![loud(-15.0, 3.0)],
+            Category::Guitar => vec![loud(MELODY_LUFS, 3.0)],
             Category::Bass => vec![
                 loud(-10.0, 3.0),
                 rule(TailS, None, Some(0.3)),
@@ -302,33 +321,40 @@ impl Category {
                 rule(Width, None, Some(0.05)),
             ],
             Category::Kick => vec![
-                loud(-12.0, 3.0),
+                loud(-11.0, 3.0),
                 rule(AttackMs, None, Some(30.0)),
                 rule(Low, Some(0.5), None),
             ],
-            Category::Snare => vec![loud(-18.0, 3.0), rule(AttackMs, None, Some(30.0))],
+            Category::Snare => vec![loud(-14.5, 3.0), rule(AttackMs, None, Some(30.0))],
             Category::Hat => vec![
-                loud(-24.0, 3.0),
+                loud(-17.5, 3.0),
                 rule(AttackMs, None, Some(10.0)),
                 rule(High, Some(0.8), None),
             ],
             Category::Crash => vec![
-                loud(-24.0, 3.0),
+                loud(-17.5, 3.0),
                 rule(AttackMs, None, Some(10.0)),
                 rule(TailS, Some(0.8), None),
                 rule(High, Some(0.8), None),
             ],
-            Category::Tom => vec![loud(-16.0, 3.0), rule(AttackMs, None, Some(30.0))],
-            Category::Fx => vec![loud(-20.0, 6.0)],
+            Category::Tom => vec![loud(-15.5, 3.0), rule(AttackMs, None, Some(30.0))],
+            Category::Fx => vec![loud(-15.5, 6.0)],
             // 吹いて伸ばすので伸びがある。ブラッシー（`brass`）は吹き切ってから明るく大きくなる
             // （ふくらむ）ので、立ち上がりの上限は置かない
             Category::Brass => vec![
-                loud(-15.0, 3.0),
+                loud(MELODY_LUFS, 3.0),
+                rule(Sustain, Some(0.4), None),
+                rule(TailS, Some(0.1), Some(1.5)),
+            ],
+            // 息・ふいごで伸ばすので伸びがある。笛は息の立ち上がり、蛇腹はふいごのふくらみがあるので
+            // 立ち上がりの上限は置かない。笛はほぼ純音なので倍音の下限も置かない
+            Category::Wind => vec![
+                loud(MELODY_LUFS, 3.0),
                 rule(Sustain, Some(0.4), None),
                 rule(TailS, Some(0.1), Some(1.5)),
             ],
             Category::Perc => vec![
-                loud(-16.0, 3.0),
+                loud(-15.5, 3.0),
                 rule(AttackMs, None, Some(30.0)),
                 rule(TailS, Some(0.5), None),
             ],
@@ -337,13 +363,13 @@ impl Category {
         r
     }
 
-    /// 目安の音量の真ん中（dB）。
-    pub fn target_loud_db(self) -> f32 {
+    /// 目安の音量（聞こえる大きさ、LUFS）の真ん中。
+    pub fn target_lufs(self) -> f32 {
         self.rules()
             .iter()
-            .find(|r| r.metric == Metric::LoudDb)
+            .find(|r| r.metric == Metric::Lufs)
             .and_then(|r| Some((r.min? + r.max?) / 2.0))
-            .unwrap_or(-18.0)
+            .unwrap_or(BACKING_LUFS)
     }
 
     /// 測った数値を目安と比べ、外れた項目を返す（値のない `harm` は比べない）。

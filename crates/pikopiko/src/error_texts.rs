@@ -46,7 +46,8 @@ fn encode_samples() -> Vec<crate::export::binary::EncodeError> {
             | E::TooManyDuties(_)
             | E::TooManyFmPatches(_)
             | E::SynthName(_)
-            | E::PcmBankTooLarge(_) => {}
+            | E::PcmBankTooLarge(_)
+            | E::SynthBus => {}
         }
     }
     let v = vec![
@@ -65,6 +66,7 @@ fn encode_samples() -> Vec<crate::export::binary::EncodeError> {
         E::TooManyFmPatches(300),
         E::SynthName("x".into()),
         E::PcmBankTooLarge(2_000_000),
+        E::SynthBus,
     ];
     v.iter().for_each(witness);
     v
@@ -153,10 +155,14 @@ fn output_errors_have_texts() {
     use cpal::ErrorKind as K;
     fn witness(e: &E) {
         match e {
-            E::NoDevice | E::UnsupportedFormat(_) | E::Backend(_) => {}
+            E::NoDevice | E::DeviceNotFound(_) | E::UnsupportedFormat(_) | E::Backend(_) => {}
         }
     }
-    let mut v = vec![E::NoDevice, E::UnsupportedFormat(cpal::SampleFormat::U8)];
+    let mut v = vec![
+        E::NoDevice,
+        E::DeviceNotFound("USB".into()),
+        E::UnsupportedFormat(cpal::SampleFormat::U8),
+    ];
     for k in [
         K::DeviceBusy,
         K::DeviceChanged,
@@ -306,6 +312,41 @@ fn vocoder_errors_have_texts() {
         }
     }
     let v = [E::OutOfRange("x")];
+    v.iter().for_each(witness);
+    assert_texts(&v);
+}
+
+#[test]
+fn note_edit_errors_have_texts() {
+    use crate::composer::edit::NoteEditError as E;
+    fn witness(e: &E) {
+        match e {
+            E::Invalid(_)
+            | E::NotFound
+            | E::InLoop
+            | E::InMacro
+            | E::Included
+            | E::Grouped
+            | E::Tied
+            | E::NoRest
+            | E::BadLength
+            | E::OutOfRange
+            | E::Unresolved => {}
+        }
+    }
+    let v = vec![
+        E::Invalid(Vec::new()),
+        E::NotFound,
+        E::InLoop,
+        E::InMacro,
+        E::Included,
+        E::Grouped,
+        E::Tied,
+        E::NoRest,
+        E::BadLength,
+        E::OutOfRange,
+        E::Unresolved,
+    ];
     v.iter().for_each(witness);
     assert_texts(&v);
 }

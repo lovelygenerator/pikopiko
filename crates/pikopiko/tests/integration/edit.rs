@@ -1,6 +1,6 @@
 //! 作曲支援のテキスト操作（移調・鍵盤入力の文字列）とプリセット。
 
-use pikopiko::composer::edit::{note_text, transpose, Transposed};
+use pikopiko::composer::edit::{note_text, transpose, transpose_tracks, Transposed};
 use pikopiko::composer::presets::{self, PresetKind, PRESETS};
 use pikopiko::{CompileOptions, Dialect, EventKind, Song};
 
@@ -103,6 +103,24 @@ fn 全体の移調で音の高さだけがずれる() {
             t.text
         );
     }
+}
+
+#[test]
+fn 選んだトラックだけを移調する() {
+    let src = "$m = c d\nA o4 l8 c e g $m\nB o2 c4 g4\nA b\nC @1 c c c";
+    let t = transpose_tracks(src, &["A", "B"], 1, &opts()).unwrap();
+    // A は 2 行とも、B も変わる。C（ドラムなど）とマクロの定義は変わらない
+    assert_eq!(
+        t.text,
+        "$m = c d\nA o4 l8 c+ f g+ $m\nB o2 c+4 g+4\nA >c<\nC @1 c c c"
+    );
+    assert_eq!(t.notes, 6);
+    assert_eq!(t.skipped_macro_refs.len(), 1);
+    // 曲にないトラックは何もしない、0 半音ならそのまま
+    assert_eq!(transpose_tracks(src, &["Z"], 3, &opts()).unwrap().text, src);
+    assert_eq!(transpose_tracks(src, &["A"], 0, &opts()).unwrap().text, src);
+    // 音域の外に出るなら診断
+    assert!(transpose_tracks("A o9 b", &["A"], 12, &opts()).is_err());
 }
 
 #[test]
@@ -444,4 +462,272 @@ fn octave_at_finds_the_end_of_multiline_loops() {
     // 入れ子のループ
     assert_eq!(oct("A o2 [[>]2 c]2 |"), Some(6));
     assert_eq!(oct("A o2 [[>]2 c |]2"), Some(4));
+}
+
+mod note_edits {
+    use pikopiko::composer::edit::{
+        delete_note, insert_note, notes, set_note_length, set_note_pitch, NoteEditError,
+    };
+    use pikopiko::{CompileOptions, PPQ};
+
+    const Q: u64 = PPQ as u64; // 4 分音符
+    const E: u64 = Q / 2; // 8 分音符
+    const SRC: &str = "$v = v10\n$m = c8 d8\nA o4 l8 c d4 r2 [e f]2 $v g r4 c&c\nB r1 a $m";
+
+    fn opts() -> CompileOptions<'static> {
+        CompileOptions::default()
+    }
+
+    fn span_of(src: &str, track: &str, tick: u64) -> pikopiko::Span {
+        notes(src, &opts())
+            .into_iter()
+            .find(|n| n.track_name == track && n.tick == tick)
+            .unwrap()
+            .span
+    }
+
+    #[test]
+    fn lists_notes_with_editable_flag() {
+        let ns = notes(SRC, &opts());
+        let a: Vec<_> = ns
+            .iter()
+            .filter(|n| n.track_name == "A")
+            .map(|n| (n.tick, n.key, n.editable))
+            .collect();
+        assert_eq!(
+            a,
+            [
+                (0, 60, true),
+                (E, 62, true),
+                (E * 7, 64, false),
+                (E * 8, 65, false),
+                (E * 9, 64, false),
+                (E * 10, 65, false),
+                (E * 11, 67, true),
+                (E * 14, 60, true),
+            ]
+        );
+        // マクロの中の音符は書き換えられない
+        assert!(ns
+            .iter()
+            .filter(|n| n.track_name == "B" && n.key != 69)
+            .all(|n| !n.editable));
+        assert_eq!(ns[0].ticks, E);
+    }
+
+    #[test]
+    fn length_changes_keep_the_following_notes_in_place() {
+        let d = span_of(SRC, "A", E);
+        let o = opts();
+        // 伸ばすと後ろの休符を縮める、休符を使い切ると消す
+        assert_eq!(
+            set_note_length(SRC, d, Q * 2, &o).unwrap(),
+            SRC.replace("d4 r2", "d2 r4")
+        );
+        assert_eq!(
+            set_note_length(SRC, d, Q * 3, &o).unwrap(),
+            SRC.replace("d4 r2", "d2.")
+        );
+        // 縮めると後ろに休符を足す
+        assert_eq!(
+            set_note_length(SRC, d, E, &o).unwrap(),
+            SRC.replace("d4 r2", "d8 r8 r2")
+        );
+        // 音長で書けない長さは表記上の tick で書く
+        assert_eq!(
+            set_note_length(SRC, d, 21 * 100, &o).unwrap(),
+            SRC.replace("d4 r2", "d%100 r%380 r2")
+        );
+        // 後ろに休符がない・足りない
+        let c = span_of(SRC, "A", 0);
+        assert_eq!(set_note_length(SRC, c, Q, &o), Err(NoteEditError::NoRest));
+        assert_eq!(
+            set_note_length(SRC, d, Q * 4, &o),
+            Err(NoteEditError::NoRest)
+        );
+        assert_eq!(
+            set_note_length(SRC, d, 0, &o),
+            Err(NoteEditError::BadLength)
+        );
+        assert_eq!(
+            set_note_length(SRC, d, 7, &o),
+            Err(NoteEditError::BadLength)
+        );
+    }
+
+    #[test]
+    fn delete_turns_the_note_into_a_rest() {
+        let o = opts();
+        let d = span_of(SRC, "A", E);
+        assert_eq!(
+            delete_note(SRC, d, &o).unwrap(),
+            SRC.replace("d4 r2", "r4 r2")
+        );
+        assert_eq!(
+            delete_note("A c d+8. e", span_of("A c d+8. e", "A", Q), &o).unwrap(),
+            "A c r8. e"
+        );
+    }
+
+    #[test]
+    fn refuses_with_reasons() {
+        let o = opts();
+        assert_eq!(
+            delete_note(SRC, span_of(SRC, "A", E * 7), &o),
+            Err(NoteEditError::InLoop)
+        );
+        assert_eq!(
+            delete_note(SRC, span_of(SRC, "B", Q * 5), &o),
+            Err(NoteEditError::InMacro)
+        );
+        assert_eq!(
+            delete_note(SRC, span_of(SRC, "A", E * 14), &o),
+            Err(NoteEditError::Tied)
+        );
+        assert_eq!(
+            set_note_length(SRC, span_of(SRC, "A", E * 14), Q, &o),
+            Err(NoteEditError::Tied)
+        );
+        let roll = "A e1:8";
+        assert_eq!(
+            delete_note(roll, span_of(roll, "A", 0), &o),
+            Err(NoteEditError::Grouped)
+        );
+        assert!(matches!(
+            delete_note("A c x", pikopiko::Span::default(), &o),
+            Err(NoteEditError::Invalid(_))
+        ));
+        assert_eq!(
+            insert_note(SRC, "Z", 0, 60, Q, &o),
+            Err(NoteEditError::NotFound)
+        );
+        assert_eq!(
+            insert_note(SRC, "A", 0, 60, Q, &o),
+            Err(NoteEditError::NoRest)
+        );
+    }
+
+    #[test]
+    fn pitch_changes_keep_the_length_and_restore_the_octave() {
+        let o = opts();
+        let d = span_of(SRC, "A", E);
+        // 同じオクターブの中は音名だけ
+        assert_eq!(
+            set_note_pitch(SRC, d, 65, &o).unwrap(),
+            SRC.replace("c d4 r2", "c f4 r2")
+        );
+        assert_eq!(
+            set_note_pitch(SRC, d, 63, &o).unwrap(),
+            SRC.replace("c d4 r2", "c d+4 r2")
+        );
+        // オクターブをまたぐときは前で変えて後ろで戻す
+        assert_eq!(
+            set_note_pitch(SRC, d, 74, &o).unwrap(),
+            SRC.replace("c d4 r2", "c >d4< r2")
+        );
+        assert_eq!(
+            set_note_pitch(SRC, d, 50, &o).unwrap(),
+            SRC.replace("c d4 r2", "c <d4> r2")
+        );
+        assert_eq!(
+            set_note_pitch(SRC, d, 98, &o).unwrap(),
+            SRC.replace("c d4 r2", "c o7d4 o4 r2")
+        );
+        // 同じ高さなら変えない
+        assert_eq!(set_note_pitch(SRC, d, 62, &o).unwrap(), SRC);
+        // `^` で伸ばした音は、伸ばした分の後ろで戻す
+        let ext = "A o4 c4^8 d";
+        assert_eq!(
+            set_note_pitch(ext, span_of(ext, "A", 0), 72, &o).unwrap(),
+            "A o4 >c4^8< d"
+        );
+        // 移調 `k` があれば、書く高さから引く
+        let k = "A k2 c4 d";
+        assert_eq!(
+            set_note_pitch(k, span_of(k, "A", 0), 64, &o).unwrap(),
+            "A k2 d4 d"
+        );
+        // 繰り返し・マクロ・`&` の中は断る
+        assert_eq!(
+            set_note_pitch(SRC, span_of(SRC, "A", E * 7), 60, &o),
+            Err(NoteEditError::InLoop)
+        );
+        assert_eq!(
+            set_note_pitch(SRC, span_of(SRC, "B", Q * 5), 60, &o),
+            Err(NoteEditError::InMacro)
+        );
+        assert_eq!(
+            set_note_pitch(SRC, span_of(SRC, "A", E * 14), 62, &o),
+            Err(NoteEditError::Tied)
+        );
+        assert_eq!(
+            set_note_pitch(SRC, d, 200, &o),
+            Err(NoteEditError::OutOfRange)
+        );
+    }
+
+    #[test]
+    fn insert_splits_a_rest_and_restores_the_octave() {
+        let o = opts();
+        // 休符の頭・中・終わり
+        assert_eq!(
+            insert_note(SRC, "A", E * 3, 72, E, &o).unwrap(),
+            SRC.replace("d4 r2", "d4 >c8< r4.")
+        );
+        assert_eq!(
+            insert_note(SRC, "A", E * 4, 84, E, &o).unwrap(),
+            SRC.replace("d4 r2", "d4 r8 o6c8 o4 r4")
+        );
+        assert_eq!(
+            insert_note(SRC, "B", Q, 40, Q * 3, &o).unwrap(),
+            SRC.replace("B r1", "B r4 o2e2. o4")
+        );
+        // 移調 `k` があれば、書く高さから引く
+        let k = "A k2 c r2.";
+        assert_eq!(insert_note(k, "A", Q, 64, Q, &o).unwrap(), "A k2 c d4 r2");
+        // 繰り返しの後ろの休符も、繰り返しの長さを数えて割れる
+        assert_eq!(
+            insert_note(SRC, "A", E * 12, 72, E, &o).unwrap(),
+            SRC.replace("g r4", "g >c8< r8")
+        );
+        // 置いた結果を一覧で読める
+        let t = insert_note(SRC, "B", 0, 60, 21 * 100, &o).unwrap();
+        assert!(notes(&t, &o)
+            .iter()
+            .any(|n| n.track_name == "B" && n.tick == 0 && n.key == 60 && n.editable));
+    }
+}
+
+/// 取扱説明書（`docs/guide/12-editors.md`）の音符の書き換えの例。
+#[test]
+fn note_edit_guide_example() {
+    use pikopiko::composer::edit::{
+        delete_note, insert_note, notes, set_note_length, set_note_pitch, NoteEditError,
+    };
+    use pikopiko::{CompileOptions, PPQ};
+    let src = "A o4 l8 c d4 r2 [e f]2";
+    let opts = CompileOptions::default();
+    let list = notes(src, &opts);
+    let d = &list[1];
+    assert_eq!((d.tick, d.key, d.editable), (PPQ as u64 / 2, 62, true));
+    assert_eq!(
+        set_note_length(src, d.span, PPQ as u64 * 2, &opts).unwrap(),
+        "A o4 l8 c d2 r4 [e f]2"
+    );
+    assert_eq!(
+        set_note_pitch(src, d.span, 74, &opts).unwrap(),
+        "A o4 l8 c >d4< r2 [e f]2"
+    );
+    assert_eq!(
+        delete_note(src, d.span, &opts).unwrap(),
+        "A o4 l8 c r4 r2 [e f]2"
+    );
+    assert_eq!(
+        insert_note(src, "A", PPQ as u64 * 3 / 2, 72, PPQ as u64 / 2, &opts).unwrap(),
+        "A o4 l8 c d4 >c8< r4. [e f]2"
+    );
+    assert_eq!(
+        delete_note(src, list[2].span, &opts),
+        Err(NoteEditError::InLoop)
+    );
 }

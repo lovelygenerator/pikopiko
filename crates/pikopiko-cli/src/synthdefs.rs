@@ -163,6 +163,23 @@ pub fn register_all(args: &[String], env: Option<&std::ffi::OsStr>) -> Result<()
     Ok(())
 }
 
+/// Registers the definition files from `--synth-def` and `PIKOPIKO_SYNTHS`, with a localized error.
+///
+/// `--synth-def` の指定 `args` と環境変数 `PIKOPIKO_SYNTHS` の定義ファイルを [`register_all`] で
+/// 登録する。読めなければ、`prefix`（`cli-err-synthdef-` など）に誤りのキーを続けた表示の言語の文。
+/// 3 つの実行ファイルが、環境変数の読み方と文の作り方を同じにするための口。
+pub fn register_from_env(
+    args: &[String],
+    texts: &crate::text::Texts,
+    prefix: &str,
+) -> Result<(), String> {
+    let env = std::env::var_os("PIKOPIKO_SYNTHS");
+    register_all(args, env.as_deref()).map_err(|e| {
+        let (key, vals) = e.parts(|io| texts.io_error(io), |d| texts.error(d));
+        texts.tr_parts(prefix, key, &vals)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -94,6 +94,7 @@ mod short {
 
 mod audition;
 mod compare;
+mod loudness;
 mod metrics;
 mod similar;
 mod targets;

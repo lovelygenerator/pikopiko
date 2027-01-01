@@ -2,8 +2,8 @@
 
 use crate::compiler::ast::{
     Ast, ChordNote, DetuneDef, DetuneStep, EnvelopeDef, EnvelopeStep, FmDef, LayerDef, Length,
-    MacroDef, Node, Pitch, ShotDef, SynthDirective, Track, TrackRange, VibratoDef, WaveDef,
-    WavetableDef,
+    MacroDef, Node, OrnamentKind, Pitch, ShotDef, SynthDirective, Track, TrackRange, UntilBar,
+    VibratoDef, WaveDef, WavetableDef,
 };
 use crate::compiler::diagnostic::{codes, term, DiagArg, Diagnostic, Message, Span};
 use crate::compiler::dialect::Dialect;
@@ -16,6 +16,7 @@ use pikopiko_runtime::defaults::MAX_TEMPO_MILLI;
 
 // 構文解析の部品。字句解析・行ごとの振り分け・定義の読み込み・音符・本文の項目・各定義・`#` の指示に分け、
 // 名前はこのファイルの `use` を通して共有する（どれも `parser` の中だけで使う）。
+mod calls;
 mod directive;
 mod effects;
 mod envelope;
@@ -29,6 +30,7 @@ mod shot;
 mod wave;
 mod wavetable;
 
+use calls::*;
 use directive::*;
 use effects::*;
 use envelope::*;
@@ -79,7 +81,8 @@ pub fn parse_root(
             &mut diags,
         );
     }
-    let (mut ast, d) = parse_impl(src, dialect, Mode::Main, &mut inc, defs);
+    let (mut ast, calls, d) = parse_impl(src, dialect, Mode::Main, &mut inc, defs);
+    ast.expansions = calls.expansions;
     diags.extend(d);
     ast.sources = inc.sources;
     fill_files(&mut diags, &ast.sources);
@@ -92,6 +95,11 @@ pub(crate) fn fill_files(diags: &mut [Diagnostic], sources: &[String]) {
     for d in diags {
         if d.file.is_none() && d.span.source > 0 {
             d.file = sources.get(d.span.source as usize - 1).cloned();
+        }
+        if let Some(call) = &mut d.call {
+            if call.file.is_none() && call.span.source > 0 {
+                call.file = sources.get(call.span.source as usize - 1).cloned();
+            }
         }
     }
 }
@@ -111,6 +119,8 @@ struct Includes<'a> {
 #[derive(Default)]
 struct Defs {
     macros: Vec<MacroDef>,
+    /// 引数つきマクロの定義と、当てはめた結果。
+    calls: Calls,
     envelopes: Vec<EnvelopeDef>,
     vibratos: Vec<VibratoDef>,
     detunes: Vec<DetuneDef>,
@@ -121,6 +131,9 @@ struct Defs {
     wavetable_defs: Vec<WavetableDef>,
     shots: Vec<ShotDef>,
     layers: Vec<LayerDef>,
+    /// 読み込んだものに書いてあった組み込みの録音（`#sample 0 "@pcm/kick"`）。本文の `#sample` が同じ
+    /// スロットに書いてあれば、本文のほうを使う（書いた順によらない。`LineReader::finish`）。
+    samples: Vec<crate::synth::SampleAsset>,
 }
 
 /// 曲の本文か、読み込んだもの（定義だけを書ける）か。
@@ -133,13 +146,14 @@ enum Mode {
 /// 曲の本文か読み込んだものを構文解析する。`seed` はそれまでに読んだ定義。
 ///
 /// 行ごとの振り分けと字句の収集は `LineReader`（`lines.rs`）、構文解析は全部の行を読んだあと。
+/// 引数つきマクロの定義と当てはめた結果は、読み込む側へ引き継ぐために分けて返す。
 fn parse_impl(
     src: &str,
     dialect: &Dialect,
     mode: Mode,
     inc: &mut Includes<'_>,
     seed: Defs,
-) -> (Ast, Vec<Diagnostic>) {
+) -> (Ast, Calls, Vec<Diagnostic>) {
     let mut reader = LineReader::new(*dialect, mode, seed);
     for (ln, raw) in src.lines().enumerate() {
         reader.line(ln as u32 + 1, raw, inc);
@@ -152,15 +166,23 @@ struct Parser<'a> {
     pos: usize,
     dialect: Dialect,
     diags: &'a mut Vec<Diagnostic>,
+    /// 引数つきマクロの定義と、当てはめた結果。
+    calls: &'a mut Calls,
 }
 
 impl<'a> Parser<'a> {
-    fn new(toks: &'a [Tok], dialect: &Dialect, diags: &'a mut Vec<Diagnostic>) -> Self {
+    fn new(
+        toks: &'a [Tok],
+        dialect: &Dialect,
+        diags: &'a mut Vec<Diagnostic>,
+        calls: &'a mut Calls,
+    ) -> Self {
         Parser {
             toks,
             pos: 0,
             dialect: *dialect,
             diags,
+            calls,
         }
     }
 
@@ -310,10 +332,15 @@ impl<'a> Parser<'a> {
         Some((v, sp))
     }
 
-    /// 閉じていない和音。同じ行の残りは読み飛ばす（中途半端な続きから誤りを重ねて出さない）。
-    fn unclosed_chord(&mut self, open: Span) -> Node {
+    /// 今読んだばかりの字句の行（[`Tok::row`]）。
+    fn row(&self) -> u32 {
+        self.toks[self.pos - 1].row
+    }
+
+    /// 閉じていない和音。同じ行（`row`）の残りは読み飛ばす（中途半端な続きから誤りを重ねて出さない）。
+    fn unclosed_chord(&mut self, open: Span, row: u32) -> Node {
         self.err(codes::BAD_CHORD, open, msg!("E0226-unclosed"));
-        while self.peek().is_some_and(|t| t.span.line == open.line) {
+        while self.peek().is_some_and(|t| t.row == row) {
             self.pos += 1;
         }
         Node::Error { span: open }

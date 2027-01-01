@@ -39,6 +39,14 @@ impl Span {
         self.source == 0
     }
 
+    /// 曲の本文の位置（`source` = 0）なら `source` の中の位置にする。もう印の付いた位置（入れ子の
+    /// `#include`）は変えない。
+    pub(crate) fn set_source(&mut self, source: u16) {
+        if self.source == 0 {
+            self.source = source;
+        }
+    }
+
     /// `self` の先頭から `end` の末尾までを覆う範囲（同じ行のときだけ意味を持つ）。
     pub fn to(self, end: Span) -> Span {
         if end.line != self.line || end.col + end.len < self.col {
@@ -187,8 +195,9 @@ pub fn lookup(lang: &str, key: &str) -> Option<&'static [crate::text::Seg]> {
     crate::text::find(crate::text_table::CATALOGS, lang, key)
 }
 
-/// 値の場所のない文。
-fn plain(segs: &[crate::text::Seg]) -> String {
+/// 値の場所のない文（言葉・ホバーの文など、値を入れずにそのまま出す文）を文字列にする。値の場所が
+/// あれば空にする（使う側は値のない文だけを渡す）。診断の文・`lang` の Fluent の包み・ホバーが共有する。
+pub(crate) fn plain(segs: &[crate::text::Seg]) -> String {
     let mut out = String::new();
     let _ = crate::text::write_segs(&mut out, segs, &mut |_, _| Ok(()));
     out
@@ -306,6 +315,8 @@ macro_rules! msg {
     };
 }
 
+/// One diagnostic (error or warning) with its code, position and message. A code never changes meaning (see the diagnostic table in the grammar specification).
+///
 /// 1件の診断。`code` は一度付けたら意味を変えない（`docs/spec.md` の診断コード表を参照）。
 ///
 /// 文（メッセージ）は持たず、`key`（文の型の名前）と `args`（値）から、出すときに言語を選んで
@@ -333,6 +344,52 @@ pub struct Diagnostic {
     /// キーのない診断の文（[`Message::text`]）。キーのある診断では `None`。JSON には出さない
     /// （`message` に入る）。
     pub text: Option<String>,
+    /// 引数つきマクロの本文の誤りで、その本文を呼んだ所。本文の誤りは引数によって変わるので、文の後ろに
+    /// 添える。JSON では `None` のときキーを出さない。
+    pub call: Option<CallSite>,
+}
+
+/// Where a macro with arguments was called, for a diagnostic inside its body.
+///
+/// 引数つきマクロを呼んだ所（[`Diagnostic::call`]）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
+pub struct CallSite {
+    /// 呼んだマクロの名前。
+    pub name: String,
+    pub span: Span,
+    /// 読み込んだもの（`#include`）の中で呼んだなら、その名前。
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub file: Option<String>,
+}
+
+impl CallSite {
+    pub(crate) fn new(name: &str, span: Span) -> Self {
+        CallSite {
+            name: name.to_string(),
+            span,
+            file: None,
+        }
+    }
+
+    /// 文の後ろに添える注記。
+    fn note(&self, lang: &str) -> String {
+        let key = match self.file {
+            Some(_) => "note-called-from-file",
+            None => "note-called-from",
+        };
+        let Some(segs) = lookup(lang, key) else {
+            return String::new();
+        };
+        let mut out = String::new();
+        let _ = crate::text::write_segs(&mut out, segs, &mut |var, w| match var {
+            "name" => w.write_str(&self.name),
+            "line" => write!(w, "{}", self.span.line),
+            _ => w.write_str(self.file.as_deref().unwrap_or("")),
+        });
+        out
+    }
 }
 
 impl Diagnostic {
@@ -361,12 +418,21 @@ impl Diagnostic {
             key: m.key,
             args: m.args,
             text: m.text,
+            call: None,
         }
     }
 
     pub fn with_suggestion(mut self, s: impl Into<String>) -> Self {
         self.suggestion = Some(s.into());
         self
+    }
+
+    /// 引数つきマクロの呼び出し `site` の中で見つかった診断に、呼んだ所を付ける。呼び出しの行そのものを
+    /// 指す診断（引数の誤り）には要らない。入れ子の呼び出しでは、いちばん外側（曲に書いた所）が残る。
+    pub(crate) fn called_from(&mut self, site: &CallSite) {
+        if (self.span.source, self.span.line) != (site.span.source, site.span.line) {
+            self.call = Some(site.clone());
+        }
     }
 
     pub fn is_error(&self) -> bool {
@@ -380,12 +446,14 @@ impl Diagnostic {
     }
 
     /// `other` と同じ報告の繰り返しか（ループやマクロの中で同じ所を何度も通ったときに、1 回にまとめる判定）。
-    /// コードと位置が同じなら繰り返し。ただし小節の確認（W0113）は、マクロの中の `@bar` を使った
-    /// トラックごとに知らせる（どのトラックでずれたかが要る）ので、文の値（トラックの名前など）まで同じときだけ。
+    /// コードと位置が同じなら繰り返し。ただし小節の確認（W0113）と小節で書くくり返し（E0426）は、マクロの中の
+    /// `@bar`・`]:17` を使ったトラックごとに知らせる（どのトラックでずれたかが要る）ので、文の値（トラックの
+    /// 名前など）まで同じときだけ。
     pub fn is_repeat_of(&self, other: &Diagnostic) -> bool {
         self.code == other.code
             && self.span == other.span
-            && (self.code != codes::NOT_AT_BAR || self.args == other.args)
+            && (!matches!(self.code, codes::NOT_AT_BAR | codes::UNREACHABLE_BAR)
+                || self.args == other.args)
     }
 
     /// `lang` の文。表にない言語は基準の英語。キーのない診断は `text` の文のまま。
@@ -399,15 +467,18 @@ impl Diagnostic {
         lang: &str,
         term: &mut dyn FnMut(&str) -> Option<String>,
     ) -> String {
-        if !self.key.is_empty() {
-            if let Some(s) = render_message(lang, self.key, &self.args, term) {
-                return s;
-            }
+        let rendered = (!self.key.is_empty())
+            .then(|| render_message(lang, self.key, &self.args, term))
+            .flatten();
+        let mut message = match (rendered, &self.text) {
+            (Some(s), _) => s,
+            (None, Some(t)) => t.clone(),
+            (None, None) => self.key.to_string(),
+        };
+        if let Some(call) = &self.call {
+            message.push_str(&call.note(lang));
         }
-        match &self.text {
-            Some(t) => t.clone(),
-            None => self.key.to_string(),
-        }
+        message
     }
 
     /// `lang` の言語で出すための包み。`Display`（`error[E0104] 1:4: …`）と JSON（`serde` 機能）の
@@ -502,6 +573,9 @@ impl serde::Serialize for InLang<'_> {
         if !d.args.is_empty() {
             m.serialize_entry("args", &Args(&d.args))?;
         }
+        if let Some(call) = &d.call {
+            m.serialize_entry("call", call)?;
+        }
         m.end()
     }
 }
@@ -553,6 +627,9 @@ pub mod codes {
     pub const BAD_LAYER: &str = "E0232";
     pub const BAD_ROLL: &str = "E0233";
     pub const BAD_BUS: &str = "E0234";
+    pub const BAD_LYRICS: &str = "E0235";
+    pub const BAD_ORNAMENT: &str = "E0236";
+    pub const BAD_MACRO_ARGS: &str = "E0237";
     pub const DUPLICATE_MARKER: &str = "E0413";
     pub const MARKER_IN_LOOP: &str = "E0414";
     pub const UNDEFINED_SHOT: &str = "E0415";
@@ -565,6 +642,8 @@ pub mod codes {
     pub const UNDEFINED_BUS: &str = "E0422";
     pub const BUS_CYCLE: &str = "E0423";
     pub const BAD_OUT: &str = "E0424";
+    pub const MACRO_ARG_COUNT: &str = "E0425";
+    pub const UNREACHABLE_BAR: &str = "E0426";
     pub const INCLUDE_FAILED: &str = "E0601";
     pub const INCLUDE_CYCLE: &str = "E0602";
     pub const BAD_INCLUDED_CONTENT: &str = "E0603";
@@ -593,6 +672,7 @@ pub mod codes {
     pub const TONE_UNAVAILABLE: &str = "E0505";
     pub const CHORD_OVER_POLYPHONY: &str = "E0506";
     pub const BAD_SYNTH_RANGE: &str = "E0507";
+    pub const SYNTH_CANNOT_SING: &str = "E0508";
     pub const UNUSED_MACRO: &str = "W0101";
     pub const IGNORED_DIRECTIVE: &str = "W0102";
     pub const LOOP_POINT_AT_END: &str = "W0103";
@@ -617,6 +697,8 @@ pub mod codes {
     pub const BINARY_NO_MIXER: &str = "W0122";
     pub const FM_FEEDBACK_NOISE: &str = "W0123";
     pub const PEAK_CLIPPING: &str = "W0124";
+    pub const LYRICS_MISMATCH: &str = "W0125";
+    pub const REVERSE_REVERB_WITHOUT_LEAD: &str = "W0126";
     pub const KEY_OUTSIDE_SYNTH: &str = "W0501";
 
     /// 定義済みのすべてのコード。
@@ -658,6 +740,9 @@ pub mod codes {
         BAD_LAYER,
         BAD_ROLL,
         BAD_BUS,
+        BAD_LYRICS,
+        BAD_ORNAMENT,
+        BAD_MACRO_ARGS,
         DUPLICATE_MARKER,
         MARKER_IN_LOOP,
         UNDEFINED_SHOT,
@@ -670,6 +755,8 @@ pub mod codes {
         UNDEFINED_BUS,
         BUS_CYCLE,
         BAD_OUT,
+        MACRO_ARG_COUNT,
+        UNREACHABLE_BAR,
         INCLUDE_FAILED,
         INCLUDE_CYCLE,
         BAD_INCLUDED_CONTENT,
@@ -698,6 +785,7 @@ pub mod codes {
         TONE_UNAVAILABLE,
         CHORD_OVER_POLYPHONY,
         BAD_SYNTH_RANGE,
+        SYNTH_CANNOT_SING,
         UNUSED_MACRO,
         IGNORED_DIRECTIVE,
         LOOP_POINT_AT_END,
@@ -722,6 +810,8 @@ pub mod codes {
         BINARY_NO_MIXER,
         FM_FEEDBACK_NOISE,
         PEAK_CLIPPING,
+        LYRICS_MISMATCH,
+        REVERSE_REVERB_WITHOUT_LEAD,
         KEY_OUTSIDE_SYNTH,
     ];
 }

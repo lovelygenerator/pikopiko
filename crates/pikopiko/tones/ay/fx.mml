@@ -1,0 +1,10 @@
+; AY / YM の音色集：効果音（#include "@ay/fx"）。長い音で鳴らす展開の効果音
+@env ay_siren = 15
+@vib ay_siren = 0 6 200
+$ay_siren = @0 @env ay_siren @vib ay_siren @arp off @detune off
+@env ay_riser = 8:20 10:20 12:20 14:20 * 15
+@detune ay_riser = -2400:10 -2100:10 -1800:10 -1500:10 -1200:10 -900:10 -600:10 -300:10 0
+$ay_riser = @0 @env ay_riser @vib off @arp off @detune ay_riser
+@env ay_alarm = * 15:6 12:6
+@arp ay_alarm = * 0:6 7:6
+$ay_alarm = @0 @env ay_alarm @vib off @arp ay_alarm @detune off

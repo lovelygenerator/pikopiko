@@ -1,5 +1,13 @@
 //! # pikopiko-visualizer
 //!
+//! ## Overview (English)
+//!
+//! Display-free calculations for audio visualizers: it turns waveforms and peaks into numbers that
+//! the drawing side can use as is (spectrum bars and peaks, bass pulse, bands, beats, brightness,
+//! chroma, stereo, loudness, level meters, oscilloscope triggering). It has no shapes, colors or
+//! coordinates and depends on no UI library. The documentation below is written in Japanese; the
+//! main items start with an English summary.
+//!
 //! オーディオビジュアライザーの**画面を持たない計算**。波形やピークを受け取り、描画する側が
 //! そのまま使える数値にする。図形・色・座標は持たない（見た目は使う側のアプリが決める）。
 //! UI のライブラリにも依存せず、`pikopiko` 本体も `mixer` 機能を入れたときだけ使う。

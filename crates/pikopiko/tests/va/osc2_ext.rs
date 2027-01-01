@@ -3,13 +3,7 @@
 //! 既定値では音が変わらないこと、それぞれが期待どおりの形で効くことを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{max_diff, render};
 
 fn rms(pcm: &[[f32; 2]]) -> f32 {
     let sum: f32 = pcm.iter().map(|f| f[0] * f[0] + f[1] * f[1]).sum();
@@ -27,13 +21,6 @@ fn brightness(pcm: &[[f32; 2]]) -> f32 {
         })
         .sum();
     (diff / (2 * pcm.len().max(2)) as f32).sqrt() / rms(pcm).max(1e-9)
-}
-
-fn max_diff(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
-    a.iter()
-        .zip(b)
-        .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
-        .fold(0.0, f32::max)
 }
 
 const BASE: &str = "#synth va\nA t120 @1 %osc2=1 %osc2_mix=70";

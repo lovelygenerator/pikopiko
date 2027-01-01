@@ -5,13 +5,7 @@
 //! - `ord_*`：トラックのエフェクトの順番を MML から変える。既定値では今の順と同じ音。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{render, SR};
 
 /// 区間（秒）の RMS（左）。
 fn rms(x: &[[f32; 2]], from: f32, to: f32) -> f64 {

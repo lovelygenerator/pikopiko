@@ -2,3 +2,8 @@
 ; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
 @fm fm4_tom = 0 3 / 31 14  0 12 15 30  0  1  0  0 / 31 16  0 12 15 40  0  1  0  0 / 31 14  0 12 15 32  0  1  0  0 / 31  9  0  9 15  0  0  3  0  0
 $fm4_tom = @fm fm4_tom @vib off @arp off @detune off
+@fm fm4_low_tom = 0 2 / 31 12  0 11 15 32  0  1  0  0 / 31 14  0 11 15 42  0  1  0  0 / 31 12  0 11 15 34  0  1  0  0 / 31  8  0  8 15  0  0  2  0  0
+$fm4_low_tom = @fm fm4_low_tom @vib off @arp off @detune off
+@fm fm4_drop_tom = 0 4 / 31 16  0 12 15 28  0  1  0  0 / 31 18  0 12 15 38  0  1  0  0 / 31 16  0 12 15 30  0  1  0  0 / 31  9  0  9 15  0  0  3  0  0
+@detune fm4_drop_tom = 1900 1400 1000 700 500 300 200 100 0
+$fm4_drop_tom = @fm fm4_drop_tom @vib off @arp off @detune fm4_drop_tom

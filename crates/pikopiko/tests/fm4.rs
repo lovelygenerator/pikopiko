@@ -2,28 +2,23 @@
 //! 確保しないこと、PSG との組み合わせ。
 #![cfg(feature = "fm4")]
 
+#[path = "support/sound_hash.rs"]
+mod sound_hash;
+use sound_hash::hash;
+#[path = "support/chip.rs"]
+mod chip;
+use chip::{codes, compile, render};
 use std::sync::Arc;
 
 use pikopiko::export::binary::encode;
 use pikopiko::synth::fm4::{fm4_config, Fm4Synth};
-use pikopiko::synth::{compile as compile_all, player};
-use pikopiko::{Song, Synth};
+use pikopiko::synth::player;
+use pikopiko::Synth;
 use pikopiko_runtime::binary::Sequencer;
 use pikopiko_runtime::kit::testing::{allocations, Counting};
 
 #[global_allocator]
 static A: Counting = Counting;
-
-fn codes(src: &str) -> Vec<&'static str> {
-    compile_all(src).1.iter().map(|d| d.code).collect()
-}
-
-fn compile(src: &str) -> Result<Song, Vec<&'static str>> {
-    match compile_all(src) {
-        (Some(song), _) => Ok(song),
-        (None, d) => Err(d.iter().map(|d| d.code).collect()),
-    }
-}
 
 #[test]
 fn synth_directive_options_and_limits() {
@@ -59,20 +54,6 @@ fn pitch_is_quantized_by_the_f_number() {
     assert_ne!(slow.fnum_block(440.0), (f4, b4));
 }
 
-/// 2 秒分を鳴らし、サンプルのビット列を FNV-1a でまとめる。
-fn hash(pcm: &[[f32; 2]]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for f in pcm {
-        for s in f {
-            for b in s.to_bits().to_le_bytes() {
-                h ^= b as u64;
-                h = h.wrapping_mul(0x0000_0100_0000_01b3);
-            }
-        }
-    }
-    h
-}
-
 /// 内蔵の音色を全部使う曲（6 トラック、和音の代わりに分散させる）。
 const SONG: &str = "#synth fm4
 A t150 o5 l8 @1 [c e g >c<]4
@@ -82,17 +63,6 @@ D t150 o6 l4 @4 %pan=12 [c r g r]2
 E t150 o4 l1 @5 c @6 e
 F t150 o5 l16 @7 v12 [c d e g]8
 ";
-
-fn render(song: &Arc<Song>, rate: u32) -> Vec<[f32; 2]> {
-    let mut p = player(song.clone(), rate);
-    let mut out = Vec::new();
-    let mut buf = [[0.0f32; 2]; 512];
-    while !p.is_finished() && out.len() < rate as usize * 20 {
-        p.render(&mut buf);
-        out.extend_from_slice(&buf);
-    }
-    out
-}
 
 #[test]
 fn same_samples_on_every_machine() {
@@ -312,6 +282,41 @@ fn lfo_and_bits_through_the_binary() {
     let song = compile(src).unwrap();
     let plain = compile("#synth fm4\nA t140 o5 l4 @6 c e g\nB @5 o4 l2 c e").unwrap();
     let rate = 22_050;
+    assert_ne!(
+        render(&Arc::new(song.clone()), rate),
+        render(&Arc::new(plain), rate)
+    );
+    let bin = encode(&song).unwrap();
+    let mut seq = Sequencer::<6>::new(&bin, rate).unwrap();
+    let mut p = player(Arc::new(song.clone()), rate);
+    let mut synth = Fm4Synth::new(fm4_config(song.primary_synth()), rate, song.tracks.len());
+    let mut i = 0;
+    while !p.is_finished() {
+        let mut want = [[0.0f32; 2]; 1];
+        p.render(&mut want);
+        seq.step(&mut synth);
+        assert_eq!(synth.next(u32::MAX), want[0], "フレーム {i}");
+        i += 1;
+    }
+}
+
+/// SSG-EG（`%ssg1`〜）とオペレーターごとの音程のずれ（`%sd1`〜）：範囲の検査、音が変わること、
+/// 効かせない値は書かないのと同じ音、イベント列バイナリでも `Player` と同じ音。
+#[test]
+fn ssg_eg_and_operator_detune_through_the_binary() {
+    assert_eq!(codes("#synth fm4\nA %ssg1=16 c"), ["E0301"]);
+    assert_eq!(codes("#synth fm4\nA %sd4=4801 c"), ["E0301"]);
+    let rate = 22_050;
+    let plain = compile("#synth fm4\nA t140 o5 l4 @4 c e g\nB @1 o4 l2 c e").unwrap();
+    let off =
+        compile("#synth fm4\nA t140 %ssg4=7 %sd1=2400 o5 l4 @4 c e g\nB @1 o4 l2 c e").unwrap();
+    assert_eq!(
+        render(&Arc::new(off), rate),
+        render(&Arc::new(plain.clone()), rate)
+    );
+    let src =
+        "#synth fm4\nA t140 %ssg4=10 %ssg2=10 o5 l4 @4 c e g\nB %sd2=2407 %sd1=3100 @1 o4 l2 c e";
+    let song = compile(src).unwrap();
     assert_ne!(
         render(&Arc::new(song.clone()), rate),
         render(&Arc::new(plain), rate)

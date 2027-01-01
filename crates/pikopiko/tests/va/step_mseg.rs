@@ -2,13 +2,7 @@
 //! 使わなければ音が変わらないこと、拍に合って動くこと、形どおりに効くことを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{max_diff, render, SR};
 
 fn rms(pcm: &[[f32; 2]], from: f32, to: f32) -> f32 {
     let a = (from * SR as f32) as usize;
@@ -18,13 +12,6 @@ fn rms(pcm: &[[f32; 2]], from: f32, to: f32) -> f32 {
         return 0.0;
     }
     (s.iter().map(|f| f[0] * f[0] + f[1] * f[1]).sum::<f32>() / (2 * s.len()) as f32).sqrt()
-}
-
-fn max_diff(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
-    a.iter()
-        .zip(b)
-        .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
-        .fold(0.0, f32::max)
 }
 
 /// 120BPM で 1 つ 16 分音符 4 個（= 0.5 秒）の 4 ステップ [100, 0, 100, 0] を音量へ向ける（トランスゲート）。

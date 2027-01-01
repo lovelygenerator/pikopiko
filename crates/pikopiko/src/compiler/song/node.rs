@@ -5,18 +5,29 @@
 //! 対になる）。
 
 use super::*;
+use crate::compiler::diagnostic::CallSite;
 
 impl<'a> Expander<'a> {
+    fn recursive_macro(&mut self, name: &str, span: Span) {
+        self.diags.push(Diagnostic::error(
+            codes::RECURSIVE_MACRO,
+            span,
+            msg!("E0402-recursive", name = name),
+        ));
+    }
+
     pub(super) fn node(&mut self, n: &Node, st: &mut State) {
         // `&` の直後に来てよいのは音符と和音だけ。和音の後の `&` の次は和音だけ（和音を伸ばすのは `^`）
         if let Some(tie) = st.tie_open {
             let ok = match n {
-                Node::Chord { .. } | Node::MacroRef { .. } => true,
-                Node::Note { .. } => !st.tie_from_chord,
+                Node::Chord { .. } | Node::MacroRef { .. } | Node::MacroCall { .. } => true,
+                Node::Note { .. } | Node::Ornament { .. } => !st.tie_from_chord,
                 _ => false,
             };
             if !ok {
-                let msg = if st.tie_from_chord && matches!(n, Node::Note { .. }) {
+                let msg = if st.tie_from_chord
+                    && matches!(n, Node::Note { .. } | Node::Ornament { .. })
+                {
                     msg!("E0210-chord-to-note")
                 } else {
                     msg!("E0210-no-note-after-tie")
@@ -28,55 +39,9 @@ impl<'a> Expander<'a> {
         }
         match n {
             Node::Note { pitch, len, span } => {
-                let key = (st.octave + 1) * 12 + pitch.semitone() + st.transpose;
+                let key = st.key_of(pitch, 0);
                 let dur = self.ticks(len, st.len_ticks, *span);
-                if !(0..=127).contains(&key) {
-                    self.diags.push(Diagnostic::error(
-                        codes::KEY_OUT_OF_RANGE,
-                        *span,
-                        msg!("E0304-range", key = key),
-                    ));
-                    self.flush(st);
-                    st.tick += dur;
-                    st.last_extendable = Extendable::Note;
-                    return;
-                }
-                let key = key as u8;
-                if key < self.key_range.0 || key > self.key_range.1 {
-                    self.diags.push(Diagnostic::warning(
-                        codes::KEY_OUTSIDE_SYNTH,
-                        *span,
-                        msg!(
-                            "W0501-outside",
-                            synth = self.spec.name,
-                            note = crate::report::info::key_name(key),
-                            low = crate::report::info::key_name(self.key_range.0),
-                            high = crate::report::info::key_name(self.key_range.1)
-                        ),
-                    ));
-                }
-                let tied = st.tie_open.take().is_some();
-                match (&mut st.pending, tied) {
-                    (Some(p), true) if p.key == key => {
-                        p.seg_len += dur;
-                    }
-                    (Some(_), true) => {
-                        // 違う高さへのタイ：切らずに音だけ変える（レガート）
-                        let start = st.tick;
-                        st.pending = Some(Pending::new(start, dur, key, st));
-                        let vel = st.vol;
-                        self.push(st, start, EventKind::NoteOn { key, vel }, *span);
-                    }
-                    _ => {
-                        self.flush(st);
-                        let start = st.tick;
-                        st.pending = Some(Pending::new(start, dur, key, st));
-                        let vel = st.vol;
-                        self.push(st, start, EventKind::NoteOn { key, vel }, *span);
-                    }
-                }
-                st.tick += dur;
-                st.last_extendable = Extendable::Note;
+                self.sound_key(key, dur, *span, st);
             }
             Node::Portamento {
                 from,
@@ -86,7 +51,7 @@ impl<'a> Expander<'a> {
                 span,
             } => {
                 let dur = self.ticks(len, st.len_ticks, *span);
-                let key1 = (st.octave + 1) * 12 + from.semitone() + st.transpose;
+                let key1 = st.key_of(from, 0);
                 let oct2 = st.octave + *shift as i32;
                 if !(0..=9).contains(&oct2) {
                     self.diags.push(Diagnostic::error(
@@ -99,7 +64,7 @@ impl<'a> Expander<'a> {
                     st.last_extendable = Extendable::Porta;
                     return;
                 }
-                let key2 = (oct2 + 1) * 12 + to.semitone() + st.transpose;
+                let key2 = st.key_of(to, *shift);
                 st.octave = oct2;
                 if !(0..=127).contains(&key1) || !(0..=127).contains(&key2) {
                     let bad = if (0..=127).contains(&key1) {
@@ -118,19 +83,7 @@ impl<'a> Expander<'a> {
                     return;
                 }
                 for key in [key1 as u8, key2 as u8] {
-                    if key < self.key_range.0 || key > self.key_range.1 {
-                        self.diags.push(Diagnostic::warning(
-                            codes::KEY_OUTSIDE_SYNTH,
-                            *span,
-                            msg!(
-                                "W0501-outside",
-                                synth = self.spec.name,
-                                note = crate::report::info::key_name(key),
-                                low = crate::report::info::key_name(self.key_range.0),
-                                high = crate::report::info::key_name(self.key_range.1)
-                            ),
-                        ));
-                    }
+                    self.warn_outside_synth(key, *span);
                 }
                 self.flush(st);
                 let start = st.tick;
@@ -157,6 +110,16 @@ impl<'a> Expander<'a> {
                 target,
                 span,
             } => self.roll(note, div, *target, *span, st),
+            Node::Ornament {
+                note,
+                graces,
+                kind,
+                span,
+            } => self.ornament(note, graces, *kind, *span, st),
+            Node::GraceLength { len, span } => {
+                st.grace_ticks = self.ticks(len, st.len_ticks, *span) as u32;
+                st.last_extendable = Extendable::None;
+            }
             Node::Rest { len, span } => {
                 self.flush(st);
                 st.tick += self.ticks(len, st.len_ticks, *span);
@@ -505,6 +468,12 @@ impl<'a> Expander<'a> {
             Node::Loop {
                 body,
                 break_at,
+                until: Some(until),
+                ..
+            } => self.loop_until(body, *break_at, until, st),
+            Node::Loop {
+                body,
+                break_at,
                 count,
                 ..
             } => {
@@ -542,18 +511,38 @@ impl<'a> Expander<'a> {
                     return;
                 };
                 self.used[idx] = true;
-                if self.stack.contains(&idx) {
-                    self.diags.push(Diagnostic::error(
-                        codes::RECURSIVE_MACRO,
-                        *span,
-                        msg!("E0402-recursive", name = name),
-                    ));
+                // 引数つきマクロへのこの形の参照は、自分自身を呼んだときだけ（当てはめても終わらないので、
+                // 構文解析が中身を展開しない）
+                if self.stack.contains(&idx) || !self.ast.macros[idx].params.is_empty() {
+                    self.recursive_macro(name, *span);
                     return;
                 }
                 self.stack.push(idx);
                 let nodes = &self.ast.macros[idx].nodes;
                 self.seq(nodes, st);
                 self.stack.pop();
+            }
+            Node::MacroCall { name, index, span } => {
+                let ast = self.ast;
+                let (Some(idx), Some(body)) = (
+                    ast.macros.iter().position(|m| &m.name == name),
+                    ast.expansions.get(*index as usize),
+                ) else {
+                    return;
+                };
+                self.used[idx] = true;
+                if self.stack.contains(&idx) {
+                    self.recursive_macro(name, *span);
+                    return;
+                }
+                self.stack.push(idx);
+                let before = self.diags.len();
+                self.seq(&body.nodes, st);
+                self.stack.pop();
+                let site = CallSite::new(name, *span);
+                self.diags[before..]
+                    .iter_mut()
+                    .for_each(|d| d.called_from(&site));
             }
             Node::LoopPoint { span } => {
                 st.last_extendable = Extendable::None;
@@ -569,111 +558,82 @@ impl<'a> Expander<'a> {
             }
             Node::Envelope { name, span } => {
                 st.last_extendable = Extendable::None;
-                let Some(di) = self.ast.envelopes.iter().position(|e| &e.name == name) else {
+                let ast = self.ast;
+                // 音量のエンベロープは E0409 ではなく E0407（コードを分けてある）
+                let Some(di) = find_def(&ast.envelopes, name) else {
                     let mut d = Diagnostic::error(
                         codes::UNDEFINED_ENVELOPE,
                         *span,
                         msg!("E0407-undefined", name = name),
                     );
-                    let names: Vec<&str> =
-                        self.ast.envelopes.iter().map(|e| e.name.as_str()).collect();
+                    let names: Vec<&str> = ast.envelopes.iter().map(|e| e.name.as_str()).collect();
                     if let Some(near) = crate::nearest(name, &names) {
                         d = d.with_suggestion(format!("@env {}", near));
                     }
                     self.diags.push(d);
                     return;
                 };
-                let idx = match self.env_map[di] {
-                    Some(i) => i,
-                    None => {
-                        if self.envelopes.len() >= MAX_ENVELOPES {
-                            self.diags.push(Diagnostic::error(
-                                codes::BAD_ENVELOPE_DEF,
-                                *span,
-                                msg!("E0221-too-many", max = MAX_ENVELOPES),
-                            ));
-                            return;
-                        }
-                        let i = self.envelopes.len() as u8;
-                        self.envelopes
-                            .push(VolumeEnvelope::from_def(&self.ast.envelopes[di]));
-                        self.env_map[di] = Some(i);
-                        i
-                    }
+                let Some(idx) = intern(&mut self.env_map, &mut self.envelopes, di, || {
+                    VolumeEnvelope::from_def(&ast.envelopes[di])
+                }) else {
+                    self.diags.push(Diagnostic::error(
+                        codes::BAD_ENVELOPE_DEF,
+                        *span,
+                        msg!("E0221-too-many", max = MAX_ENVELOPES),
+                    ));
+                    return;
                 };
                 let t = st.tick;
                 self.push(st, t, EventKind::Envelope(idx), *span);
             }
             Node::Vibrato { name, span } => {
                 st.last_extendable = Extendable::None;
+                let ast = self.ast;
                 let idx = if name == "off" {
                     None
                 } else {
-                    let Some(di) = self.ast.vibratos.iter().position(|e| &e.name == name) else {
-                        let names: Vec<&str> =
-                            self.ast.vibratos.iter().map(|e| e.name.as_str()).collect();
-                        self.undefined_effect("@vib", "@vib {} = 12 55 30", name, &names, *span);
+                    let example = "@vib {} = 12 55 30";
+                    let Some(di) = self.effect_def(&ast.vibratos, "@vib", example, name, *span)
+                    else {
                         return;
                     };
-                    match self.vib_map[di] {
-                        Some(i) => Some(i),
-                        None => {
-                            if self.vibratos.len() >= MAX_ENVELOPES {
-                                self.too_many_effects(term("vibrato"), *span);
-                                return;
-                            }
-                            let d = &self.ast.vibratos[di];
-                            let i = self.vibratos.len() as u8;
-                            self.vibratos.push(Vibrato {
-                                name: d.name.clone(),
-                                delay: d.delay,
-                                speed: d.speed,
-                                depth: d.depth,
-                            });
-                            self.vib_map[di] = Some(i);
-                            Some(i)
+                    let made = intern(&mut self.vib_map, &mut self.vibratos, di, || {
+                        let d = &ast.vibratos[di];
+                        Vibrato {
+                            name: d.name.clone(),
+                            delay: d.delay,
+                            speed: d.speed,
+                            depth: d.depth,
                         }
-                    }
+                    });
+                    let Some(i) = made else {
+                        self.too_many_effects(term("vibrato"), *span);
+                        return;
+                    };
+                    Some(i)
                 };
                 let t = st.tick;
                 self.push(st, t, EventKind::Vibrato(idx), *span);
             }
             Node::Detune { name, span } => {
                 st.last_extendable = Extendable::None;
+                let ast = self.ast;
                 let idx = if name == "off" {
                     None
                 } else {
-                    let Some(di) = self.ast.detunes.iter().position(|e| &e.name == name) else {
-                        let names: Vec<&str> =
-                            self.ast.detunes.iter().map(|e| e.name.as_str()).collect();
-                        self.undefined_effect(
-                            "@detune",
-                            "@detune {} = 0 -20 …",
-                            name,
-                            &names,
-                            *span,
-                        );
+                    let example = "@detune {} = 0 -20 …";
+                    let Some(di) = self.effect_def(&ast.detunes, "@detune", example, name, *span)
+                    else {
                         return;
                     };
-                    match self.detune_map[di] {
-                        Some(i) => Some(i),
-                        None => {
-                            if self.detunes.len() >= MAX_ENVELOPES {
-                                self.too_many_effects(term("detune"), *span);
-                                return;
-                            }
-                            let d = &self.ast.detunes[di];
-                            let i = self.detunes.len() as u8;
-                            self.detunes.push(DetuneEnvelope {
-                                name: d.name.clone(),
-                                steps: d.steps.iter().map(|s| (s.cents, s.frames)).collect(),
-                                loop_at: d.loop_at.map(|v| v as u16),
-                                release_at: d.release_at.map(|v| v as u16),
-                            });
-                            self.detune_map[di] = Some(i);
-                            Some(i)
-                        }
-                    }
+                    let made = intern(&mut self.detune_map, &mut self.detunes, di, || {
+                        DetuneEnvelope::from_def(&ast.detunes[di])
+                    });
+                    let Some(i) = made else {
+                        self.too_many_effects(term("detune"), *span);
+                        return;
+                    };
+                    Some(i)
                 };
                 let t = st.tick;
                 self.push(st, t, EventKind::Detune(idx), *span);
@@ -687,7 +647,8 @@ impl<'a> Expander<'a> {
                     ));
                     return;
                 }
-                let Some(di) = self.ast.shots.iter().position(|s| &s.name == name) else {
+                // ショットは近い名前を案内しない（E0415）
+                let Some(di) = find_def(&self.ast.shots, name) else {
                     self.diags.push(Diagnostic::error(
                         codes::UNDEFINED_SHOT,
                         *span,
@@ -695,18 +656,9 @@ impl<'a> Expander<'a> {
                     ));
                     return;
                 };
-                let id = match self.shot_map[di] {
-                    Some(i) => i,
-                    None => {
-                        if self.shot_order.len() >= MAX_ENVELOPES {
-                            self.too_many_effects(term("shot"), *span);
-                            return;
-                        }
-                        let i = self.shot_order.len() as u8;
-                        self.shot_order.push(di);
-                        self.shot_map[di] = Some(i);
-                        i
-                    }
+                let Some(id) = intern(&mut self.shot_map, &mut self.shot_order, di, || di) else {
+                    self.too_many_effects(term("shot"), *span);
+                    return;
                 };
                 let vel = volume.unwrap_or(st.vol);
                 let t = st.tick;
@@ -736,63 +688,45 @@ impl<'a> Expander<'a> {
             }
             Node::Arp { name, span } => {
                 st.last_extendable = Extendable::None;
+                let ast = self.ast;
                 let idx = if name == "off" {
                     None
                 } else {
-                    let Some(di) = self.ast.arps.iter().position(|e| &e.name == name) else {
-                        let names: Vec<&str> =
-                            self.ast.arps.iter().map(|e| e.name.as_str()).collect();
-                        self.undefined_effect("@arp", "@arp {} = * 0 4 7", name, &names, *span);
+                    let example = "@arp {} = * 0 4 7";
+                    let Some(di) = self.effect_def(&ast.arps, "@arp", example, name, *span) else {
                         return;
                     };
-                    match self.arp_map[di] {
-                        Some(i) => Some(i),
-                        None => {
-                            if self.arps.len() >= MAX_ENVELOPES {
-                                self.too_many_effects(term("arpeggio"), *span);
-                                return;
-                            }
-                            let d = &self.ast.arps[di];
-                            let i = self.arps.len() as u8;
-                            self.arps.push(DetuneEnvelope {
-                                name: d.name.clone(),
-                                steps: d.steps.iter().map(|s| (s.cents, s.frames)).collect(),
-                                loop_at: d.loop_at.map(|v| v as u16),
-                                release_at: d.release_at.map(|v| v as u16),
-                            });
-                            self.arp_map[di] = Some(i);
-                            Some(i)
-                        }
-                    }
+                    let made = intern(&mut self.arp_map, &mut self.arps, di, || {
+                        DetuneEnvelope::from_def(&ast.arps[di])
+                    });
+                    let Some(i) = made else {
+                        self.too_many_effects(term("arpeggio"), *span);
+                        return;
+                    };
+                    Some(i)
                 };
                 let t = st.tick;
                 self.push(st, t, EventKind::Arp(idx), *span);
             }
             Node::Duty { name, span } => {
                 st.last_extendable = Extendable::None;
+                let ast = self.ast;
                 let idx = if name == "off" {
                     None
                 } else {
-                    let Some(di) = self.ast.duties.iter().position(|e| &e.name == name) else {
-                        let names: Vec<&str> =
-                            self.ast.duties.iter().map(|e| e.name.as_str()).collect();
-                        self.undefined_effect("@duty", "@duty {} = 0:4 1:4", name, &names, *span);
+                    let example = "@duty {} = 0:4 1:4";
+                    let Some(di) = self.effect_def(&ast.duties, "@duty", example, name, *span)
+                    else {
                         return;
                     };
-                    match self.duty_map[di] {
-                        Some(i) => Some(i),
-                        None => {
-                            if self.duties.len() >= MAX_ENVELOPES {
-                                self.too_many_effects(term("duty"), *span);
-                                return;
-                            }
-                            let i = self.duties.len() as u8;
-                            self.duties
-                                .push(VolumeEnvelope::from_def(&self.ast.duties[di]));
-                            self.duty_map[di] = Some(i);
-                            Some(i)
-                        }
-                    }
+                    let made = intern(&mut self.duty_map, &mut self.duties, di, || {
+                        VolumeEnvelope::from_def(&ast.duties[di])
+                    });
+                    let Some(i) = made else {
+                        self.too_many_effects(term("duty"), *span);
+                        return;
+                    };
+                    Some(i)
                 };
                 let t = st.tick;
                 self.push(st, t, EventKind::Duty(idx), *span);
@@ -806,53 +740,32 @@ impl<'a> Expander<'a> {
             }
             Node::Wave { name, span } => {
                 st.last_extendable = Extendable::None;
-                let Some(wi) = self.ast.waves.iter().position(|e| &e.name == name) else {
-                    let names: Vec<&str> = self.ast.waves.iter().map(|e| e.name.as_str()).collect();
-                    self.undefined_effect("@wave", "@wave {} = v0 v1 … v31", name, &names, *span);
+                let ast = self.ast;
+                let example = "@wave {} = v0 v1 … v31";
+                let Some(wi) = self.effect_def(&ast.waves, "@wave", example, name, *span) else {
                     return;
                 };
-                let idx = match self.wave_map[wi] {
-                    Some(i) => i,
-                    None => {
-                        if self.waves.len() >= MAX_ENVELOPES {
-                            self.too_many_effects(term("wave"), *span);
-                            return;
-                        }
-                        let i = self.waves.len() as u8;
-                        self.waves.push(self.ast.waves[wi].values);
-                        self.wave_map[wi] = Some(i);
-                        i
-                    }
+                let Some(idx) = intern(&mut self.wave_map, &mut self.waves, wi, || {
+                    ast.waves[wi].values
+                }) else {
+                    self.too_many_effects(term("wave"), *span);
+                    return;
                 };
                 let t = st.tick;
                 self.push(st, t, EventKind::Wave(idx), *span);
             }
             Node::Fm { name, span } => {
                 st.last_extendable = Extendable::None;
-                let Some(fi) = self.ast.fm_defs.iter().position(|e| &e.name == name) else {
-                    let names: Vec<&str> =
-                        self.ast.fm_defs.iter().map(|e| e.name.as_str()).collect();
-                    self.undefined_effect(
-                        "@fm",
-                        "@fm {} = ALG FB / AR DR SR RR SL TL KS ML DT AM / …",
-                        name,
-                        &names,
-                        *span,
-                    );
+                let ast = self.ast;
+                let example = "@fm {} = ALG FB / AR DR SR RR SL TL KS ML DT AM / …";
+                let Some(fi) = self.effect_def(&ast.fm_defs, "@fm", example, name, *span) else {
                     return;
                 };
-                let idx = match self.fm_map[fi] {
-                    Some(i) => i,
-                    None => {
-                        if self.fm_patches.len() >= MAX_ENVELOPES {
-                            self.too_many_effects(term("fm"), *span);
-                            return;
-                        }
-                        let i = self.fm_patches.len() as u8;
-                        self.fm_patches.push(self.ast.fm_defs[fi].values);
-                        self.fm_map[fi] = Some(i);
-                        i
-                    }
+                let Some(idx) = intern(&mut self.fm_map, &mut self.fm_patches, fi, || {
+                    ast.fm_defs[fi].values
+                }) else {
+                    self.too_many_effects(term("fm"), *span);
+                    return;
                 };
                 let t = st.tick;
                 self.push(st, t, EventKind::FmPatch(idx), *span);

@@ -24,7 +24,7 @@ $song_mallet = @12 %fm_ratio=400 %fm_index=5 %fm_env=60 %fm_decay=5 %decay=30 %s
 $song_fm_bell = @12 %fm_ratio=140 %fm_index=15 %fm_env=50 %fm_decay=40 %decay=150 %sustain=0 %release=150 %rev=45
 $song_kawaii_pluck = @2 %pw=30 %penv=60 %pdecay=2 %cutoff=70 %fenv=50 %fdecay=12 %decay=20 %sustain=0 %release=10 %dly=30 %rev=25 %duck=40
 $song_vocal_chop = @2 %pw=40 %formant=100 %vowel=100 %formant_shift=19 %penv=55 %pdecay=2 %decay=18 %sustain=0 %release=8 %rev=30 %dly=30
-$vocal_lead = @1 %voices=3 %detune=15 %formant=100 %vowel=0 %formant_shift=17 %lfo_dest=7 %lfo_depth=40 %lfo_sync=8 %penv=52 %pdecay=4 %release=20 %rev=35 %dly=25 %gain=79
+$song_vocal_lead = @1 %voices=3 %detune=15 %formant=100 %vowel=0 %formant_shift=17 %lfo_dest=7 %lfo_depth=40 %lfo_sync=8 %penv=52 %pdecay=4 %release=20 %rev=35 %dly=25 %gain=79
 $song_pitch_drop_lead = @1 %voices=7 %detune=30 %width=80 %penv=60 %pdecay=25 %cutoff=110 %osc2=2 %osc2_oct=3 %osc2_mix=30 %release=20 %rev=35 %dly=30 %gain=85
 $song_noise_riser = @4 %ftype=2 %cutoff=30 %res=40 %rev=40 %gain=70
 $song_arp_square = @2 %pw=25 %cutoff=70 %fenv=50 %fdecay=12 %decay=15 %sustain=20 %release=8 %dly=40 %rev=20
@@ -54,7 +54,7 @@ Q $song_mallet v10 o5 [r1]20 [l8 c e g e c e g e d g b g d g b g e g b g e g b g
 R $song_fm_bell v9 o5 [l1 'f a' r r r]2 [r1]4 [l1 'f a' r r r]4 [l1 'f a' r r r]2 [r1]4 [l1 'f a' r r r]4 l1 'f a' r r r
 S $song_kawaii_pluck v10 o5 [r1]8 l16 [f a > c e <]4 [g b > d g <]4 [e g b > e <]4 [a > c e a <]4 l16 [[f a > c e <]4 [g b > d g <]4 [e g b > e <]4 [a > c e a <]4]4 [r1]8 l16 [f a > c e <]4 [g b > d g <]4 [e g b > e <]4 [a > c e a <]4 l16 [[f a > c e <]4 [g b > d g <]4 [e g b > e <]4 [a > c e a <]4]4 [r1]4
 T $song_vocal_chop v11 o5 [r1]12 [%vowel=0 a8 g8 %vowel=100 a8 > c8 < r8 %vowel=300 a8 g8 f8 %vowel=200 g4 r8 d8 %vowel=0 g8 a8 b8 g8 %vowel=100 e8 g8 b8 g8 r8 %vowel=300 e8 g8 b8 %vowel=0 > c4 < b8 a8 r8 %vowel=400 e8 a4]4 [r1]12 [%vowel=0 a8 g8 %vowel=100 a8 > c8 < r8 %vowel=300 a8 g8 f8 %vowel=200 g4 r8 d8 %vowel=0 g8 a8 b8 g8 %vowel=100 e8 g8 b8 g8 r8 %vowel=300 e8 g8 b8 %vowel=0 > c4 < b8 a8 r8 %vowel=400 e8 a4]4 [r1]4
-U $vocal_lead v9 o5 [%vowel=0 c1 %vowel=100,1 d1 %vowel=300,1 e1 %vowel=0,1 e1]2 [r1]20 [%vowel=0 c1 %vowel=100,1 d1 %vowel=300,1 e1 %vowel=0,1 e1]2 [r1]20 %vowel=0 c1 %vowel=100,1 d1 %vowel=300,1 e1 %vowel=0,1 e1
+U $song_vocal_lead v9 o5 [%vowel=0 c1 %vowel=100,1 d1 %vowel=300,1 e1 %vowel=0,1 e1]2 [r1]20 [%vowel=0 c1 %vowel=100,1 d1 %vowel=300,1 e1 %vowel=0,1 e1]2 [r1]20 %vowel=0 c1 %vowel=100,1 d1 %vowel=300,1 e1 %vowel=0,1 e1
 V $song_pitch_drop_lead v10 o5 [r1]48 [a2 g4 e4 d2. g4 e2 b4 g4 a1]2 [r1]4
 W $song_noise_riser v10 o4 [r1]8 %cutoff=30 %cutoff=120,%7680 c1^1^1^1 [r1]24 %cutoff=30 %cutoff=120,%7680 c1^1^1^1 [r1]20
 X $song_noise_riser %ftype=0 %res=20 v9 o4 [r1]12 %cutoff=110 %cutoff=20,%3840 c1^1 [r1]26 %cutoff=110 %cutoff=20,%3840 c1^1 [r1]18

@@ -44,8 +44,8 @@
 
 use super::common::{mix, spread, PAN_CENTER, PAN_MAX};
 use crate::kit::Blep;
-use crate::pitch::pitch_ratio;
-use crate::{key_to_hz, round_u32, DcBlocker, Synth};
+use crate::pitch::{clock_div, clock_div_fits, hz_q16, hz_to_q16, key_range_where};
+use crate::{DcBlocker, Synth};
 
 /// 既定のクロック（Hz）。NTSC の CPU。
 pub const DEFAULT_CLOCK_HZ: u32 = 1_789_773;
@@ -290,26 +290,20 @@ impl Apu2a03Synth {
 
     /// 周波数（Hz）からパルスのタイマー（0〜2047）を求める。
     pub fn pulse_timer_for(&self, hz: f64) -> u16 {
-        if hz <= 0.0 {
-            return 2047;
-        }
-        (round_u32(self.clock as f64 / (16.0 * hz)).clamp(1, 2048) - 1) as u16
+        self.timer_q16(0, hz_to_q16(hz))
     }
 
     /// 周波数（Hz）から三角波のタイマー（0〜2047）を求める。
     pub fn triangle_timer_for(&self, hz: f64) -> u16 {
-        if hz <= 0.0 {
-            return 2047;
-        }
-        (round_u32(self.clock as f64 / (32.0 * hz)).clamp(1, 2048) - 1) as u16
+        self.timer_q16(TRIANGLE_CH, hz_to_q16(hz))
     }
 
-    fn timer_for(&self, ch: usize, hz: f64) -> u16 {
-        if ch == TRIANGLE_CH {
-            self.triangle_timer_for(hz)
-        } else {
-            self.pulse_timer_for(hz)
-        }
+    /// Q16.16 の周波数（[`crate::pitch::hz_q16`]）からチャンネル `ch` のタイマーを求める。`クロック ÷ (分周 ×
+    /// 周波数)`（分周はパルス 16・三角波 32）を四捨五入して 1〜2048 に収め、1 を引く（周波数 0 は 2047）。
+    /// 整数だけで計算する（ビブラートで毎フレーム呼ばれるため）。
+    fn timer_q16(&self, ch: usize, hz_q16: u64) -> u16 {
+        let div = if ch == TRIANGLE_CH { 32 } else { 16 };
+        (clock_div(self.clock, div, hz_q16).clamp(1, 2048) - 1) as u16
     }
 
     /// タイマーを進める周期（クロック数）。パルスは 2 × (T + 1)、三角波は (T + 1)。
@@ -526,15 +520,10 @@ impl Synth for Apu2a03Synth {
         if ch == NOISE_CH {
             return (0, 127);
         }
-        // タイマー（11 ビット）に収まる音の高さ
-        let div = if ch == TRIANGLE_CH { 32.0 } else { 16.0 };
-        let fits = |key: u8| {
-            let p = self.clock as f64 / (div * key_to_hz(key));
-            (1.0..=2048.0).contains(&p)
-        };
-        let lo = (0..=127u8).find(|&k| fits(k)).unwrap_or(0);
-        let hi = (0..=127u8).rev().find(|&k| fits(k)).unwrap_or(127);
-        (lo, hi.max(lo))
+        // タイマー（11 ビット）に収まる音の高さ。パルスは T < 8 で鳴らない（実機と同じ）ので T + 1 が 9 以上
+        let (div, min) = if ch == TRIANGLE_CH { (32, 1) } else { (16, 9) };
+        let fits = |key: u8| clock_div_fits(self.clock, div, hz_q16(key, 0), min, 2048);
+        key_range_where(fits)
     }
 
     fn set_tone(&mut self, ch: usize, tone: u8) {
@@ -588,7 +577,7 @@ impl Synth for Apu2a03Synth {
         }
         if ch != NOISE_CH {
             self.ch[ch].key = key;
-            self.timer[ch] = self.timer_for(ch, key_to_hz(key) * pitch_ratio(self.ch[ch].pitch_q8));
+            self.timer[ch] = self.timer_q16(ch, hz_q16(key, self.ch[ch].pitch_q8));
             self.nominal[ch] = self.timer[ch];
             if ch != TRIANGLE_CH {
                 // パルスは音を出すたびに段を戻す（実機も 4 番目のレジスタを書くと戻る）。三角波は
@@ -621,7 +610,7 @@ impl Synth for Apu2a03Synth {
         // ノイズは音の高さを持たない。鳴っている音には今すぐ効かせる。スイープで動いた分は保つ
         // （ビブラートが毎フレーム音の高さを書いても、スイープが元の高さに戻されない）
         if ch != NOISE_CH && self.ch[ch].on {
-            let t = self.timer_for(ch, key_to_hz(self.ch[ch].key) * pitch_ratio(cents_q8));
+            let t = self.timer_q16(ch, hz_q16(self.ch[ch].key, cents_q8));
             self.retune(ch, t);
         }
     }
@@ -715,7 +704,9 @@ mod tests {
         assert_eq!(c.pulse_timer_for(1.0), 2047);
         assert_eq!(c.pulse_timer_for(1.0e9), 0);
         let (lo, hi) = c.key_range(0);
-        assert!(lo > 20 && hi == 127);
+        // 矩形波はタイマーが 8 未満だと鳴らないので、いちばん上の音は音域の外
+        assert!(lo > 20 && hi < 127);
+        assert!(c.pulse_timer_for(crate::key_to_hz(hi)) >= 8);
         // 三角波は同じタイマーで 1 オクターブ低い
         assert!(c.key_range(2).0 < lo);
     }
@@ -882,7 +873,7 @@ mod tests {
         d.set_pitch(1, 50 * 256);
         assert_eq!(
             d.timer(1),
-            Some(d.pulse_timer_for(key_to_hz(72) * pitch_ratio(50 * 256)))
+            Some(d.pulse_timer_for(crate::pitch::hz_q16(72, 50 * 256) as f64 / 65536.0))
         );
     }
 }

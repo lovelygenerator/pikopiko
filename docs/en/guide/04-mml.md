@@ -179,6 +179,26 @@ B o2 [r4 !kick r4 !kick,10 r4 r4 !snap]2 !riser
 - The length of the song is decided by the notes as before, and a shot still sounding after the end is played to the end (it counts in the length of pre-rendering too).
 - It cannot be made into an event-sequence binary (`EncodeError::Shot`). `pikopiko info` and the MCP `describe_mml` show a list of shots (name, synth, length, `duck`, number of times played).
 
+## Macros with arguments (`$name(x) = …`)
+
+Phrases with the same shape that differ in one part (the same rhythm with other notes, the same progression with another pattern) can be written once, with only the difference at the call. The grammar's source of truth is [spec.md 3.23](../spec.md#323-macros-with-arguments).
+
+```text
+$hit(x) = ${x}4 r8 ${x}8 r4 ${x}4                ; $x in the body; ${x} when a letter or digit follows
+$prog(p, h) = k0 $p k-4 $p k1 $h k-5 $h k0       ; the shape of a chord progression
+
+A l4 $hit(c) $hit(> e) < $hit('c e g')           ; pass notes or chords
+B $prog($bass, $bass_half)                       ; pass macro names to play the same progression with another pattern
+C $prog($sub, $sub_half)
+```
+
+- A call is the same as writing the body by hand with the arguments filled in. Changes of the octave or `l` remain after the call (as with ordinary macros). The sound and the size of the binary do not change.
+- You can pass notes, chords, macro names, and numbers such as in `o$n`, `v$n`, `l$n`, `]$n`, `]:$n` and `]:+$n`. Passing only a value or a name, as in `%cutoff=$x`, `@env $x` or `!$x`, is not available yet, so put it in a macro such as `$bright = %cutoff=110` and pass that. The same goes for anything that contains `,` (`%cutoff=100,1`).
+- `(` follows the name with no space. `$f (c)` is an error (E0425) with a suggestion that removes the space.
+- `( )` after a macro without parameters is still grace notes, as in `$riff(e)d4`.
+- When the body has an error, the diagnostic points at the line of the definition and its message also names the line of the call.
+- Transposing (`transpose`) does not rewrite calls with arguments or their bodies and reports what it skipped. They are not targets of note editing or tone editing either.
+
 ## Bar checks (`@bar`)
 
 In MML, miscounting a beat is not an error, and only that track keeps sounding shifted. When writing a long song by hand or having an AI write it, put `@bar` at the start of a bar, and `check` finds the shift and tells you how much too short or too long it is. It does not affect the sound. The grammar's source of truth is [spec.md 3.15](../spec.md#315-markers-and-bar-checks).
@@ -194,6 +214,36 @@ B @mark intro l1 [d]8 @bar 9 @mark attack [c]16 @bar 25
 - Once one place is shifted, the starts of later sections stay shifted, but only the first one per track is reported (fix it and the later ones disappear).
 - It can also be written inside loops `[ ]` and macros. The message includes the track name (an `@bar` inside a macro is reported for each track that used it). Writing `@bar` at the end of a phrase macro lets a miscount of the phrase length be found where the phrase is used. In places passed through many times, use `@bar` without a number (with a number it matches in only one place).
 - To align the starts of sections between tracks, write an `@mark` with the same name at the same position in each track. If the positions are shifted, it is E0418, which shows which track is shifted by how much (it also serves as a marker a game can use to jump).
+
+### Repeat until a bar (`[ … ]:17`)
+
+To repeat the same phrase until the end of a section, you can write the target bar instead of a count. The example above becomes shorter like this. There is no count to work out, and when the length of a section changes you only fix the bar number. The grammar's source of truth is [spec.md 3.5](../spec.md#35-loops-and-macros).
+
+```text
+$hook = o5 l16 [d d a d > c < d a d]2
+A t150 @mark intro [r1]:9 @mark attack [$hook]:25
+B @mark intro l1 [d]:9 @mark attack [c]:25
+```
+
+- It also checks that it lands exactly on the start of the target bar, so there is no need to write `@bar` after it. If it does not divide evenly it is an error (E0426) that shows the length of one pass and what is left.
+- To leave in the middle of the phrase only on the last pass, write `[… | …]:17` (it repeats until `|` falls on the start of the target bar).
+- If a whole bar is miscounted before it, the number of passes changes and it still lands on the target, so it is not an error. If you pin the start of every section with `]:number` or `@bar number`, a miscount stays inside one section. An editor shows the computed number of passes when the cursor is on `]:17`.
+- Do not write it inside the macro of a phrase that is used many times (the second time is already past the target, so it is an error). There, use `]:+8` from the next section.
+
+### Repeat for a number of bars (`[ … ]:+8`)
+
+With `+`, the number is not a bar number but "this many bars from here". It counts from where the repeat starts, so the same macro can be called anywhere in the song and any number of times. With the length as an argument, you can build a song by listing only phrases and lengths.
+
+```text
+$hat = l8 [c]8
+$sec(p, n) = [$p]:+$n
+A [$hat]:+8 [$hat]:+4             ; 8 bars, then 4 bars
+B $sec($hat, 8) $sec($hat, 4)     ; the same as A
+```
+
+- Start it at the start of a bar. Starting in the middle is taken as a miscounted beat before it: it is an error (E0426) that shows how far it is from the start of the bar. In a song with a pickup, fill the start of bar 1 with a rest (`r2. c4 [d1]:+2`).
+- The error when it does not divide evenly, leaving at `|`, and the number of passes shown in an editor are the same as `]:17`.
+- A whole bar miscounted before it is not an error, because both the start and the end are still at the start of a bar. Pin the structure of the song with `]:number` or `@bar number`, and use `]:+n` inside macros.
 
 ## Swing (`#swing`, `@swing`)
 
@@ -222,6 +272,27 @@ B t120 o4 v10 c2:16 r2
 - With `,14`, the volume rises from the current `v` to 14 one stroke at a time (a crescendo); a smaller target gives a diminuendo. After the roll, `v` is the target.
 - If the length is not divisible by the division, it is E0233 (for example `c4:6`). Rolls are expanded into notes when the song is compiled, so they play on every synth and go into the binary as they are.
 - With `va`, combining it with a change of expression, as in `%expr=30 %expr=100,1 e1:32`, gives smoother dynamics than the 16 steps of `v`.
+
+## Ornaments (grace notes `(e)d4`, `:cut`, `:tap`, `:roll`, `:cran`, `:slide`)
+
+Writes the ornaments of Irish and Celtic whistles, pipes and fiddles: notes of the same pitch are separated by a momentary note of another pitch instead of being cut. The grammar's source of truth is [spec.md 3.22](../spec.md#322-ornaments).
+
+```mml
+#synth va
+#include "@va/wind"
+#include "@va/strings"
+A t112 $tin_whistle o5 l8 (e)d4 f+ a4 (b)a f+ d4.:roll e4:cut d
+B $irish_fiddle o4 l8 d4.:roll a4:cut f+ e4:tap d d4.
+C $uilleann_pipes o4 l8 d4.:cran f+4:slide a d4.
+```
+
+- `(e)d4`: plays the note in the parentheses briefly as a grace note (a 64th note by default) and slurs into the main note `d4`. The grace note takes its time from the main note, so the beat does not move. Two to four notes also work (`(a g)f+8`).
+- `d4:cut`, `d4:tap`: a grace note 2 semitones above or below (the same as `(e)d4` and `(c)d4`). When that pitch does not fit the key, write it with `( )`.
+- `d4.:roll`: a dotted length becomes a long roll "main, cut + main, tap + main"; any other length becomes a short roll "cut + main, tap + main". It is different from the percussion roll `e1:32`.
+- `d4.:cran`: splits the main note into 4 parts separated by cuts 7, 5 and 4 semitones above (A, G and F# on a low D). The cran of the low notes of the pipes.
+- `f+4:slide`: slides up from 2 semitones below over two grace notes. The slide of whistles and fiddles.
+- `@grace 32`, `@grace %20`: changes the length of one grace note (shorter for fast reels, longer for slow airs).
+- The tones are in `@va/wind` (whistles, pipes and bellows) and `@va/celtic` (includes the kinds that hold Celtic instruments). Ornaments are expanded into notes when the song is compiled, so they play on every synth and go into the binary as they are.
 
 ## Dialects (parsing modes)
 

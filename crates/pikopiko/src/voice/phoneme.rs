@@ -28,6 +28,65 @@ pub enum Consonant {
     Y,
     /// w（「う」の口の形から母音へ滑る接近音）。
     W,
+    /// d（g と同じ短い閉鎖と弱い破裂を、歯茎の位置で。破裂は 4kHz 付近）。
+    D,
+    /// z（短い閉鎖の後、声を出したまま s のような摩擦）。
+    Z,
+    /// b（唇の閉鎖。第 2 フォルマントが 900Hz 付近まで下がり、1kHz 付近の弱い破裂）。
+    B,
+    /// p（k・t と同じ閉鎖 → 破裂 → 気息を、唇の位置で）。
+    P,
+    /// sh（「し」「しゃ」の摩擦。s より低く、舌の形は「い」に近い）。
+    Sh,
+    /// ch（「ち」「ちゃ」。閉鎖の後に sh の摩擦が続く破擦音）。
+    Ch,
+    /// j（「じ」「じゃ」。短い閉鎖の後、声を出したまま sh の摩擦）。
+    J,
+    /// ts（「つ」。閉鎖の後に s の摩擦が続く破擦音）。
+    Ts,
+    /// f（「ふ」の両唇の摩擦 ɸ。弱く広い帯域）。
+    F,
+    /// 撥音「ん」。母音の代わりに、鼻音（または鼻にかかった母音）を音節の長さだけ伸ばす。
+    /// どの形になるかは次の音節で決まる（[`Nasal::before`]）。
+    MoraicNasal(Nasal),
+}
+
+/// 撥音「ん」の形。日本語の「ん」は次の音の口の形に合わせて変わる（さんま・ほんだ・まんが・ほんや）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Nasal {
+    /// m（唇を閉じた鼻音。ま・ば・ぱ 行の前）。
+    M,
+    /// n（舌先を歯茎に付けた鼻音。た・だ・な・ら・ざ 行の前）。
+    N,
+    /// ŋ（舌の奥を上げた鼻音。か・が 行の前）。
+    Ng,
+    /// 鼻にかかった母音（母音・や・わ・さ・は 行の前と、句の終わり）。前の音節の母音の口の形のまま鼻に抜く。
+    Nasalized,
+}
+
+impl Nasal {
+    /// 次の音節の子音 `next`（句の終わりは `None`）の前の「ん」の形。
+    ///
+    /// 歌詞の翻訳（`compiler::song::lyrics`）も同じ規則で「ん」の番号を決める（行で分けて書いてある）。
+    /// 規則を変えるときは両方を直す。
+    pub fn before(next: Option<Consonant>) -> Nasal {
+        match next {
+            Some(Consonant::M | Consonant::B | Consonant::P) => Nasal::M,
+            Some(
+                Consonant::T
+                | Consonant::D
+                | Consonant::N
+                | Consonant::R
+                | Consonant::Z
+                | Consonant::Ch
+                | Consonant::Ts
+                | Consonant::J,
+            ) => Nasal::N,
+            Some(Consonant::K | Consonant::G) => Nasal::Ng,
+            _ => Nasal::Nasalized,
+        }
+    }
 }
 
 /// 母音。
@@ -63,6 +122,12 @@ pub struct Syllable {
     pub end_note: Option<f32>,
     /// 長さ（秒、0 より大きい）。
     pub seconds: f32,
+    /// 拗音（きゃ・きゅ・きょ など）：子音の後に約 40ms、「い」の口の形を通ってから母音へ滑る。
+    /// `Sh`・`Ch`・`J` はそれだけで「い」に近い舌の形なので、しゃ・ちゃ・じゃ には要らない。
+    pub palatal: bool,
+    /// 促音「っ」：この音節の終わり（80ms か長さの 40% の短いほう）を閉鎖にして声を止め、次の音節の子音の
+    /// 閉鎖を飛ばして拍の頭で破裂させる。最後の音節なら声門で急に止める（「あっ」）。
+    pub sokuon: bool,
 }
 
 impl Syllable {
@@ -74,6 +139,8 @@ impl Syllable {
             note,
             end_note: None,
             seconds,
+            palatal: false,
+            sokuon: false,
         }
     }
 
@@ -82,12 +149,31 @@ impl Syllable {
         self.end_note = Some(end_note);
         self
     }
+
+    /// 拗音にするか（[`Syllable::palatal`]）。
+    pub fn with_palatal(mut self, palatal: bool) -> Self {
+        self.palatal = palatal;
+        self
+    }
+
+    /// 促音で終わるか（[`Syllable::sokuon`]）。
+    pub fn with_sokuon(mut self, sokuon: bool) -> Self {
+        self.sokuon = sokuon;
+        self
+    }
 }
 
 /// 音素の列を読む。「子音＋母音:ノート番号:秒」（`ka:60:0.5`、母音だけなら `e:62:0.5`）を空白か `,` で区切る。
-/// 子音は k g t r n m s h y w、母音は a i u e o。音節の中で高さを動かすときは `ku:59>62:0.24`（始め>終わり）。
+///
+/// - 子音は k g t r n m s h y w d z b p sh ch j ts f、母音は a i u e o。書いたとおりの音で歌う（`si` は \[si\]、
+///   `shi` は「し」の \[ɕi\]。歌詞 `#lyrics` の読み方とは違い、ここは音素をそのまま書く）。
+/// - 拗音は子音の後に `y`（`kya:60:0.3`。k g n h m r b p。しゃ・ちゃ・じゃ は `sha`・`cha`・`ja`）。
+/// - 撥音「ん」は `n:60:0.3`（母音を書かない）。形は次の音節の子音で決まり（[`Nasal::before`]）、
+///   鼻にかかった母音のときは前の音節の母音の口の形を使う。
+/// - 促音「っ」は母音の後に `q`（`gaq:60:0.3 ko:62:0.3`。[`Syllable::sokuon`]）。
+/// - 音節の中で高さを動かすときは `ku:59>62:0.24`（始め>終わり）。
 pub fn parse_syllables(text: &str) -> Result<Vec<Syllable>, VoiceError> {
-    let syls = text
+    let mut syls = text
         .split(|c: char| c.is_whitespace() || c == ',')
         .filter(|t| !t.is_empty())
         .map(parse_one)
@@ -95,8 +181,41 @@ pub fn parse_syllables(text: &str) -> Result<Vec<Syllable>, VoiceError> {
     if syls.is_empty() {
         return Err(VoiceError::Empty);
     }
+    // 「ん」の形を次の音節で決め、鼻にかかった母音は前の音節の母音にする
+    for i in 0..syls.len() {
+        if let Consonant::MoraicNasal(_) = syls[i].consonant {
+            let next = syls.get(i + 1).map(|n| n.consonant);
+            syls[i].consonant = Consonant::MoraicNasal(Nasal::before(next));
+            if i > 0 {
+                syls[i].vowel = syls[i - 1].vowel;
+            }
+        }
+    }
     Ok(syls)
 }
+
+/// 子音の書き方（拗音の `y` を除く）。長いものを先に並べる（`sh` を `s` より先に見る）。
+const ONSETS: &[(&str, Consonant)] = &[
+    ("sh", Consonant::Sh),
+    ("ch", Consonant::Ch),
+    ("ts", Consonant::Ts),
+    ("k", Consonant::K),
+    ("g", Consonant::G),
+    ("t", Consonant::T),
+    ("r", Consonant::R),
+    ("n", Consonant::N),
+    ("m", Consonant::M),
+    ("s", Consonant::S),
+    ("h", Consonant::H),
+    ("y", Consonant::Y),
+    ("w", Consonant::W),
+    ("d", Consonant::D),
+    ("z", Consonant::Z),
+    ("b", Consonant::B),
+    ("p", Consonant::P),
+    ("j", Consonant::J),
+    ("f", Consonant::F),
+];
 
 fn parse_one(token: &str) -> Result<Syllable, VoiceError> {
     let bad = || VoiceError::BadSyllable(token.to_string());
@@ -124,8 +243,24 @@ fn parse_one(token: &str) -> Result<Syllable, VoiceError> {
     if !(note.is_finite() && (0.0..=127.0).contains(&note)) || !(seconds > 0.0 && seconds <= 60.0) {
         return Err(bad());
     }
+    let mut syl = Syllable {
+        end_note,
+        ..Syllable::new(Consonant::None, Vowel::A, note, seconds)
+    };
+    // 撥音（母音なし。形は後で次の音節から決める）
+    if ph == "n" {
+        syl.consonant = Consonant::MoraicNasal(Nasal::Nasalized);
+        return Ok(syl);
+    }
+    let ph = match ph.strip_suffix('q') {
+        Some(rest) => {
+            syl.sokuon = true;
+            rest
+        }
+        None => ph,
+    };
     let mut chars = ph.chars();
-    let vowel = match chars.next_back().ok_or_else(bad)? {
+    syl.vowel = match chars.next_back().ok_or_else(bad)? {
         'a' => Vowel::A,
         'i' => Vowel::I,
         'u' => Vowel::U,
@@ -133,27 +268,35 @@ fn parse_one(token: &str) -> Result<Syllable, VoiceError> {
         'o' => Vowel::O,
         _ => return Err(bad()),
     };
-    let consonant = match chars.as_str() {
-        "" => Consonant::None,
-        "k" => Consonant::K,
-        "g" => Consonant::G,
-        "t" => Consonant::T,
-        "r" => Consonant::R,
-        "n" => Consonant::N,
-        "m" => Consonant::M,
-        "s" => Consonant::S,
-        "h" => Consonant::H,
-        "y" => Consonant::Y,
-        "w" => Consonant::W,
+    let onset = chars.as_str();
+    if onset.is_empty() {
+        return Ok(syl);
+    }
+    let (consonant, rest) = ONSETS
+        .iter()
+        .find_map(|(k, c)| onset.strip_prefix(k).map(|rest| (*c, rest)))
+        .ok_or_else(bad)?;
+    syl.consonant = consonant;
+    match rest {
+        "" => {}
+        // 拗音は y の滑りを付けられる子音だけ（sh・ch・j は舌の形がもう「い」に近い）
+        "y" if matches!(
+            consonant,
+            Consonant::K
+                | Consonant::G
+                | Consonant::N
+                | Consonant::H
+                | Consonant::M
+                | Consonant::R
+                | Consonant::B
+                | Consonant::P
+        ) =>
+        {
+            syl.palatal = true
+        }
         _ => return Err(bad()),
-    };
-    Ok(Syllable {
-        consonant,
-        vowel,
-        note,
-        end_note,
-        seconds,
-    })
+    }
+    Ok(syl)
 }
 
 /// 試聴用の組み込みの歌（名前と音素の列）。どれも 5 秒以下。

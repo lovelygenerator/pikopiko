@@ -1,16 +1,53 @@
 ; va の音色集：プラック（#include "@va/pluck"）。アルペジオ向け
-$trance_pluck = @1 %poly=0 %voices=9 %detune=35 %width=70 %cutoff=35 %fenv=80 %fdecay=18 %res=25 %decay=25 %sustain=0 %release=15 %rev=30 %dly=35 %duck=50 %gain=258
-$arp_square = @2 %pw=25 %cutoff=70 %fenv=50 %fdecay=12 %decay=15 %sustain=20 %release=8 %dly=30 %rev=20 %gain=133
-$kawaii_pluck = $base_kawaii_pluck %gain=128
-$kawaii_pluck_thick = @2 %pw=30 %penv=54 %pdecay=2 %cutoff=62 %fenv=40 %fdecay=12 %attack=1 %decay=25 %sustain=0 %release=10 %sub=40 %osc2=1 %osc2_oct=1 %osc2_mix=35 %cho=40 %dly=30 %rev=25 %duck=40 %gain=112
-$kawaii_pluck_sine = $base_kawaii_pluck %osc2=3 %osc2_oct=2 %osc2_mix=60 %gain=232
-$saw_pluck = @0 %cutoff=40 %fenv=70 %fdecay=14 %res=20 %decay=20 %sustain=0 %release=12 %rev=25 %dly=30 %gain=199
-$pizzicato = @0 %poly=1 %humanize=20 %body=90 %attack=0 %decay=18 %sustain=0 %release=15 %cutoff=80 %fenv=30 %fdecay=8 %rev=30 %gain=179
+$trance_pluck = @1 %poly=0 %voices=9 %detune=35 %width=70 %cutoff=35 %fenv=80 %fdecay=18 %res=25 %decay=25 %sustain=0 %release=15 %rev=30 %dly=35 %duck=50 %vel_tone=100 %vel_amp=55 %gain=270
+$arp_square = @2 %pw=25 %cutoff=70 %fenv=50 %fdecay=12 %decay=15 %sustain=20 %release=8 %dly=30 %rev=20 %vel_tone=50 %vel_amp=90 %gain=133
+$kawaii_pluck = $base_kawaii_pluck %vel_tone=50 %gain=125
+$kawaii_pluck_thick = @2 %pw=30 %penv=54 %pdecay=2 %cutoff=62 %fenv=40 %fdecay=12 %attack=1 %decay=25 %sustain=0 %release=10 %sub=40 %osc2=1 %osc2_oct=1 %osc2_mix=35 %cho=40 %dly=30 %rev=25 %duck=40 %mod1_src=6 %mod1_dst=1 %mod1_amt=170 %vel_tone=50 %vel_amp=90 %gain=93
+$kawaii_pluck_sine = $base_kawaii_pluck %osc2=3 %osc2_oct=2 %osc2_mix=60 %gain=182
+$saw_pluck = @0 %cutoff=40 %fenv=70 %fdecay=14 %res=20 %decay=20 %sustain=0 %release=12 %rev=25 %dly=30 %vel_tone=100 %vel_amp=65 %gain=237
+$pizzicato = @0 %poly=1 %humanize=20 %body=90 %attack=0 %decay=18 %sustain=0 %release=15 %cutoff=80 %fenv=30 %fdecay=8 %rev=30 %vel_tone=30 %gain=179
 @wave wm_pluck_sin = 0 23 46 67 85 100 111 118 120 118 111 100 85 67 46 23 0 -23 -46 -67 -85 -100 -111 -118 -120 -118 -111 -100 -85 -67 -46 -23
 @wave wm_pluck_oct = 0 38 71 98 114 120 115 101 81 58 35 15 1 -7 -9 -6 0 6 9 7 -1 -15 -35 -58 -81 -101 -115 -120 -114 -98 -71 -38
 @wave wm_pluck_crunch = 0 40 40 80 80 80 120 120 120 120 120 80 80 80 40 40 0 -40 -40 -80 -80 -80 -120 -120 -120 -120 -120 -80 -80 -80 -40 -40
 @wave wm_pluck_saw = -124 -116 -108 -100 -92 -84 -76 -68 -60 -52 -44 -36 -28 -20 -12 -4 4 12 20 28 36 44 52 60 68 76 84 92 100 108 116 124
 @wavetable wm_pluck lofi = wm_pluck_sin wm_pluck_oct wm_pluck_crunch wm_pluck_saw
-$wm_adsar_pluck = @13 @wavetable wm_pluck %wt_pos=0 %menv1_decay=20 %mod1_src=9 %mod1_dst=9 %mod1_amt=200 %mod2_src=9 %mod2_dst=9 %mod2_amt=200 %voices=1 %decay=25 %sustain=0 %release=30 %cutoff=120 %rev=25 %dly=25 %attack=0 %gain=195
-$phys_harp = @17 %poly=1 %str_exc=1 %str_hard=35 %str_pos=50 %str_damp=55 %str_decay=170 %str_key=50 %str_beat=25 %body=50 %body_type=2 %release=60 %rev=35 %gain=48
-$phys_koto = @17 %str_hard=75 %str_pos=10 %str_damp=60 %str_decay=150 %str_key=40 %str_inh=15 %str_beat=40 %body=50 %body_type=2 %body_shift=12 %release=30 %rev=30 %gain=161
+$wm_adsar_pluck = @13 @wavetable wm_pluck %wt_pos=0 %menv1_decay=20 %mod1_src=9 %mod1_dst=9 %mod1_amt=200 %mod2_src=9 %mod2_dst=9 %mod2_amt=200 %voices=1 %decay=25 %sustain=0 %release=30 %cutoff=120 %rev=25 %dly=25 %attack=0 %vel_tone=70 %gain=195
+$phys_harp = @17 %poly=1 %poly_restrike=1 %str_exc=1 %str_hard=35 %str_pos=50 %str_damp=55 %str_decay=170 %str_key=50 %str_beat=25 %body=50 %body_type=2 %release=60 %rev=35 %mod1_src=6 %mod1_dst=2 %mod1_amt=200 %mod2_src=6 %mod2_dst=2 %mod2_amt=194 %vel_tone=100 %gain=26
+$phys_koto = @17 %str_hard=75 %str_pos=10 %str_damp=60 %str_decay=150 %str_key=40 %str_inh=15 %str_beat=40 %body=50 %body_type=2 %body_shift=12 %release=30 %rev=30 %mod1_src=6 %mod1_dst=2 %mod1_amt=200 %mod2_src=6 %mod2_dst=2 %mod2_amt=159 %vel_tone=70 %gain=81
+$celtic_harp = @17 %poly=1 %poly_restrike=1 %str_exc=1 %str_hard=70 %str_pos=30 %str_damp=85 %str_decay=220 %str_key=30 %str_inh=8 %str_beat=50 %body=40 %body_type=2 %symp=35 %release=120 %rev=40 %vel_tone=100 %gain=31
+@layer lay_bouzouki = @17 %poly=1 %str_exc=0 %str_hard=75 %str_pos=15 %str_inh=20 %str_decay=170 %str_beat=50 %lay_cent=54 %lay_delay=2 %lay_pan=65 %lay_level=80 %release=90 %vel_tone=60
+$bouzouki = @17 %poly=1 %str_exc=0 %str_hard=75 %str_pos=15 %str_inh=20 %str_decay=170 %str_beat=50 %body=55 %body_type=1 %body_shift=20 %release=90 %lay_pan=35 %rev=30 %vel_tone=70 %vel_amp=75 %gain=76 @layer2 lay_bouzouki
+@layer lay_mandolin = @17 %poly=1 %str_exc=0 %str_hard=70 %str_pos=15 %str_inh=12 %str_decay=130 %str_damp=55 %str_beat=40 %lay_cent=55 %lay_delay=1 %lay_pan=60 %lay_level=85 %release=60 %vel_tone=60
+$mandolin = @17 %poly=1 %str_exc=0 %str_hard=70 %str_pos=15 %str_inh=12 %str_decay=130 %str_damp=55 %str_beat=40 %body=55 %body_type=1 %body_shift=30 %release=60 %lay_pan=40 %rev=25 %vel_tone=70 %vel_amp=120 %gain=82 @layer2 lay_mandolin
+@layer lay_lute = @17 %poly=1 %str_exc=1 %str_hard=30 %str_pos=35 %str_decay=110 %str_damp=35 %str_beat=30 %lay_cent=53 %lay_delay=3 %lay_pan=58 %lay_level=70 %release=70 %vel_tone=60
+$lute = @17 %poly=1 %str_exc=1 %str_hard=30 %str_pos=35 %str_decay=110 %str_damp=35 %str_beat=30 %body=60 %body_type=1 %body_shift=16 %release=70 %lay_pan=42 %rev=30 %mod1_src=6 %mod1_dst=2 %mod1_amt=200 %mod2_src=6 %mod2_dst=2 %mod2_amt=118 %vel_tone=70 %gain=46 @layer2 lay_lute
+$concert_harp = @17 %poly=1 %poly_restrike=1 %str_exc=1 %str_hard=45 %str_pos=40 %str_damp=62 %str_decay=185 %str_key=35 %str_beat=20 %body=45 %body_type=2 %release=80 %rev=35 %rev_type=4 %mod1_src=6 %mod1_dst=2 %mod1_amt=200 %mod2_src=6 %mod2_dst=2 %mod2_amt=149 %vel_tone=100 %gain=20
+$mute_harp = @17 %poly=1 %str_exc=1 %str_hard=40 %str_pos=20 %str_damp=45 %str_decay=110 %mute=3 %body=50 %body_type=2 %release=10 %rev=25 %fader=160 %mod1_src=6 %mod1_dst=2 %mod1_amt=200 %mod2_src=6 %mod2_dst=2 %mod2_amt=118 %fdrive=30 %vel_tone=100 %gain=36
+$sitar = @17 %poly=1 %str_exc=0 %str_hard=90 %str_pos=8 %str_damp=85 %str_decay=190 %str_inh=18 %str_beat=45 %reso=35 %drive=25 %eq_type=1 %eq_freq=85 %eq_gain=32 %eq_q=10 %hpf=35 %penv=49 %pdecay=8 %release=50 %rev=25 %noise=0 %vel_tone=100 %vel_amp=55 %gain=36
+$soft_sitar = @17 %poly=1 %str_exc=1 %str_hard=60 %str_pos=15 %str_damp=62 %str_decay=170 %str_inh=12 %str_beat=40 %reso=80 %flanger=25 %fl_rate=2 %hpf=30 %release=80 %rev=45 %vel_tone=100 %vel_amp=90 %gain=35
+$banjo = @17 %poly=1 %str_exc=0 %str_hard=95 %str_pos=9 %str_damp=68 %str_decay=105 %str_inh=6 %eq_type=1 %eq_freq=70 %eq_gain=36 %eq_q=14 %hpf=48 %release=12 %rev=10 %fdrive=50 %fader=160 %vel_tone=100 %gain=56
+$ukulele = @17 %poly=1 %str_exc=1 %str_hard=45 %str_pos=28 %str_damp=40 %str_decay=70 %body=75 %body_type=1 %body_shift=34 %hpf=45 %release=12 %rev=15 %mod1_src=6 %mod1_dst=2 %mod1_amt=18 %vel_tone=70 %vel_amp=90 %gain=125
+$shamisen = @17 %poly=1 %str_exc=0 %str_hard=100 %str_pos=6 %str_damp=50 %str_decay=55 %str_inh=10 %str_beat=25 %eq_type=1 %eq_freq=66 %eq_gain=36 %eq_q=16 %drive=30 %hpf=40 %release=10 %rev=15 %vel_tone=50 %vel_amp=125 %gain=190
+$soft_koto = @17 %poly=1 %str_exc=1 %str_hard=50 %str_pos=22 %str_damp=50 %str_decay=165 %str_key=35 %str_beat=30 %body=45 %body_type=2 %body_shift=12 %release=60 %rev=45 %mod1_src=6 %mod1_dst=2 %mod1_amt=200 %mod2_src=6 %mod2_dst=2 %mod2_amt=194 %vel_tone=100 %vel_amp=90 %gain=28
+$guzheng = @17 %poly=1 %str_exc=0 %str_hard=88 %str_pos=10 %str_damp=78 %str_decay=200 %str_key=30 %str_inh=6 %str_beat=45 %body=35 %body_type=2 %hpf=30 %penv=47 %pdecay=4 %release=100 %rev=40 %vel_tone=40 %gain=65
+$pipa = @17 %poly=1 %str_exc=0 %str_hard=92 %str_pos=14 %str_damp=58 %str_decay=95 %str_inh=8 %body=60 %body_type=1 %body_shift=30 %hpf=42 %release=15 %rev=20 %vel_tone=50 %gain=136
+$oud = @17 %poly=1 %str_exc=0 %str_hard=45 %str_pos=26 %str_damp=36 %str_decay=95 %str_beat=45 %body=80 %body_type=1 %body_shift=14 %release=20 %rev=20 %vel_tone=100 %gain=126
+$santur = @17 %poly=1 %str_exc=2 %str_hard=95 %str_pos=12 %str_damp=90 %str_decay=170 %str_inh=15 %str_beat=70 %hpf=35 %release=120 %cho=15 %rev=40 %vel_tone=30 %vel_amp=115 %gain=47
+$section_pizzicato = @17 %poly=1 %str_exc=1 %str_hard=35 %str_pos=40 %str_damp=25 %str_decay=70 %body=85 %ens=6 %poly_voices=32 %ens_time=14 %ens_pitch=8 %ens_spread=85 %release=20 %rev=22 %rev_type=4 %rev_size=50 %mod1_src=6 %mod1_dst=2 %mod1_amt=65 %vel_tone=100 %vel_amp=90 %gain=182
+$snap_pizzicato = @17 %poly=1 %str_exc=0 %str_hard=95 %str_pos=20 %str_damp=30 %str_decay=80 %body=80 %noise=0 %drive=30 %release=10 %rev=25 %fader=150 %vel_tone=50 %vel_amp=120 %gain=148
+$soft_pluck = @3 %osc2=1 %osc2_mix=25 %cutoff=50 %fenv=40 %fdecay=8 %decay=22 %sustain=0 %release=20 %cho=25 %dly=25 %rev=35 %mod4_src=6 %mod4_dst=1 %mod4_amt=185 %vel_tone=70 %vel_amp=55 %gain=122
+$super_pluck = @1 %voices=5 %detune=30 %width=45 %cutoff=72 %fenv=60 %fdecay=10 %res=15 %hpf=28 %decay=24 %sustain=0 %release=14 %dly=20 %rev=25 %fader=160 %vel_tone=30 %gain=185
+$acid_pluck = @0 %poly=0 %fmode=1 %res=80 %cutoff=42 %fenv=65 %fdecay=9 %fdrive=30 %decay=18 %sustain=0 %release=6 %dly=20 %rev=12 %mod1_src=6 %mod1_dst=1 %mod1_amt=190 %vel_tone=100 %gain=205
+$fm_pluck = @12 %fm_ratio=200 %fm_index=20 %fm_env=68 %fm_decay=6 %decay=20 %sustain=0 %release=16 %dly=25 %rev=25 %vel_tone=30 %gain=89
+$glass_pluck = @13 %wt=6 %wt_pos=25 %voices=3 %detune=12 %width=60 %cutoff=100 %decay=30 %sustain=0 %release=25 %dly=30 %rev=40 %fader=170 %mod4_src=6 %mod4_dst=1 %mod4_amt=185 %vel_tone=70 %vel_amp=40 %gain=264
+$chip_pluck = @2 %pw=12 %decay=10 %sustain=0 %release=6 %cutoff=120 %dly=20 %gain=184
+$comb_pluck = @17 %poly=1 %str_exc=0 %str_hard=95 %str_pos=50 %str_damp=80 %str_decay=100 %str_inh=0 %str_beat=0 %release=10 %hpf=30 %width=60 %rev=25 %vel_tone=50 %gain=100
+$soft_bouzouki = @17 %poly=1 %str_exc=1 %str_hard=35 %str_pos=35 %str_inh=20 %str_decay=120 %str_beat=50 %body=55 %body_type=1 %body_shift=20 %release=90 %lay_pan=35 %rev=40 %str_damp=35 %vel_tone=70 %vel_amp=125 %gain=57 @layer2 lay_bouzouki
+$tremolo_mandolin = @17 %poly=1 %str_exc=0 %str_hard=70 %str_pos=30 %str_inh=12 %str_decay=175 %str_damp=75 %str_beat=40 %body=55 %body_type=1 %body_shift=30 %release=20 %lay_pan=40 %rev=35 %lfo_dest=2 %lfo_depth=70 %lfo_rate=70 %fader=128 %vel_tone=30 %vel_amp=145 %gain=56 @layer2 lay_mandolin
+$bright_lute = @17 %poly=1 %str_exc=0 %str_hard=72 %str_pos=14 %str_decay=135 %str_damp=55 %str_beat=30 %body=40 %body_type=1 %body_shift=16 %release=70 %lay_pan=42 %rev=30 %mod1_src=6 %mod1_dst=2 %mod1_amt=200 %mod2_src=6 %mod2_dst=2 %mod2_amt=118 %vel_tone=70 %gain=58 @layer2 lay_lute
+$soft_banjo = @17 %poly=1 %str_exc=1 %str_hard=48 %str_pos=40 %str_damp=62 %str_decay=85 %str_inh=20 %eq_type=1 %eq_freq=74 %eq_gain=34 %eq_q=14 %hpf=48 %release=12 %rev=20 %fdrive=15 %fader=160 %body=0 %mod1_src=6 %mod1_dst=2 %mod1_amt=0 %mod2_src=6 %mod2_dst=2 %mod2_amt=0 %mod3_src=6 %mod3_dst=2 %mod3_amt=50 %vel_tone=100 %gain=68
+$strum_ukulele = @17 %poly=1 %str_exc=0 %str_hard=80 %str_pos=16 %str_damp=58 %str_decay=85 %body=50 %body_type=1 %body_shift=36 %hpf=45 %release=12 %rev=15 %mod1_src=6 %mod1_dst=2 %mod1_amt=18 %vel_tone=50 %vel_amp=125 %gain=188
+$soft_shamisen = @17 %poly=1 %str_exc=1 %str_hard=55 %str_pos=20 %str_damp=42 %str_decay=80 %str_inh=10 %str_beat=25 %eq_type=1 %eq_freq=66 %eq_gain=26 %eq_q=16 %fdrive=15 %hpf=40 %release=10 %rev=30 %vel_tone=100 %gain=83
+$soft_pipa = @17 %poly=1 %str_exc=1 %str_hard=50 %str_pos=30 %str_damp=40 %str_decay=120 %str_inh=8 %body=60 %body_type=1 %body_shift=30 %hpf=42 %release=15 %rev=40 %vel_tone=100 %vel_amp=90 %gain=58
+$bright_oud = @17 %poly=1 %str_exc=0 %str_hard=68 %str_pos=12 %str_damp=46 %str_decay=105 %str_beat=45 %body=85 %body_type=1 %body_shift=14 %release=20 %rev=20 %vel_tone=100 %vel_amp=90 %gain=135
+$soft_santur = @17 %poly=1 %str_exc=2 %str_hard=45 %str_pos=28 %str_damp=60 %str_decay=150 %str_inh=15 %str_beat=70 %hpf=35 %release=120 %cho=15 %rev=60 %vel_tone=100 %vel_amp=90 %gain=60

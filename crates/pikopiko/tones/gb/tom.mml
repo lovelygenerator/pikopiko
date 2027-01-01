@@ -1,0 +1,10 @@
+; DMG の音色集：タム（#include "@gb/tom"）。トラック C の波形メモリ（音量は 4 段）。鳴らした高さが音程
+@env gb_tom = 15:3 13:3 11:3 8:3 5:3 2:3 0
+@arp gb_tom = 12 7 4 2 1 0
+$gb_tom = @0 @env gb_tom @vib off @arp gb_tom @detune off
+@env gb_low_tom = 15:4 13:4 11:4 8:4 5:4 2:4 0
+@arp gb_low_tom = 7 4 2 1 0
+$gb_low_tom = @1 @env gb_low_tom @vib off @arp gb_low_tom @detune off
+@env gb_drop_tom = 15:2 13:3 10:3 7:3 4:3 0
+@arp gb_drop_tom = 19 14 10 7 5 3 2 1 0
+$gb_drop_tom = @2 @env gb_drop_tom @vib off @arp gb_drop_tom @detune off

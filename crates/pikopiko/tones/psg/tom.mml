@@ -1,0 +1,10 @@
+; SN76489 の音色集：タム（#include "@psg/tom"）。トラック A〜C の矩形波で、高さを落として鳴らす。o3 前後で使う
+@env psg_tom = 15:3 13:3 11:3 8:3 5:3 2:3 0
+@arp psg_tom = 12 7 4 2 1 0
+$psg_tom = @0 @env psg_tom @vib off @arp psg_tom @detune off
+@env psg_low_tom = 15:4 13:4 11:4 8:4 5:4 2:4 0
+@arp psg_low_tom = 7 4 2 1 0
+$psg_low_tom = @0 @env psg_low_tom @vib off @arp psg_low_tom @detune off
+@env psg_drop_tom = 15:2 13:3 10:3 7:3 4:3 0
+@arp psg_drop_tom = 19 14 10 7 5 3 2 1 0
+$psg_drop_tom = @0 @env psg_drop_tom @vib off @arp psg_drop_tom @detune off

@@ -1,0 +1,11 @@
+; SCC の音色集をまとめて読む（#include "@scc/all"）
+#include "@scc/lead"
+#include "@scc/pluck"
+#include "@scc/bell"
+#include "@scc/bass"
+#include "@scc/strings"
+#include "@scc/brass"
+#include "@scc/guitar"
+#include "@scc/perc"
+#include "@scc/fx"
+#include "@scc/drums"

@@ -7,10 +7,11 @@
 
 use core::fmt::Write as _;
 
-use super::navigate::{definition_at, split_command, DefKind};
+use super::navigate::{definition_at, macro_name, split_command, DefKind};
 use super::position::Location;
 use super::tokens::{Token, TokenKind};
 use super::Analysis;
+use crate::composer::edit::until_counts;
 use crate::synth::{text_key, OptionKind, SynthSpec};
 
 /// 鳴る位置の一覧に出す数の上限（長い曲で文が伸びすぎないように）。
@@ -64,14 +65,9 @@ impl HoverContext<'_> {
         if let Some(t) = (self.text)(key) {
             return t;
         }
-        match crate::text::find(crate::text_table::CATALOGS, self.lang, key) {
-            Some(segs) => {
-                let mut out = String::new();
-                let _ = crate::text::write_segs(&mut out, segs, &mut |_, _| Ok(()));
-                out
-            }
-            None => String::new(),
-        }
+        crate::compiler::diagnostic::lookup(self.lang, key)
+            .map(crate::compiler::diagnostic::plain)
+            .unwrap_or_default()
     }
 
     /// 音源の表の文（キーは [`text_key`] の形）。
@@ -100,6 +96,7 @@ pub(super) fn hover(a: &Analysis, byte: usize, ctx: &HoverContext<'_>) -> Option
                 "#wavetable" => "hover-directive-wavetable",
                 "#bus" => "hover-directive-bus",
                 "#out" => "hover-directive-out",
+                "#lyrics" => "hover-directive-lyrics",
                 "#title" | "#composer" | "#copyright" | "#artist" | "#comment" => {
                     "hover-directive-meta"
                 }
@@ -131,12 +128,16 @@ pub(super) fn hover(a: &Analysis, byte: usize, ctx: &HoverContext<'_>) -> Option
         TokenKind::Command => command(text, spec, ctx, &mut md)?,
         TokenKind::Param => param(a, token, text, spec, ctx, &mut md)?,
         TokenKind::Macro => {
-            md.push_str(&ctx.core(DefKind::Macro.hover_key()));
-            let name = &text[1..];
-            if let Some(spec) = spec {
-                let desc = ctx.synth(spec, &text_key::library(spec.name, name));
-                if !desc.is_empty() {
-                    let _ = write!(md, "\n\n{desc}");
+            let name = macro_name(text);
+            if a.ast().macro_param(token.span.line, name).is_some() {
+                md.push_str(&ctx.core("hover-macro-param"));
+            } else {
+                md.push_str(&ctx.core(DefKind::Macro.hover_key()));
+                if let Some(spec) = spec {
+                    let desc = ctx.synth(spec, &text_key::library(spec.name, name));
+                    if !desc.is_empty() {
+                        let _ = write!(md, "\n\n{desc}");
+                    }
                 }
             }
             defined_at(a, byte, ctx, &mut md);
@@ -147,6 +148,14 @@ pub(super) fn hover(a: &Analysis, byte: usize, ctx: &HoverContext<'_>) -> Option
             let kind = DefKind::of_command(cmd.strip_suffix("of").unwrap_or(cmd))?;
             md.push_str(&ctx.core(kind.hover_key()));
             defined_at(a, byte, ctx, &mut md);
+        }
+        TokenKind::Loop if text.starts_with("]:") => {
+            md.push_str(&ctx.core(if text.starts_with("]:+") {
+                "hover-loop-for"
+            } else {
+                "hover-loop-until"
+            }));
+            repeats(a, token, ctx, &mut md);
         }
         TokenKind::Loop => md.push_str(&ctx.core(match text.as_bytes()[0] {
             b'[' => "hover-loop-start",
@@ -202,10 +211,13 @@ fn command(
         b'q' => "hover-gate",
         b'{' | b'}' => "hover-portamento",
         b'\'' => "hover-chord",
+        b':' if second.is_some_and(|c| c.is_ascii_lowercase()) => "hover-ornament",
         b':' => "hover-roll",
+        b'(' | b')' => "hover-grace",
         b'@' => match &text[1..] {
             "bar" => "hover-bar",
             "swing" => "hover-swing",
+            "grace" => "hover-grace-length",
             n if n.is_empty() || n.bytes().all(|c| c.is_ascii_digit()) => {
                 md.push_str(&ctx.core("hover-tone"));
                 if let (Some(spec), Ok(id)) = (spec, n.parse::<u8>()) {
@@ -309,6 +321,27 @@ fn defined_at(a: &Analysis, byte: usize, ctx: &HoverContext<'_>, md: &mut String
         let name = a.source_name(loc.span.source).unwrap_or("");
         let _ = write!(md, "\n\n{label}: `{name}` ({})", loc.span.line);
     }
+}
+
+/// `]:17`・`]:+8` がくり返す回数を足す（使ったトラックによって違えば並べる）。曲に誤りがあって決まらないときは足さない。
+fn repeats(a: &Analysis, token: &Token, ctx: &HoverContext<'_>, md: &mut String) {
+    let mut counts: Vec<u32> = until_counts(a.ast())
+        .into_iter()
+        .filter(|(span, _)| *span == token.span)
+        .map(|(_, n)| n)
+        .collect();
+    counts.sort_unstable();
+    counts.dedup();
+    if counts.is_empty() {
+        return;
+    }
+    let list: Vec<String> = counts.iter().map(u32::to_string).collect();
+    let _ = write!(
+        md,
+        "\n\n{}: {}",
+        ctx.core("hover-loop-until-count"),
+        list.join(", ")
+    );
 }
 
 /// 音符が鳴る位置（トラックと tick）を足す。

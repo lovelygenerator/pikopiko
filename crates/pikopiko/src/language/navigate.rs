@@ -11,6 +11,7 @@
 
 use super::position::Location;
 use super::Analysis;
+use crate::compiler::commands::{self, NameKind};
 use crate::{EventKind, Song, Span};
 
 /// 定義を持つものの種類。
@@ -36,39 +37,34 @@ pub enum DefKind {
     Bus,
 }
 
-/// 名前を取る `@` コマンドの表：（コマンドの名前, 省略記法, 種類）。省略記法の解除は `<省略記法>of`。
-///
-/// 色付け（どこまでを 1 つの字句にするか）・定義へ移動（どの定義を探すか）・ホバー（どの説明か）が
-/// この 1 つの表を引く。名前を取る `@` コマンドを足したら、ここに足せば 3 つにそろって効く。
-pub(super) const NAMED_COMMANDS: &[(&str, Option<&str>, DefKind)] = &[
-    ("env", None, DefKind::Envelope),
-    ("vib", Some("mp"), DefKind::Vibrato),
-    ("detune", Some("ep"), DefKind::Detune),
-    ("arp", Some("en"), DefKind::Arp),
-    ("duty", None, DefKind::Duty),
-    ("wave", None, DefKind::Wave),
-    ("wavetable", None, DefKind::Wavetable),
-    ("fm", None, DefKind::Fm),
-    ("mark", None, DefKind::Mark),
-];
-
 impl DefKind {
-    /// `@` を除いたコマンドの名前（`env`）か省略記法（`mp`）の種類。`shot` も含む。
+    /// `@` を除いたコマンドの名前（`env`）か省略記法（`mp`）の種類。`shot` も含む。層（`@layer2` など）は
+    /// 定義へ移動の対象にしない（`None`）。
+    ///
+    /// 色付け（どこまでを 1 つの字句にするか）・定義へ移動（どの定義を探すか）・ホバー（どの説明か）が、
+    /// コマンドの表 [`crate::compiler::commands`] からここを通して種類を引く。
     pub(super) fn of_command(cmd: &str) -> Option<DefKind> {
-        if cmd == "shot" {
-            return Some(DefKind::Shot);
-        }
-        NAMED_COMMANDS
-            .iter()
-            .find(|(name, short, _)| *name == cmd || *short == Some(cmd))
-            .map(|&(_, _, kind)| kind)
+        let c = commands::at_command(cmd).or_else(|| commands::short_command(cmd))?;
+        Some(match c.names? {
+            NameKind::Envelope => DefKind::Envelope,
+            NameKind::Vibrato => DefKind::Vibrato,
+            NameKind::Detune => DefKind::Detune,
+            NameKind::Arp => DefKind::Arp,
+            NameKind::Duty => DefKind::Duty,
+            NameKind::Wave => DefKind::Wave,
+            NameKind::Wavetable => DefKind::Wavetable,
+            NameKind::Fm => DefKind::Fm,
+            NameKind::Mark => DefKind::Mark,
+            NameKind::Shot => DefKind::Shot,
+            NameKind::Layer => return None,
+        })
     }
 
     /// 色付けの字句の文（`$riff`・`@env p`・`mp w`・`!hit,8`・`@shot hit duck` など）から、
     /// 種類と名前。名前のない形（`mpof`・`@vib off`）は `None`。
     pub(super) fn of_token(text: &str) -> Option<(DefKind, &str)> {
-        if let Some(name) = text.strip_prefix('$') {
-            return Some((DefKind::Macro, name));
+        if text.starts_with('$') {
+            return Some((DefKind::Macro, macro_name(text)));
         }
         if let Some(name) = text
             .strip_prefix("%bus=")
@@ -113,6 +109,14 @@ pub(super) fn split_command(text: &str) -> (&str, &str) {
     t.split_at(t.find(|c: char| !c.is_ascii_lowercase()).unwrap_or(t.len()))
 }
 
+/// `$名前`・`${名前}` の名前。
+pub(super) fn macro_name(text: &str) -> &str {
+    let name = text.strip_prefix('$').unwrap_or(text);
+    name.strip_prefix('{')
+        .and_then(|n| n.strip_suffix('}'))
+        .unwrap_or(name)
+}
+
 /// 定義へ移動の結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -150,7 +154,11 @@ pub(super) fn definition_at(a: &Analysis, byte: usize) -> Option<Definition> {
     let (kind, name) = DefKind::of_token(&a.source[token.bytes.clone()])?;
     let ast = &a.ast;
     let span = match kind {
-        DefKind::Macro => ast.macros.iter().find(|d| d.name == name).map(|d| d.span),
+        // 引数つきマクロの本文では、同じ名前のマクロより仮引数が優先
+        DefKind::Macro => ast
+            .macro_param(token.span.line, name)
+            .map(|p| p.span)
+            .or_else(|| ast.macros.iter().find(|d| d.name == name).map(|d| d.span)),
         DefKind::Envelope => ast
             .envelopes
             .iter()

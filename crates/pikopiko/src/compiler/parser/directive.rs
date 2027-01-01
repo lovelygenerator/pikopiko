@@ -25,7 +25,7 @@ pub(super) struct DirectiveState<'a> {
 
 /// 指令の名前の一覧（診断の文に使う）。
 pub(super) const DIRECTIVES: &str =
-    "#dialect, #synth, #frame, #meter, #swing, #bus, #include, #title, #composer, #copyright, #artist, #comment";
+    "#dialect, #synth, #frame, #meter, #swing, #bus, #out, #lyrics, #include, #title, #composer, #copyright, #artist, #comment";
 
 /// 空白で区切った語と、その位置（列は 1 始まり）。
 type Words = Vec<(String, Span)>;
@@ -482,4 +482,58 @@ fn parse_track_range(w: &str, span: Span) -> Option<Option<TrackRange>> {
         last: last - b'A',
         span,
     }))
+}
+
+/// `#lyrics トラック 歌詞` の行を読む（`head_end` は `#lyrics` の後ろの位置）。トラックは `A`〜`Z` の 1 文字。
+/// 歌詞の読み方は `compiler::song::lyrics::parse_text`。誤りは E0235 にして `None`。
+pub(super) fn lyrics_directive(
+    chars: &[char],
+    head_end: usize,
+    head_span: Span,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<crate::compiler::ast::LyricLine> {
+    let line = head_span.line;
+    let mut i = head_end;
+    while i < chars.len() && chars[i].is_whitespace() {
+        i += 1;
+    }
+    let b = i;
+    while i < chars.len() && !chars[i].is_whitespace() {
+        i += 1;
+    }
+    let name: String = chars[b..i].iter().collect();
+    let track = match name.as_bytes() {
+        [c @ b'A'..=b'Z'] => c - b'A',
+        _ => {
+            let span = if name.is_empty() {
+                head_span
+            } else {
+                Span::new(line, b as u32 + 1, (i - b) as u32)
+            };
+            diags.push(
+                Diagnostic::error(codes::BAD_LYRICS, span, msg!("E0235-track", name = name))
+                    .with_suggestion("#lyrics A かえるのうた"),
+            );
+            return None;
+        }
+    };
+    match crate::compiler::song::lyrics::parse_text(chars, i, line) {
+        Ok(syllables) if syllables.is_empty() => {
+            diags.push(Diagnostic::error(
+                codes::BAD_LYRICS,
+                head_span,
+                msg!("E0235-empty"),
+            ));
+            None
+        }
+        Ok(syllables) => Some(crate::compiler::ast::LyricLine {
+            track,
+            syllables,
+            span: head_span,
+        }),
+        Err(d) => {
+            diags.push(*d);
+            None
+        }
+    }
 }

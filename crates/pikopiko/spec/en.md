@@ -1,6 +1,6 @@
 # pikopiko MML Grammar Specification
 
-Grammar version: 0.21 (incompatible changes may happen until 1.0; changes are recorded in `CHANGELOG.md`)
+Grammar version: 0.25 (incompatible changes may happen until 1.0; changes are recorded in `CHANGELOG.md`)
 
 This is the English translation of the pikopiko MML grammar. The Japanese version (`docs/spec.md`) is the authoritative one; if the two disagree, the Japanese version wins. The library exposes this text as `pikopiko::SPEC_EN` (the Japanese one as `pikopiko::SPEC`), and the CLI prints it with `pikopiko spec` when the language is English. Every code example that starts with ` ```mml ` is run by the automated tests.
 
@@ -60,15 +60,21 @@ A gab>c<]2
 | `@shot name = synth MML` | Shot definition (at the start of a line, 3.16). The body is one track of MML for that synth | The name starts with a lowercase letter | — | `@shot hit = basic @1 o4 c16` |
 | `!name` / `!name,volume` | Plays a shot (3.16). Does not advance time | Volume 0–15 | The track's `v` | `!hit` `!hit,10` |
 | `:division` / `:division,target` after a length | Roll (3.19). Repeats the preceding note or chord for its length in strokes of the division. With `,target`, the volume moves toward the target one stroke at a time | Target 0–15 | — | `e1:32` `e1:32,15` |
+| `(note …)` + note | Grace notes (3.22). Plays the notes in the parentheses for the grace length each and slurs into the main note right after. The time is taken from the main note | 1–4 notes | — | `(e)d4` `(a g)f+8` |
+| `:cut` / `:tap` / `:roll` / `:cran` / `:slide` after a length | Named ornament (3.22). A cut 2 semitones above, a tap 2 semitones below, a roll split by a cut and a tap, a cran split by three cuts, and a slide up from below | — | — | `d4:cut` `d4.:roll` `d4:slide` |
+| `@grace` + length | Length of one grace note (3.22) | Length | 64th note | `@grace 32` `@grace %20` |
 | `@` | Tone. The meaning of the number depends on the synth (chapter 8) | per synth | per synth | `@3` |
 | `%name=value` | Synth parameter (chapter 8) | per synth | per synth | `%env=1` |
 | `%name=value,length` | Moves a parameter over time. Changes linearly from the current value to the target over the given length (3.13) | per synth | — | `%cutoff=100,1` |
 | `%` + number as a length | A length in ticks. Written after a note, rest, `l` or `^` (3.1) | 1–489600 (whole note = 1920) | — | `c%120` |
 | `[` … `]n` | Repeat n times (may be nested) | n is 1–255 | — | `[cd]4` |
+| `[` … `]:n` | Repeat until the start of bar n (3.5) | n is 1 or more | — | `[cdef]:17` |
+| `[` … `]:+n` | Repeat for n bars from here (3.5) | n is 1 or more | — | `[cdef]:+8` |
 | `\|` | Leave the loop here on its last pass | at most one per loop | — | `[cd\|ef]3` |
 | `*` | Song loop point (looping BGM jumps back here) | at most one per track | — | `A c4 * d e` |
 | `$name = …` | Macro definition (at the start of a line) | name: letters, digits and `_` | — | `$riff = cdef` |
 | `$name` | Macro call | — | — | `A $riff` |
+| `$name(argument, …)` | Call of a macro with arguments (defined as `$name(parameter, …) = …`, 3.23) | 1–8 arguments | — | `$stab(c e g)` |
 | `@env name = …` | Volume envelope definition (at the start of a line, 3.7) | name: letters, digits and `_` | — | `@env pluck = 15 12 9 6 3 0` |
 | `@env name` | Volume envelope used from the next note (3.7) | — | none | `A @env pluck c` |
 | `@vib name = delay speed depth` | Vibrato definition (at the start of a line, 3.8) | delay 0–255 frames, speed 1–200 (0.1 Hz), depth 0–200 cents | — | `@vib w = 12 55 30` |
@@ -168,6 +174,29 @@ A [cd|ef]3 ; same as cdef cdef cd
 - A macro may be defined after the place where it is used. A macro may call another macro, but calling itself (even indirectly) is an error.
 - Changes such as the octave made inside a macro remain after the call.
 - A macro that is defined but never used is a warning (W0101).
+- Phrases with the same shape that differ in one part can be written once as a macro with arguments (3.23).
+- **`[ … ]:17`**: repeats until the start of bar 17 (bars count from 1 at the start of the song and their length follows `#meter`, the same as `@bar`). The number of passes follows from the length of the body, and the song is exactly the same as with that count written as `]n`. The count limit of `]n` (255) does not apply.
+
+```mml
+#meter 4/4
+A l4 [c d e f]:5 [g1 | a1]:8 r1 ; until the start of bar 5, then until the start of bar 8 (leaving at `|`)
+B l1 [r]:5 [c]:9 d
+```
+
+- No spaces between `]`, `:` and the number (in any dialect). A missing number or 0 is E0231.
+- With `|`, the last pass leaves there, and it repeats until the point where it leaves falls exactly on the start of the target bar.
+- Not landing exactly on the start of the target bar is E0426: the passes do not divide evenly and go over, the track is already at or past it before starting, or the body takes no time. The message shows the length of one pass and what is left, or the current position. The body is never cut in the middle (when a partial pass is needed, write where to leave with `|`).
+- In a place that is passed several times (such as inside a loop with a count), the second pass is already past the target, so it is E0426. There, use `]:+8` below.
+- **`[ … ]:+8`**: repeats for 8 bars from where the repeat starts (the length of a bar follows `#meter`). How the number of passes is decided, `|`, no spaces, and E0426 when it does not divide evenly are the same as `]:17`. A missing number or 0 is E0231. It counts from the current position each time it is passed, so the same macro can be called anywhere and any number of times, and it can be written inside a loop with a count.
+
+```mml
+$hat = l8 [c]8
+$sec(p, n) = [$p]:+$n
+A [$hat]:+8 [$hat]:+4            ; 8 bars, then 4 bars
+B $sec($hat, 8) $sec($hat, 4)    ; the same as A (macros with arguments: 3.23)
+```
+
+- Starting `]:+8` in the middle of a bar is E0426 (so that a miscounted beat before it is noticed; the message shows the current position and how far it is from the start of the bar). Write a phrase that starts mid-bar on purpose with a count (`]n`), and fill the start of bar 1 with a rest in a song with a pickup.
 
 ### 3.6 Loop point
 
@@ -233,7 +262,7 @@ C @arp maj o4 c2 f2 en maj g2 enof c2  ; arpeggio (and its short forms)
 - **`@vib name = delay speed depth`**: delay = frames from the start of the note until the vibrato begins (0–255; one frame is 1/60 s, or 1/50 s with `#frame 50`), speed = in 0.1 Hz units (1–200), depth = cents (0–200). All three numbers are required.
 - **`@detune name = cents …`**: a list of pitch offsets in cents (-4800–4800, ±4 octaves). Also usable for sound-effect sweeps (`@detune up = 0:2 600:2 1200:2 2400:2 4800`). `value:frames`, `*` (repeat) and `/` (release) mean the same as in `@env` (3.7).
 - **`@arp name = semitones …`**: moves the pitch by a list of semitones (-48–48). Used for the chiptune "one voice sounding like a chord" arpeggio, or for the falling pitch of drums. `value:frames`, `*` and `/` mean the same as in `@env` (3.7); the length of each step is set with `value:frames`. Corresponds to ppmck's `@EN` (note envelope).
-- **`@duty name = value …`**: switches the tone (the tone number such as `@1`) by a list of steps, frame by frame. On synths that select the pulse duty by tone number (such as the `basic` pulse waves), it moves the pulse width per note to animate the timbre (a staple of NES music). Values are tone numbers (0–15). `value:frames`, `*` and `/` mean the same as in `@env` (3.7), and it starts from the beginning on every note. `@duty off` removes it and returns to the tone written last (`@number`). Which tone numbers are valid depends on the synth, as does the handling of out-of-range ones. On a synth whose tone number is not a pulse width or waveform choice (such as AY or `va`) it would switch to unrelated tones, so warning W0114 is given. It is also part of the event-sequence binary (an extension-header table and the `DUTY` command, see `docs/binary-format.md`) and sounds the same as with `Player`.
+- **`@duty name = value …`**: switches the tone (the tone number such as `@1`) by a list of steps, frame by frame. On synths that select the pulse duty by tone number (such as the `basic` pulse waves), it moves the pulse width per note to animate the timbre (a staple of NES music). Values are tone numbers (0–15). `value:frames`, `*` and `/` mean the same as in `@env` (3.7), and it starts from the beginning on every note. `@duty off` removes it and returns to the tone written last (`@number`). A malformed definition (no `=`, no name, an unreadable step, a misplaced `*` `/`) is E0223, and a value outside 0–15 is E0301 (as for the other effect definitions). Which tone numbers are valid depends on the synth, as does the handling of out-of-range ones. On a synth whose tone number is not a pulse width or waveform choice (such as AY or `va`) it would switch to unrelated tones, so warning W0114 is given. It is also part of the event-sequence binary (an extension-header table and the `DUTY` command, see `docs/binary-format.md`) and sounds the same as with `Player`.
 - **`@wave name = value …`**: writes a one-cycle waveform you made into the wave memory of a synth that has one (the five channels of `scc`, the wave channel of `dmg`). Exactly 32 signed 8-bit values (-128 to 127). It is used at the synth's own resolution (`scc` as it is, `dmg` the upper 4 bits). Writing `@wave name` in a track rewrites the wave memory of that track's channel at that position (even in the middle of a sounding note). A tone (`@number`, which picks a built-in waveform) also rewrites the wave memory, so whichever is written later stays. `basic` plays it as tone `@5`, and `va` plays it with `@13` and `%wt=8` (the 32 values are split into harmonics and rebuilt, so high notes do not alias). On synths without wave memory (such as AY) nothing happens, so the compiler warns (W0116). It is part of the event-sequence binary (a wave table in the extension header plus an extended instruction, see `docs/binary-format.md`) and sounds the same as with `Player`. A song can have up to 255 `@wave` definitions.
 - **`@fm name = values …`**: makes your own patch for the FM synth (`fm4`). There are exactly 42 values, in the order `algorithm feedback / operator 1 / operator 2 / operator 3 / operator 4`, and one operator is the 10 values `AR DR SR RR SL TL KS ML DT AM` (`/` is only a separator for readability and may be left out). Ranges: algorithm 0–7, feedback 0–7 (applied to operator 1), AR DR SR 0–31, RR SL 0–15, TL 0–127 (larger is quieter), KS 0–3, ML 0–15 (0 means ×0.5), DT 0–7 (4–7 shift downwards), AM 0–1. A value out of range is E0301; not exactly 42 values, or not numbers, is E0223. Writing `@fm name` in a track replaces the tone of that track's channel at that point (from the next note). A tone (`@number`) also replaces the patch, so whichever is written later wins. Volume `v` still changes the carriers' level. On a synth without FM patches nothing happens, and warning W0116 is given. It goes into the event-stream binary (the FM patch table of the extension header and an extension command, `docs/binary-format.md`) and plays with the same sound as `Player`. Up to 255 `@fm` definitions per song.
 - **`@wavetable name [lofi] = waveform names …`**: makes a wavetable whose frames are `@wave` waveforms (2 to 64) in the order written. Writing `@wavetable name` in a track makes a synth with wavetables (`va` `@13`) play that table, and `%wt_pos` moves from the first waveform (0) to the last (100), mixing neighbouring waveforms in between. It is the same as `%wt=9 %wt_slot=slot`: the table is placed, when it is first used in the song, in a free one of the 8 slots shared with `#wavetable` (6.5) (E0605 if none is free). Definitions that are not used take no slot. There are two ways to rebuild the waveforms: by default, smoothly from only the harmonics 32 points can hold (up to the 15th), as `@wave` does with `%wt=8`; with `lofi`, keeping the 32-step staircase shape (including the high harmonics its corners make, for the hard sound of an 8-bit wave memory). Either way harmonics are cut to match the pitch, so high notes do not alias. Waveform names are looked up when the table is used (an undefined name is E0409). Waveforms listed in a table count as used. On a synth without wavetables nothing happens, and warning W0116 is given. There is no `off`; choose another table with `%wt`.
@@ -438,6 +467,7 @@ B l1 c @bar 2 d @bar 3 e f
 - If the expanded position does not match, warning W0113. The message shows the current position (bar and beat) and how much is missing or extra before it, written as a rest (`r4` etc.). A `@bar` without a number shows both the too-long and the too-short case.
 - It can be written inside loops `[ ]` and macros (it is checked every time it is passed, and only the first mismatch per track is reported; the message names the track, so for a `@bar` inside a macro you can tell which track used it when it went off). Once a track is off, later `@bar` warnings in that track are not reported until a numbered `@bar` matches again (they only repeat the earlier error and disappear when the first one is fixed). A `@bar` at the end of a phrase macro catches miscounted phrase lengths. A numbered `@bar 9` can match only one place, so use the plain form where it is passed several times.
 - A number of 0 or a non-number is E0231.
+- Where a repeat until a bar `]:9` (3.5) lands counts as a matching numbered `@bar 9` (there is no need to write `@bar 9` after it). A repeat for a number of bars `]:+8` counts as a matching `@bar` without a number: a whole bar miscounted before it is not an error, so write a numbered `@bar` where you want to check that.
 
 ### 3.16 Shots
 
@@ -482,7 +512,7 @@ A @layer3 off 'd f a'1
 
 - **`@layer name = timbre`** (at the start of a line): defines a timbre (layer) to stack on a track. The right-hand side is a timbre for one track only (`@n`, `%name=value` and macros). The name starts with a lowercase letter and may contain lowercase letters, digits and `_`. A malformed definition is E0232, the same name twice is E0420, and `off` cannot be used (E0224). Notes, rests, values that change over time (`%name=value,length`), `@env` and the like on the right-hand side are E0421. A layer that is defined but never used is W0118.
 - **`@layer2 name`** and **`@layer3 name`**: stack the layer on the track (the track itself is layer 1). Takes effect from the next note. `@layer2 off` removes it. The number is 2 or 3, written right after `@layer` with no space (anything else is E0232). An undefined layer is E0419. Selecting again later in the song resets that layer's timbre to the new definition.
-- A layer is expanded into a **hidden track** that copies the track's performance (notes, rests, `&`, chords, `v`, `k`, `q`, `@env`, `@vib`, `@detune`, `@arp` and portamento), so the notes never drift apart. The timbre (`@n`, `%`, `@duty`, `@wave`, `@wavetable`, `@fm`) and shots are not copied. Performance parameters (`%expr`, `%humanize`, `%macro1` to `%macro3`) are copied.
+- A layer is expanded into a **hidden track** that copies the track's performance (notes, rests, `&`, chords, `v`, `k`, `q`, `@env`, `@vib`, `@detune`, `@arp` and portamento), so the notes never drift apart. The timbre (`@n`, `%`, `@duty`, `@wave`, `@wavetable`, `@fm`) and shots are not copied. Performance parameters (`%expr`, `%humanize`, `%hum_time`, `%macro1` to `%macro3`, the damper pedal `%pedal`, and the overall brightness `%tone_bright` and length `%tone_len`) are copied (writing `%pedal=0` on the track stops the ring of its layers at the same point).
 - Hidden tracks come after the written tracks (named `track:layer number`, such as `A:2`). From the library, `Song::layer_parent` gives the parent track.
 - Notes that start after the layer is removed are not played. Notes that started before are released where the track releases them.
 - Only synths with a layer input (`lay_of`) can have layers (currently the extension synth `va`). Other synths give W0117 and ignore them. See the synth's description for how layers are mixed and for the per-layer values (volume, key and velocity ranges and so on). Layers cannot be selected inside a shot (E0232).
@@ -531,6 +561,71 @@ B t120 @6 %out=drums r4 c r4 c
 C t120 @1 o4 e2 g2
 ```
 
+### 3.21 Lyrics
+
+```text
+#synth voice
+A t100 @1 o4 l4 c d e f e d c r
+#lyrics A ka e ru no u ta ga
+```
+
+Gives lyrics to a track of a singing synth (`voice`; see the chapter on the singing synth in the user guide).
+
+- **`#lyrics track lyrics`** (a directive, chapter 6): assigns the syllables of the lyrics, in the order written, one to each note of the track (one letter `A` to `Z`). It can be written any number of times; lines for the same track are read in order. It may also appear in the middle of the body (so it can sit next to the melody). A missing or malformed track name is E0235.
+- Write the lyrics in hiragana, katakana or romaji. Each syllable is one mora and goes to one note. The available sounds are the plain kana (the a, ka, sa, ta, na, ha, ma, ya, ra and wa rows and wo), the voiced kana (the ga, za, da and ba rows), the p sounds (the pa row), contracted sounds (a kana of the i column followed by a small ya, yu or yo: the kya, sha, cha, nya, hya, mya, rya, gya, ja, bya and pya rows; one syllable), the moraic nasal `ん` (one syllable) and the small tsu `っ`. `ぢ` and `づ` are sung like `じ` and `ず`. Spaces and `、` `。` are skipped. Sounds written with a small a, i, u, e or o kana (fa, ti and so on) and `ゔ` are E0235.
+- Romaji is read the way a Japanese input method reads it, joined (`kaeru`) or separated by spaces. `si` and `shi` are `し`, `ti` and `chi` are `ち`, `tu` and `tsu` are `つ`, `hu` and `fu` are `ふ`, `zi` and `ji` are `じ`, `di` and `du` are `ぢ` and `づ`. Contracted sounds are `kya`, `sha` (`sya`), `cha` (`tya`), `ja` (`zya`, `jya`) and so on. `ん` is `nn`, `n'`, or an `n` followed by neither a vowel nor `y` (`hon`, `honda`). An `n` followed by a vowel is the na row, so "konnichiwa" is written `konnnichiha` or `kon'nichiha` (`konnichiha` reads as `こんいちは`). `っ` is a doubled consonant (`gakkou`, `kitte`; before `ち`, `tch` or `cch`).
+- `っ` makes no syllable and takes no note. It closes the end of the previous syllable (80 ms or 40% of that note, whichever is shorter), silencing the voice, and the consonant of the next syllable bursts on the beat (`がっこう` takes three notes: `が`, `こ`, `う`). If the next syllable comes after a rest or the lyrics end, the voice stops abruptly at the glottis (`あっ`). `っ` with no syllable before it is E0235.
+- The sound of `ん` depends on the next syllable: m with closed lips before the ma, ba and pa rows, n before the ta, da, na, ra and za rows, ŋ before the ka and ga rows, and a nasalized vowel before vowels and the ya, wa, sa and ha rows and at the end of a phrase (before a rest or at the end of the lyrics).
+- `ー` (`-`) is a syllable that extends the vowel of the previous syllable (`らー` is "ra", "a"; `きゃー` is "kya", "a"; `んー` is "n", "n"). Without a previous syllable it is E0235.
+- A syllable goes to a note played after the previous sound has stopped. A note joined with `&` keeps the previous syllable and only changes the pitch (one syllable sung over several notes). Rests take no syllable. The second and later passes of a loop (`[ ]`) take the following lyrics.
+- More or fewer syllables than notes is W0125 (with fewer, the remaining notes sing the vowel of the previous syllable).
+- Lyrics for a track of a synth that cannot sing are E0508.
+
+### 3.22 Ornaments
+
+```mml
+A t110 l8 o5 (e)d4 f+ a4 (b)a f+ d4.:roll e4:cut d
+B t110 l8 o5 @grace %20 (a g)f+4 e d4:tap r4.
+C t110 l8 o4 d4.:cran f+4:slide a d4. r4.
+```
+
+Writes the ornaments of Irish and Celtic whistles, pipes and fiddles: notes of the same pitch are separated not by tonguing but by a momentary note of another pitch.
+
+- **Grace notes `(note …)`**: write notes without lengths (1–4) and `>` `<` inside the parentheses, and the main note right after the closing `)` with no space. The notes inside play in turn for the grace length each and slur into the main note (the same as `&`; the synth changes the pitch without cutting the sound). The grace notes take their time from the head of the main note (the grace note falls on the beat). `(e)d4` is the same as `e%30&d%450`. `>` `<` inside the parentheses do not remain after them (as in chords).
+- **Named ornaments**: write `:cut` (a grace note 2 semitones above), `:tap` (a grace note 2 semitones below) `:roll` (a roll), `:cran` (a cran) or `:slide` (a slide) right after the length of a note. `d4:cut` is `(e)d4` and `d4:tap` is `(c)d4`. For other intervals in other keys or on other instruments, write grace notes `( )`.
+- **`:roll`**: a length whose third is a power-of-two note (a dotted length such as `d4.`) is split into 3: "main, cut + main, tap + main" (a long roll); any other length is split into 2: "cut + main, tap + main" (a short roll). All parts are slurred. `d4.:roll` is the same as `d8&e%30&d%210&c%30&d%210`. It is different from the roll `:division` (3.19).
+- **`:cran`**: the main note is split into 4 (any remainder goes to the last part), and the 2nd to 4th parts start with cuts 7, 5 and 4 semitones above (A, G and F# on a low D; an ornament for the low notes of the pipes). All parts are slurred. `d4.:cran` is the same as `d%180&a%30&d%150&g%30&d%150&f+%30&d%150`.
+- **`:slide`**: the note 2 semitones below plays for two grace notes while sliding up to the main pitch (the same motion as portamento `{ }`), and the rest is slurred into the main note. `d4:slide` slides like `{c d}%60` and slurs into `d%420` (a form you cannot write by hand, since `&` cannot follow a portamento).
+- **`@grace length`**: the length of one grace note from this point of the track (a 64th note by default; about 31 ms at t120). Write the length as a number with dots or as ticks with `%`.
+- When the grace notes are as long as or longer than the main note (one part of it for a roll or a cran, two grace notes for a slide) or the roll cannot be split, it is E0236 and the note plays once without the ornament. Malformed ornaments (an unclosed `(`, a length or something other than a note inside, not 1–4 notes, no main note after `)`, a named ornament on a chord, an unknown name, a roll `:` or a named ornament on a note with grace notes, no length after `@grace`) are also E0236.
+- After an ornament, the main note can be extended with `^` and joined with `&` as usual, and an ornament can follow `&`. Ornaments are expanded into notes when the song is compiled, so they play on every synth and go into the event-sequence binary as they are (the binary format does not change). `q`, `k`, `@env` and so on apply to the expanded notes.
+
+### 3.23 Macros with arguments
+
+```mml
+$hit(x) = ${x}4 r8 ${x}8 r4 ${x}4                 ; definition: ( ) right after the name (no space)
+$prog(p, h) = k0 $p k-4 $p k1 $h k0
+
+$bass = o2 l8 [c c >c< c]2
+$half = o2 c2 c2
+A t140 l4 $hit(c) $hit(> e) < $hit(g)
+B $prog($bass, $half)                              ; the name of a macro can be passed too
+```
+
+Write phrases with the same shape once, and write only what differs at the call. **A call is the same as writing the body there by hand with the arguments filled in**: changes such as the octave remain after the call, and `&`, `@bar` and swing continue through it. The sound and the event binary are the same as when written by hand.
+
+- **Definition** `$name(parameter, …) = body`: parameter names use letters, digits and `_` like macros, 1–8 of them. A macro without arguments is written `$name = …` as before.
+- **Call** `$name(argument, …)`: `(` follows the name with no space, and everything up to `)` is on the same line. Arguments are separated by `,`, and spaces around them are ignored. A different number of arguments than in the definition, or no `( )`, is E0425.
+- **In the body**, write `$parameter`. **When a letter, digit or `_` follows directly, write `${parameter}`** (`$x4` means "the macro named `x4`"). `${ }` is only for parameters.
+- Arguments are inserted as they are, token by token, so besides notes and chords (`'$x'4`) they can be the numbers of `o$n`, `v$n`, `l$n`, `]$n`, `]:$n` and `]:+$n`, lengths, and macro names. They cannot yet be the values and names in `%name=value`, `@env name` and `!name` (put those in a macro and pass the macro).
+- A `,` that is not inside `( )` separates arguments. Put anything that contains `,` (`%cutoff=100,1`, `!hit,8`) in a macro and pass the macro.
+- An argument must be closed within itself. E0237 covers a pair of `[ ]`, `( )`, `{ }` or `' '` that does not match, `|` outside a loop, an empty argument, a missing `)`, a malformed or repeated parameter name, 9 or more parameters, and a malformed `${ }`.
+- In the body, a parameter wins over a macro with the same name. A `$name` written in an argument keeps its meaning at the call.
+- Right after a macro without parameters (or an undefined name), `(` starts grace notes (3.22) as before, as in `$riff(e)d4`.
+- The body can call other macros with arguments. Calling itself is E0402 even with different arguments. More than 32 nested calls, or more than 262,144 filled-in tokens in one song, is E0404.
+- An error in the body points at the line of the definition, and its message also names the line of the call. An error in an argument points inside the call. The same error is reported only once however many times the macro is called.
+- It can be called on the right-hand side of `@shot` and `@layer` too. For definitions read with `#include`, the body is read in the dialect of its file and the arguments in the dialect of the caller. `@mark` is E0414, and `*` passed twice or more is E0405 (the same as ordinary macros).
+
 ## 4. Initial state
 
 Each track starts in the state `o4 l4 v12 q8 q%0 k0`, without envelopes, with the synth's default tone (`@2` for `basic`). There is one tempo for the whole song, `t120` by default. A `t` in any track changes the tempo of the whole song from that point.
@@ -564,20 +659,23 @@ Once defined, the meaning of a code never changes. A diagnostic with a `suggesti
 | E0218 | error | The same directive appears twice |
 | E0219 | error | Not in the form `%name=number` (only `%bus` takes a name as its value; 3.20) |
 | E0220 | error | No envelope name after `~` or `@env` |
-| E0221 | error | Malformed envelope definition (no `=`, unreadable step, misplaced `*` `/`, empty part, more than 255 steps) |
+| E0221 | error | Malformed volume envelope (`@env`) definition (no `=`, unreadable step, misplaced `*` `/`, empty part, more than 255 steps) |
 | E0222 | error | The old `~name` syntax was removed (write `@env name`) |
-| E0223 | error | Malformed definition or name of `@vib` `@detune` `@arp` `@wave` `@wavetable` `@fm` (including the short forms; for `@wave`, not exactly 32 numbers, or not numbers; for `@fm`, not exactly 42 numbers, or not numbers; for `@wavetable`, not 2 to 64 names, or a word that is not a name) |
-| E0224 | error | `off` is reserved and cannot name a vibrato, detune or arpeggio |
+| E0223 | error | Malformed definition or name of `@vib` `@detune` `@arp` `@duty` `@wave` `@wavetable` `@fm` (including the short forms; for `@wave`, not exactly 32 numbers, or not numbers; for `@fm`, not exactly 42 numbers, or not numbers; for `@wavetable`, not 2 to 64 names, or a word that is not a name) |
+| E0224 | error | `off` is reserved and cannot name a vibrato, detune, arpeggio, tone envelope or layer |
 | E0225 | error | Malformed portamento `{ }` (not exactly two notes, a length inside, something not allowed inside, not closed, `}` without a matching `{`) |
 | E0226 | error | Malformed chord `' '` (one note or fewer, or nine or more, a length inside, something not allowed inside, not closed on the same line) |
 | E0227 | error | Chord enclosed in backquotes (write `'c e g'`) |
 | E0228 | error | Missing or invalid directive value (chapter 6) |
 | E0229 | error | Missing or malformed marker name for `@mark` (3.15) |
 | E0230 | error | A malformed `@shot` definition, no name after `!`, a shot volume out of range, or a shot played inside a shot body (3.16) |
-| E0231 | error | An invalid bar number after `@bar` (bars count from 1; 3.15) |
+| E0231 | error | An invalid bar number after `@bar` or `]:`, or an invalid number of bars after `]:+` (both are 1 or more; 3.15, 3.5) |
 | E0232 | error | Malformed `@layer` definition or selection (layer number other than 2 or 3, missing name, missing `=`, selected inside a shot; 3.18) |
 | E0233 | error | Malformed roll (`:` not after a note or chord, missing division, target outside 0–15 or missing after `,`, length not divisible by the division, division longer than the length; 3.19) |
 | E0234 | error | Malformed `#bus` or `#out` (missing name, malformed name, the same name defined twice, a value not in the form `%name=value`; 3.20) |
+| E0235 | error | Malformed `#lyrics` (missing or malformed track name, no lyrics, a sound that cannot be sung, an extension or `っ` with no syllable before it; 3.21) |
+| E0236 | error | Malformed ornament (an unclosed `(`, a length or something other than a note inside, not 1–4 notes, no main note right after `)`, a named ornament on a chord, an unknown ornament name, a roll or ornament on a note with grace notes, no length after `@grace`, grace notes longer than the main note, a roll that cannot be split; 3.22) |
+| E0237 | error | Malformed macro with arguments (an empty or unclosed `( )` of parameters, a malformed or repeated name, 9 or more, no `)` after the arguments, an empty argument, a pair such as `[ ]` that does not match, a malformed `${ }`; 3.23) |
 | E0301 | error | Value out of range |
 | E0302 | error | Unusable length, a dot that does not divide evenly, or a mistake in a tick length (`%`) (0, no number, a dot) |
 | E0304 | error | Pitch outside 0–127 |
@@ -606,16 +704,19 @@ Once defined, the meaning of a code never changes. A diagnostic with a `suggesti
 | E0422 | error | `%bus=name` sends to a bus that is not defined (3.20) |
 | E0423 | error | The buses send to each other in a loop (3.20) |
 | E0424 | error | A wrong output (`#out`): it sends to another bus, a song has 9 or more, or the target of `%out=` is not an output (3.20) |
+| E0425 | error | The number of macro arguments differs from the definition, or a macro with arguments is called without `( )` (including a space between the name and `(`; 3.23) |
+| E0426 | error | A repeat written with bars, `]:17` or `]:+8`, does not land exactly on the start of its target bar (it does not divide evenly, the track is already at or past it, `]:+8` starts in the middle of a bar, or the body takes no time; 3.5) |
 | E0501 | error | Unknown synth |
 | E0502 | error | Invalid synth option |
 | E0503 | error | Too many tracks for the synth (a track name beyond the synth's channels) |
 | E0504 | error | The synth has no such parameter |
 | E0505 | error | The synth has no such tone |
 | E0506 | error | The chord has more notes than the synth's polyphony (built-in synths: 1) |
-| E0507 | error | Invalid synth combination (ranged `#synth`): mixed with a `#synth` without a range, overlapping, backwards or repeated ranges, five or more synths, a track outside every range, or `#bus`/`#out` in a song that combines synths (chapter 8) |
+| E0507 | error | Invalid synth combination (ranged `#synth`): mixed with a `#synth` without a range, overlapping, backwards or repeated ranges, five or more synths, a track outside every range, or a numbered bus `%bus=number` that sends to a track of another synth in a song that combines synths (chapter 8) |
+| E0508 | error | `#lyrics` for a track of a synth that cannot sing (3.21) |
 | E0601 | error | `#include` or `#sample` cannot be read (reading is not available, the file does not exist, ...; 6.3) |
 | E0602 | error | `#include` is circular or nested more than 8 levels deep |
-| E0603 | error | The included file contains something other than definitions (track lines, directives other than `#include`) |
+| E0603 | error | The included file contains something other than definitions (track lines, directives other than `#include` and `#sample` with a built-in recording) |
 | E0604 | error | A recording read by `#sample` cannot be used as a WAV file (not a WAV, unsupported format, no sound, or too long) |
 | E0605 | error | A WAV imported by `#wavetable` cannot be made into a table (not readable as a WAV, no pitch found with `extract=`, shorter than one cycle, more than 256 frames, cycle length outside 32-4096 points, or the imported tables of one song exceed 64MB), or there is no free slot for a `@wavetable` (8 slots shared with `#wavetable`; 3.8, 6.5) |
 | W0101 | warning | Unused macro (except those read with `#include`) |
@@ -642,6 +743,8 @@ Once defined, the meaning of a code never changes. A diagnostic with a `suggesti
 | W0123 | warning | The feedback of an `@fm` written in the song is 7 (noisy; sounds like distortion. Not given for definitions in included tone libraries. 3.8) |
 | W0124 | warning | In the rendered sound, the peak of a section is above -0.3 dB (clipping or about to clip). Not given by analysis; only when rendering to check (`check --peak` in the CLI, `peak` of `check_mml` in MCP) |
 | W0110 | warning | A custom voice (`Player::with_voices`) is monophonic, so only the first note of a chord plays (library only; not reported when checking a song) |
+| W0125 | warning | The number of lyric syllables does not match the number of notes that take a syllable (3.21) |
+| W0126 | warning | `%rrev` is above 0 on `va`, but `#synth va` has no `rrev_lead` (the first place in the song; the reverse reverb is silent) |
 | W0501 | warning | A note the synth cannot play at the right pitch |
 
 ### 5.1 Examples of mistakes
@@ -765,6 +868,11 @@ A @vib w c
 ```mml error=E0223
 @wave w = 0 1 2
 A @wave w c
+```
+
+```mml error=E0223
+@duty p 0 1 2
+A c
 ```
 
 ```mml error=E0224
@@ -894,6 +1002,16 @@ A c%1920:%5
 A c
 ```
 
+```mml error=E0235
+#synth voice
+A c d
+#lyrics A fafa
+```
+
+```mml error=E0236
+A (e d)d32
+```
+
 ```mml error=W0120
 #synth buzzer
 #bus drums %comp=60
@@ -928,6 +1046,38 @@ A l4 [c d e @bar]2
 
 ```mml error=E0231
 A c @bar 0 d
+```
+
+```mml error=E0231
+A [c1]:
+```
+
+```mml error=E0426
+A l4 [c d e]:3
+```
+
+```mml error=E0426
+A c4 [d1]:+4
+```
+
+```mml error=E0237
+$f() = c
+A $f(c)
+```
+
+```mml error=E0237
+$f(x) = $x
+A $f([c)
+```
+
+```mml error=E0425
+$f(x) = $x
+A $f(c, d)
+```
+
+```mml error=E0425
+$f(x) = $x
+A $f (c)
 ```
 
 ```mml error=E0418
@@ -987,6 +1137,11 @@ A %vibrato=3 c
 A @3 c
 ```
 
+```mml error=E0508
+A c
+#lyrics A か
+```
+
 ```mml error=W0501
 #synth ay
 A o0 c
@@ -1005,6 +1160,7 @@ Directives are lines starting with `#` that set things for the whole song. Each 
 | `#swing unit percent` | Swing for the whole song (3.17). Unit 8 or 16, percent 50-75 (share of the pair taken by the first note). Can be changed per track with `@swing` | `#swing 8 62` |
 | `#bus name %name=value…` | A bus in the song (3.20). With synths that use the track mixer (`va`, `sfx`, `sfx-hd`); tracks send to it with `%bus=name`. Can be written any number of times | `#bus drums %comp=60 %comp_mix=35` |
 | `#out name %name=value…` | An output of the song (3.20). Written like `#bus`; when the player connects it, its sound leaves the song. Can be written any number of times (up to 8) | `#out drums %comp=60` |
+| `#lyrics track lyrics` | Assigns lyrics to the notes of a track (3.21), for a singing synth (`voice`). Any number of times, also in the middle of the body | `#lyrics A ka e ru no u ta` |
 | `#frame 50` / `#frame 60` | Length of one frame (frames per second, 6.2). Default 60 | `#frame 50` |
 | `#include "path"` | Reads shared definitions (6.3). Can be written any number of times | `#include "common.mml"` |
 | `#sample slot "path" [root key] [loop=…] [on=track]` | Reads a recording (WAV, 6.4). The synth uses it (the `va` sampler `@14`, `pcm`) | `#sample 0 "vox.wav" 60` |
@@ -1064,10 +1220,10 @@ B [$kick r8.]4
 
 - Enclose the path in `"` (missing or empty: E0228). It is relative to the folder of the including file; a nested `#include` is relative to the file that contains it.
 - It goes where other directives go (before track lines, macro lines and definition lines; after them is E0217). It can be written any number of times.
-- The included file may contain only definitions (macros, `@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@wavetable` `@fm`), comments, blank lines and nested `#include`. Track lines and other directives are E0603. The included file is read with the dialect in effect in the including file at that point.
+- The included file may contain only definitions (macros, `@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@wavetable` `@fm`), comments, blank lines, nested `#include`, and `#sample` lines that load built-in recordings (paths starting with `@`; 6.4). Track lines and other directives are E0603. The included file is read with the dialect in effect in the including file at that point.
 - Included definitions can be used exactly as if written in the song. Defining the same name in the song as well is a duplicate error (E0403, E0408, E0410). Unused-definition warnings (W0101, W0104, W0105) are not given for included definitions.
 - Including the same file twice skips it the second time. Including itself (even indirectly) or nesting deeper than 8 levels is E0602.
-- A name that starts with `@` (`#include "@va/bass"`) is not a file: it reads a synth's **built-in tone library** (`@<synth>/<name>`). It contains only tone definitions (macros `$name = @n %…`) and can be read without passing a loader (the same in MCP). Tone libraries are written in the standard dialect and are read in the standard dialect whatever dialect includes them. List the available libraries with `pikopiko library` in the CLI or `list_synths` (`library`) in MCP. A missing synth or library name is E0601 (it lists the available ones). A file whose name starts with `@` cannot be read with `#include`.
+- A name that starts with `@` (`#include "@va/bass"`) is not a file: it reads a synth's **built-in tone library** (`@<synth>/<name>`). It contains only tone definitions (macros `$name = @n %…`; the `pcm` library also has `#sample` lines for the built-in recordings its tones play) and can be read without passing a loader (the same in MCP). Tone libraries are written in the standard dialect and are read in the standard dialect whatever dialect includes them. List the available libraries with `pikopiko library` in the CLI or `list_synths` (`library`) in MCP. A missing synth or library name is E0601 (it lists the available ones). A file whose name starts with `@` cannot be read with `#include`.
 - Reading is done by the caller. The CLI reads files. In the library, pass `CompileOptions::include` (`include::Files` for files, `include::Sources` for name/text pairs); without it, the result is E0601. The MCP tools take the argument `includes` (name → text). The library can also take definitions as a string, with no file, through `CompileOptions::prelude` (the same as including them before the song).
 - Diagnostics inside included files are reported at that file's position (`Diagnostic::file` with line and column).
 - Since `;` starts a comment, a path cannot contain `;`.
@@ -1082,12 +1238,12 @@ A c
 `#sample slot "path" [root key] [loop=…] [on=track]` reads a recording (a WAV file) and hands it to the synth. The synths that use it today are `va` (its sampler tone `@14` picks one with `%smp=slot` and plays it) and `pcm` (tones `@0`–`@7` choose slots 0–7; it converts them to 8 bits and plays them).
 
 - The slot is 0 to 7. Writing the same slot again keeps the later one. Out of range is E0228.
-- Enclose the path in `"`. It is relative to the folder of the song file (the same as `#include`; missing, empty or malformed is E0228). If the file cannot be read, or no way of reading was given (MCP and so on), it is E0601.
+- Enclose the path in `"`. It is relative to the folder of the song file (the same as `#include`; missing, empty or malformed is E0228). If the file cannot be read, or no way of reading was given, it is E0601. In MCP it is read relative to the sample folder, only when the server was started with `--sample-dir` (anything outside that folder is E0601).
 - A path that starts with `@` is a built-in recording (no file is read, so it works without a loader). The ones available now are the `pcm` drum kit: `@pcm/kick`, `@pcm/snare`, `@pcm/hat`, `@pcm/open_hat`, `@pcm/clap`, `@pcm/tom`, `@pcm/crash` and `@pcm/rim`. An unknown name is E0601.
 - The root key is a MIDI note number (0-127, `o4 c` = 60) and can be left out (the synth's default; `va` uses 60).
 - `on=track` (`A`–`Z`) chooses the synth it goes to: only the synth that handles that track (ranged `#synth`). Without it, the recording goes to every synth of the song. The same slot with a different target is a different recording (each synth uses the one written last). A track that no synth handles is E0228. Use it, for example, to play different drums on two combined `pcm` synths.
 - `loop=` sets loop points and can be left out. `loop=start,end` gives positions in samples (frames) of the original WAV (the end is excluded and must be after the start), `loop=start` loops to the end of the recording, and `loop=off` does not loop. Without it, a loop in the WAV's `smpl` chunk is used if there is one. `pcm` and the `va` sampler `@14` loop (they repeat the loop while the note is held; after release `pcm` fades out over `%release` and `va` follows its volume envelope. With loop points `va` loops regardless of `%smp_loop`, and `%smp_start` only sets where playback starts). A malformed value is E0228.
-- It goes where `#include` goes (before track lines, macro lines and definition lines; after them is E0217). It cannot be written in an included file (E0603).
+- It goes where `#include` goes (before track lines, macro lines and definition lines; after them is E0217). In an included file only built-in recordings (paths starting with `@`) may be loaded (a file recording is E0603). A `#sample` in the song itself for the same slot and the same `on=` as one from an included file wins, wherever it is written (so a song can swap a library's recording for its own).
 - Whether the contents can be read as a WAV is checked when the synth is built. If they cannot, the slot stays empty.
 
 ### 6.5 Importing wavetables (`#wavetable`)
@@ -1132,7 +1288,7 @@ A T150 O4 L8 C# D E [F G]
 
 ## 8. Synths
 
-`#synth` selects the synth that plays the song. Synths differ in the maximum number of tracks, the `@` tones, the `%` parameters and the `#synth` options. Without it, `basic` is used. The CLI's `pikopiko synths` prints the same list.
+`#synth` selects the synth that plays the song. Synths differ in the maximum number of tracks, the `@` tones, the `%` parameters and the `#synth` options. Without it, `basic` is used (if the compile settings narrow the selectable synths and the list has no `basic`, the first synth of the list; `CompileOptions::synths` in Rust). The CLI's `pikopiko synths` prints the same list.
 
 - Write `%name=value` without spaces. Left/right placement (`%pan`) is in 8.4. A "track" parameter applies only to the track it is written in; a "whole synth" parameter applies to the whole synth whichever track writes it (like the tempo).
 - A pitch outside the range the synth can produce is warning W0501 (it plays, but not at the right pitch).
@@ -1152,8 +1308,9 @@ E @3 l8 c r c r
 - `%` parameters, `@` tones, and the key range are checked against the synth the track belongs to. "Whole synth" parameters affect only the tracks of the same synth.
 - A `#synth` without a range drives every track, so it cannot be combined with other `#synth` lines (E0507). Overlapping or backwards ranges, a track outside every range, and a fifth `#synth` are also E0507. A range with more tracks than the synth has channels is E0503.
 - Names outside every range are silent empty tracks as long as you do not write them.
-- For now, songs that combine synths cannot use `#bus` or `#out` (E0507), cannot be converted to VGM (export error), and cannot register sound effects for interruption (`Player::register_sfx`). They can be written to the event binary, which then carries a synth assignment table (`binary-format.md`).
-- Each synth applies its own final processing (limiter and so on) before the outputs are added. Balance them with each track's `v` and `%mix.trim` (on synths that have it).
+- `#bus` and `#out` (3.20) can take sound from tracks of different synths (when played on PC). Bus and output values are checked against the synth of the first `#synth` (the names and ranges of the track mixer values are the same for every synth). The sent sound goes through the bus effects before it is added to the rest. The send level follows the first synth: it is scaled by the ratio of each synth's overall volume (`%master`). A numbered bus (`%bus=number`) can only send to a track of the same synth (sending to a track of another synth is E0507).
+- The limiter is applied once, after the synths are added (only in songs with a synth that has a limiter: `va`, `sfx`, `sfx-hd`). Balance the synths with each track's `v` and `%mix.trim` (on synths that have it).
+- Songs that combine synths cannot be converted to VGM (export error). A sound effect for interruption (`Player::register_sfx`) on such a song borrows only the tracks of the effect's synth (a `#synth` with no range). They can be written to the event binary, which then carries a synth assignment table (`binary-format.md`). A song that combines synths and uses buses or outputs cannot be written to the event binary (export error).
 
 ```mml error=E0507
 #synth ay A-C

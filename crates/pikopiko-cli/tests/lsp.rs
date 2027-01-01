@@ -5,9 +5,11 @@
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
-use pikopiko::lang::LANGUAGES;
-use pikopiko_cli::LOCALES;
 use serde_json::{json, Value};
+
+#[path = "support/ftl.rs"]
+mod ftl;
+use ftl::{has_japanese, same_keys_in_every_language, source};
 
 fn exe() -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_pikopiko-lsp"));
@@ -221,37 +223,15 @@ fn defs_option_errors_exit_with_2() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 埋め込んだ `.ftl`（`locales/<言語>/lsp.ftl`）の中身。
-fn source(lang: &str) -> &'static str {
-    LOCALES
-        .resources
-        .iter()
-        .find(|(l, _)| *l == lang)
-        .and_then(|(_, files)| files.iter().find(|(n, _)| n.ends_with("lsp.ftl")))
-        .map(|(_, s)| *s)
-        .unwrap_or_else(|| panic!("{lang}/lsp.ftl がない"))
-}
-
-fn keys(src: &str) -> Vec<&str> {
-    let mut k: Vec<&str> = src
-        .lines()
-        .filter(|l| !l.starts_with('#') && !l.starts_with([' ', '\t']))
-        .filter_map(|l| l.split_once('=').map(|(k, _)| k.trim()))
-        .filter(|k| !k.is_empty())
-        .collect();
-    k.sort();
-    k
-}
-
+/// 言語ごとに同じキー（重複なし）、キーは `lsp-` で始まる、英語の文に日本語が混ざらない。
 #[test]
 fn every_language_has_the_same_keys_and_english_has_no_japanese() {
-    let base = keys(source("en"));
+    let base = same_keys_in_every_language("lsp.ftl");
     assert!(base.iter().all(|k| k.starts_with("lsp-")));
-    for (tag, _) in LANGUAGES {
-        assert_eq!(keys(source(tag)), base, "{tag}/lsp.ftl のキーが en と違う");
-    }
-    assert!(!source("en")
+    for line in source("en", "lsp.ftl")
         .lines()
         .filter(|l| !l.starts_with('#'))
-        .any(|l| l.chars().any(|c| ('\u{3040}'..='\u{9fff}').contains(&c))));
+    {
+        assert!(!has_japanese(line), "{line}");
+    }
 }

@@ -34,6 +34,8 @@ mcp-tool-encode-failed = cannot convert to the binary: { $error }
 mcp-tool-hex-omitted = { $bytes } bytes is too large to return as text (up to { $max } bytes; raise it with --max-inline, or write the file with `pikopiko build -o`)
 mcp-tool-bad-sample-rate = sample_rate { $value } is out of range ({ $min }–{ $max })
 mcp-tool-bad-loops = loops { $value } is out of range (0–{ $max })
+mcp-tool-bad-fade = fade { $value } is out of range ({ $min }–{ $max } seconds)
+mcp-tool-bad-lufs = lufs { $value } is out of range ({ $min }–{ $max } LUFS)
 mcp-tool-bad-eq = eq cannot read "{ $item }" (names: { $names }; bands: lowcut1:HZ, highcut1:HZ, lowcut:HZ[:Q], highcut:HZ[:Q], lowshelf:HZ:DB, highshelf:HZ:DB, peak:HZ:DB[:Q]; join with ,)
 mcp-tool-eq-too-many = eq allows up to { $max } bands
 mcp-tool-bad-name = name must be 1–64 characters of letters, digits, `_` and `-` (no extension)
@@ -48,12 +50,20 @@ mcp-tool-ref-range = the part of the reference is empty or outside the file (che
 mcp-tool-too-long = the output would be { $secs } s, over the limit of { $max } s. Shorten the song or reduce loops
 mcp-tool-write-failed = cannot write { $path }: { $error }
 mcp-tool-audio-omitted = the WAV is { $bytes } bytes, over the { $max } bytes that can be embedded. Use the file at path
+mcp-tool-stems-vgm = stems cannot be used with format vgm or vgz (VGM records register writes and makes no sound). Use format wav
+mcp-tool-stems-too-long = writing the stems renders the song { $renders } times (the whole song and { $tracks } tracks), { $secs } s in total, over the limit of { $max } s. Shorten the song, reduce loops or leave out stems
+mcp-tool-tracks-omitted = the per-track numbers were left out: measuring them renders the song { $renders } times, { $secs } s in total, over the limit of { $max } s
 mcp-tool-render-aborted = rendering stopped abnormally
 mcp-tool-what-edit-timbre = adjust the timbre
 mcp-tool-what-measure-tone = measure the timbre
 mcp-tool-what-format = format the song
 mcp-tool-bad-width = width { $value } is out of range (0–{ $max })
+mcp-tool-what-transpose = transpose the song
+mcp-tool-bad-semitones = semitones { $value } is out of range (-48 to 48)
+mcp-tool-no-track = there is no track { $name } (tracks: { $names })
 mcp-tool-unknown-format = There is no audio format { $name } (wav, mp3)
+mcp-tool-bad-track = Cannot use { $value } as a track (one letter, A to Z)
+mcp-tool-bad-octave = Cannot use { $value } as an octave shift (a whole number from -4 to 4)
 mcp-tool-mp3-unavailable = cannot write { $path }: this server was built without MP3 support (the mp3 feature). Use format wav
 mcp-tool-unknown-render-format = There is no render format { $name } (wav, vgm, vgz)
 mcp-tool-vgm-failed = cannot write VGM: { $error }
@@ -62,6 +72,7 @@ mcp-tool-mp3-failed = cannot write { $path }: the MP3 encoder rejected the sound
 mcp-tool-unknown-category = There is no timbre category { $name } ({ $names })
 mcp-tool-unknown-synth = There is no synth { $name } ({ $names })
 mcp-tool-unknown-library = There is no tone library { $name } ({ $names })
+mcp-tool-unknown-instrument = There are no tones for the instrument { $name } ({ $names })
 mcp-tool-unknown-target = There is no place `{ $name }` to adjust (places: { $names }). Write a track as `A` and a macro as `$name`
 mcp-tool-unknown-preset = Synth { $synth } has no preset `{ $name }` (names: { $names })
 mcp-tool-unknown-knob = Synth { $synth } has no knob `{ $name }` (names: { $names })
@@ -90,9 +101,11 @@ mcp-prompt-body-compose =
     Compose a song in the genre "{ $genre }" with pikopiko. Tempo: { $tempo }. Length: { $length } (leave a value empty to choose it yourself).
     1. Read the grammar with get_spec (or the pikopiko://spec resource) and the synth with list_synths. Use presets and tone libraries (get_tones, #include) instead of writing every timbre by hand.
     2. First write a plan (sections, bars, key, chords), then write the MML.
-    3. Call check_mml and fix every error. Read the warnings too. Repeat until ok is true.
-    4. Call describe_mml and compare the length, notes and range with your plan.
-    5. Call render_mml and read stats: it must not be silent and must not clip. Fix timbres with edit_timbre.
+    3. Write the dynamics (v) together with the notes: one arch every 2-4 bars for the melody, three levels for the hi-hat, quiet notes around the snare. Change one or two tracks every 4 and 8 bars. Split the sections with @mark, and use fewer notes right before the biggest one.
+    4. Call check_mml and fix every error. Read the warnings too. Repeat until ok is true.
+    5. Call describe_mml and compare the length, notes and range with your plan.
+    6. Call render_mml and read stats: it must not be silent and must not clip. Fix timbres with edit_timbre.
+    7. Read hints in render.sections.mix and fix them one at a time in this order: dynamics, rhythm, loudness between sections, width, peaks. Then render again (details in the pikopiko://guide/finishing resource). Leave what is intentional. Ask a person to compare before and after by ear.
 mcp-prompt-body-fix_diagnostics =
     Fix this MML so that check_mml reports no errors. Call check_mml, read each diagnostic (code, position, suggestion), change only what is needed, and call check_mml again until ok is true. Then read the warnings. Keep the music the same.
 
@@ -107,12 +120,15 @@ mcp-err-bad-inline = the --max-inline value `{ $value }` must be a positive size
 mcp-tool-bad-inline = Unknown inline format `{ $value }` (names: { $names })
 mcp-resource-guide-mml = User guide: how to write MML (Japanese)
 mcp-resource-guide-ai = User guide: working with generative AI and this MCP server (Japanese)
+mcp-resource-guide-finishing = User guide: finishing a song (dynamics, rhythm, loudness between sections, width, peaks) (Japanese)
 mcp-arg-tones = Folder of your own tone library (repeatable; also PIKOPIKO_TONES). Read with #include "@name/kind"
 mcp-arg-ref_dir = Folder of reference sounds (WAV) that measure_tone can compare with (also PIKOPIKO_MCP_REF_DIR). Only files directly inside it are read
+mcp-arg-sample_dir = Folder that #sample and #wavetable recordings (WAV) are read from (also PIKOPIKO_MCP_SAMPLE_DIR). Paths in the song are relative to it; files outside it are never read
 mcp-err-tones-read = cannot read the tone library file { $path }: { $error }
 mcp-err-tones-toml = { $path } is not valid TOML
 mcp-err-tones-field = { $path }: the item `{ $field }` is missing or has the wrong type
 mcp-err-tones-name = { $path }: `{ $name }` is not a valid name (lowercase letters, digits and `_` only)
+mcp-warn-tones-clash = warning: the tone library `{ $name }` has the same name as a built-in one, so the built-in one is read (rename yours)
 mcp-arg-synth_def = Definition file of derived synths (TOML; repeatable; also PIKOPIKO_SYNTHS). Narrows the channels, tones and parameter ranges of a built-in synth under a new name
 mcp-err-synthdef-read = cannot read the synth definition file { $path }: { $error }
 mcp-err-synthdef-toml = { $path } is not valid TOML

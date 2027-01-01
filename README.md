@@ -4,12 +4,12 @@
 [![docs.rs](https://img.shields.io/docsrs/pikopiko)](https://docs.rs/pikopiko)
 [![CI](https://github.com/lovelygenerator/pikopiko/actions/workflows/ci.yml/badge.svg)](https://github.com/lovelygenerator/pikopiko/actions/workflows/ci.yml)
 [![License](https://img.shields.io/crates/l/pikopiko.svg)](#ライセンス)
-[![MSRV](https://img.shields.io/badge/rustc-1.82%2B-orange.svg)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/rustc-1.85%2B-orange.svg)](https://www.rust-lang.org)
 [![GitHub release](https://img.shields.io/github/v/release/lovelygenerator/pikopiko)](https://github.com/lovelygenerator/pikopiko/releases)
 
-> **English**: pikopiko is a pure Rust MML parser and chiptune player for retro game engines, with a CLI and an MCP server for AI agents. The documentation is written in Japanese first. The grammar specification is available in English at [`docs/en/spec.md`](docs/en/spec.md) (also `pikopiko::SPEC_EN`), the user guide at [`docs/en/guide/`](docs/en/guide/README.md), the event-sequence binary format at [`docs/en/binary-format.md`](docs/en/binary-format.md), and the CLI, the MCP server, diagnostics and synth descriptions are shown in English with `--lang en` or `PIKOPIKO_LANG=en` (or when your OS language is not Japanese).
+> **English**: pikopiko is a pure Rust synth library that reads MML (Music Macro Language) and plays it inside games, with built-in chiptune sound sources and extension synths for games beyond the retro style, plus a CLI and an MCP server for AI agents. The documentation is written in Japanese first. The grammar specification is available in English at [`docs/en/spec.md`](docs/en/spec.md) (also `pikopiko::SPEC_EN`), the user guide at [`docs/en/guide/`](docs/en/guide/README.md), the event-sequence binary format at [`docs/en/binary-format.md`](docs/en/binary-format.md), and the CLI, the MCP server, diagnostics and synth descriptions are shown in English with `--lang en` or `PIKOPIKO_LANG=en` (or when your OS language is not Japanese).
 
-MMLテキストを解析してチップチューンを鳴らす pure Rust ライブラリ。レトロ風ゲームへの組み込み、CLI、生成AIから同じコアを使うことを目指している。
+MMLテキストを読み込んで、ゲームの中で鳴らす pure Rust のシンセライブラリ。チップチューンの内蔵音源に加えて、レトロゲーム以外にも使える拡張音源（シンセ・FM・PCM・合成音声など）を持つ。ゲームへの組み込み、CLI、生成AIから同じコアを使うことを目指している。
 
 ```rust
 use std::sync::Arc;
@@ -31,7 +31,7 @@ pikopiko spec                         # 文法仕様（AIに渡す用）
 
 ```toml
 [dependencies]
-pikopiko = "0.3"
+pikopiko = "0.4"
 ```
 
 ```sh
@@ -43,7 +43,7 @@ cargo install pikopiko-cli   # CLI の pikopiko、MCP サーバーの pikopiko-m
 - 誤りを行・列・修正候補つきで一度に全部返す。コードは `E0301` などで固定
 - `render()` はメモリ確保・ロック・I/Oなし。時間は整数で進めるので長い曲でもずれない
 - 同じ入力なら必ず同じ音（決定的）
-- 矩形波 3種、三角波、ノイズの標準音源に加え、AY-3-8912 / YM2149 と圧電ブザー（`buzzer`、DAC のないマイコン向け）を内蔵。機能で SN76489・ファミコン（2A03）・コナミ SCC・ゲームボーイも足せる。`#synth` で切り替え、独自音源も追加できる
+- 矩形波 3種、三角波、ノイズの標準音源に加え、AY-3-8912 / YM2149 と圧電ブザー（`buzzer`、DAC のないマイコン向け）を内蔵。機能で SN76489・ファミコン（2A03）・コナミ SCC・ゲームボーイ・4 オペレーター FM 音源（`fm4`）・8 ビットの PCM 音源（`pcm`）も足せる。`#synth` で切り替え、独自音源も追加できる
 - シンセ音源 `va`（トランス・future bass などのシンセ音楽向け）と効果音音源 `sfx`・`sfx-hd`。組み込みの音色集を `#include "@va/bass"` のように読める
 - ゲーム向けのミキサー：BGM と効果音のクリップをバスに分けて 1 本の出力で鳴らし、小節の頭で曲を切り替え、重い曲は先読みする
 - `#dialect classic` などの解析モードで、ゆるい書き方のMMLも読める
@@ -80,7 +80,7 @@ CLI・MCP サーバー・言語サーバーの実行ファイル（Windows・Lin
 
 ## 状況
 
-0.1 系は最初の公開版。文法と API はまだ変わることがある。
+最新は 0.4 系。0.x のうちは文法と API が変わることがある。
 
 ## ライセンス
 

@@ -1,7 +1,8 @@
 //! 音程エフェクトの定義：ビブラート（`@vib`）、デチューン（`@detune`）、アルペジオ（`@arp`）。
 //!
 //! 共通の頭（名前と `=`、同じ名前の定義の重なり）は `effect_head`・`dup_effect`、段の並びは
-//! `steps_def`（`StepKind` でデチューン（セント）とアルペジオ（半音）を分ける）。
+//! `steps_def`（`StepKind` でデチューン（セント）とアルペジオ（半音）を分ける。並びの読み方は
+//! 音量エンベロープと共有の `scan_steps`）。
 
 use super::*;
 
@@ -220,160 +221,72 @@ pub(super) fn steps_def(
     line: u32,
     diags: &mut Vec<Diagnostic>,
 ) -> Option<DetuneDef> {
-    let (name, name_span, mut i) = effect_head(chars, start, name_at, line, kind.cmd(), diags)?;
+    let (name, name_span, i) = effect_head(chars, start, name_at, line, kind.cmd(), diags)?;
     let label = kind.label();
-    let mut steps: Vec<DetuneStep> = Vec::new();
-    let mut loop_at: Option<(usize, Span)> = None;
-    let mut release_at: Option<(usize, Span)> = None;
-    let mut ok = true;
-    let bad = |diags: &mut Vec<Diagnostic>, span: Span, msg: Message| {
-        diags.push(Diagnostic::error(codes::BAD_EFFECT_DEF, span, msg));
+    let texts = StepTexts {
+        code: codes::BAD_EFFECT_DEF,
+        loop_twice: msg!("E0223-loop-twice", label = label),
+        loop_after_release: msg!("E0223-loop-after-release"),
+        release_twice: msg!("E0223-release-twice", label = label),
+        no_hold_values: msg!("E0223-no-hold-values", label = label),
+        loop_empty: msg!("E0223-loop-empty"),
+        release_empty: msg!("E0223-release-empty"),
     };
-    while i < chars.len() {
-        if chars[i].is_whitespace() {
-            i += 1;
-            continue;
-        }
-        let b = i;
-        while i < chars.len() && !chars[i].is_whitespace() {
-            i += 1;
-        }
-        let word: String = chars[b..i].iter().collect();
-        let sp = Span::new(line, b as u32 + 1, (i - b) as u32);
-        match word.as_str() {
-            "*" => {
-                if loop_at.is_some() {
-                    ok = false;
-                    bad(diags, sp, msg!("E0223-loop-twice", label = label));
-                } else if release_at.is_some() {
-                    ok = false;
-                    bad(diags, sp, msg!("E0223-loop-after-release"));
-                } else {
-                    loop_at = Some((steps.len(), sp));
-                }
+    let list = scan_steps(chars, start, i, line, &texts, diags, |w, diags| {
+        let (neg, digits) = match w.value.strip_prefix('-') {
+            Some(d) => (true, d),
+            None => (false, w.value),
+        };
+        let cents = parse_digits(digits).map(|d| {
+            let d = d.min(100_000) as i32;
+            if neg {
+                -d
+            } else {
+                d
             }
-            "/" => {
-                if release_at.is_some() {
-                    ok = false;
-                    bad(diags, sp, msg!("E0223-release-twice", label = label));
-                } else {
-                    release_at = Some((steps.len(), sp));
-                }
-            }
-            _ => {
-                let (v, f) = match word.split_once(':') {
-                    Some((v, f)) => (v, Some(f)),
-                    None => (word.as_str(), None),
-                };
-                let (neg, digits) = match v.strip_prefix('-') {
-                    Some(d) => (true, d),
-                    None => (false, v),
-                };
-                let cents = parse_digits(digits).map(|d| {
-                    let d = d.min(100_000) as i32;
-                    if neg {
-                        -d
-                    } else {
-                        d
-                    }
-                });
-                let frames = match f {
-                    Some(f) => parse_digits(f),
-                    None => Some(1),
-                };
-                let (Some(cents), Some(frames)) = (cents, frames) else {
-                    ok = false;
-                    bad(
-                        diags,
-                        sp,
-                        msg!("E0223-unreadable", word = word, value_name = kind.value()),
-                    );
-                    continue;
-                };
-                let max = kind.max();
-                if cents.abs() > max {
-                    ok = false;
-                    diags.push(
-                        Diagnostic::error(
-                            codes::OUT_OF_RANGE,
-                            sp,
-                            msg!(
-                                "E0301-steps",
-                                label = label,
-                                value = cents,
-                                max = max,
-                                unit = kind.unit()
-                            ),
-                        )
-                        .with_suggestion(match f {
-                            Some(f) => format!("{}:{}", cents.clamp(-max, max), f),
-                            None => cents.clamp(-max, max).to_string(),
-                        }),
-                    );
-                    continue;
-                }
-                if !(1..=ENV_MAX_FRAMES).contains(&frames) {
-                    ok = false;
-                    diags.push(
-                        Diagnostic::error(
-                            codes::OUT_OF_RANGE,
-                            sp,
-                            msg!("E0301-frames", frames = frames),
-                        )
-                        .with_suggestion(format!(
-                            "{}:{}",
-                            cents,
-                            frames.clamp(1, ENV_MAX_FRAMES)
-                        )),
-                    );
-                    continue;
-                }
-                steps.push(DetuneStep {
-                    cents: kind.cents(cents),
-                    frames: frames as u8,
-                });
-            }
+        });
+        let (Some(cents), Some(frames)) = (cents, w.frames) else {
+            diags.push(Diagnostic::error(
+                codes::BAD_EFFECT_DEF,
+                w.span,
+                msg!("E0223-unreadable", word = w.word, value_name = kind.value()),
+            ));
+            return None;
+        };
+        let max = kind.max();
+        if cents.abs() > max {
+            diags.push(
+                Diagnostic::error(
+                    codes::OUT_OF_RANGE,
+                    w.span,
+                    msg!(
+                        "E0301-steps",
+                        label = label,
+                        value = cents,
+                        max = max,
+                        unit = kind.unit()
+                    ),
+                )
+                .with_suggestion(match w.frames_text {
+                    Some(f) => format!("{}:{}", cents.clamp(-max, max), f),
+                    None => cents.clamp(-max, max).to_string(),
+                }),
+            );
+            return None;
         }
-    }
-    let failed = |name: String| {
-        Some(DetuneDef {
-            name,
-            steps: Vec::new(),
-            loop_at: None,
-            release_at: None,
-            span: name_span,
+        let frames = check_frames(frames, cents, w.span, diags)?;
+        Some(DetuneStep {
+            cents: kind.cents(cents),
+            frames,
         })
-    };
-    if !ok {
-        return failed(name);
-    }
-    let whole = Span::new(line, start as u32 + 1, (chars.len() - start) as u32);
-    let sustain = release_at.map_or(steps.len(), |(r, _)| r);
-    if sustain == 0 {
-        bad(
-            diags,
-            release_at.map_or(whole, |(_, s)| s),
-            msg!("E0223-no-hold-values", label = label),
-        );
-        return failed(name);
-    }
-    if let Some((l, sp)) = loop_at {
-        if l >= sustain {
-            bad(diags, sp, msg!("E0223-loop-empty"));
-            return failed(name);
-        }
-    }
-    if let Some((r, sp)) = release_at {
-        if r >= steps.len() {
-            bad(diags, sp, msg!("E0223-release-empty"));
-            return failed(name);
-        }
-    }
+    });
+    // 誤りのある定義も名前だけは登録し、使う側で「定義されていない」を重ねて出さない
+    let list = list.unwrap_or_default();
     Some(DetuneDef {
         name,
-        steps,
-        loop_at: loop_at.map(|(l, _)| l),
-        release_at: release_at.map(|(r, _)| r),
+        steps: list.steps,
+        loop_at: list.loop_at,
+        release_at: list.release_at,
         span: name_span,
     })
 }

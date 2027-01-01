@@ -1,7 +1,19 @@
 ; va の音色集：ハイハットとライド（#include "@va/hat"）
-$hat_closed = @7 %decay=4 %pan=10 %gain=165
-$hat_open = @7 %decay=25 %pan=6 %gain=112
-$ride = @25 %decay=60 %gain=162
-$tick_hat = @7 %decay=3 %gain=214
-$shaker = @23 %decay=6 %gain=144
-$tambourine = @24 %decay=20 %gain=164
+$hat_closed = @7 %decay=4 %pan=10 %vel_amp=80 %gain=165
+$hat_open = @7 %decay=25 %pan=6 %vel_amp=80 %gain=112
+$ride = @25 %decay=60 %vel_amp=90 %gain=162
+$tick_hat = @7 %decay=3 %vel_amp=80 %gain=214
+$shaker = @23 %decay=6 %vel_amp=80 %gain=144
+$tambourine = @24 %decay=20 %vel_amp=80 %gain=164
+$tight_hat = @7 %decay=2 %hpf=100 %exc=40 %ts_atk=140 %gain=144
+$rock_hat = @7 %decay=12 %cutoff=112 %eq_type=1 %eq_freq=98 %eq_gain=30 %eq_q=8 %tdrive=15 %vel_amp=85 %gain=114
+$lofi_hat = @7 %decay=5 %cutoff=112 %crush_bits=9 %crush_rate=260 %fader=200 %drive=40 %hpf=80 %vel_amp=90 %gain=112
+$chip_hat = @4 %decay=2 %sustain=0 %release=1 %hpf=108 %crush_bits=6 %fader=108 %gain=400
+$trash_hat = @7 %decay=32 %tdrive=65 %hpf=88 %phaser=30 %vel_amp=90 %gain=32
+$long_hat = @7 %decay=60 %hpf=95 %rev=20 %vel_amp=80 %gain=86
+$pedal_hat = @7 %attack=1 %decay=6 %cutoff=118 %ts_atk=70 %hpf=88 %fader=200 %drive=60 %eq_type=1 %eq_freq=106 %eq_gain=32 %eq_q=12 %gain=83
+$bell_ride = @25 %decay=80 %hpf=88 %eq_type=1 %eq_freq=101 %eq_gain=36 %eq_q=25 %exc=30 %gain=71
+$dark_ride = @25 %decay=110 %cutoff=108 %hpf=75 %rev=20 %vel_amp=85 %gain=399
+$maracas = @23 %decay=2 %hpf=100 %vel_amp=80 %gain=335
+$cabasa = @23 %attack=1 %decay=12 %tdrive=40 %hpf=92 %gain=37
+$jingle_bells = @24 %decay=45 %hpf=95 %rev=30 %vel_amp=80 %gain=140

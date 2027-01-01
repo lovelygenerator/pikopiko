@@ -1,0 +1,3 @@
+; pcm の音色集：全部をまとめて読む（#include "@pcm/all"）
+#include "@pcm/perc"
+#include "@pcm/drums"

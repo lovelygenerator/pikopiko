@@ -1,0 +1,11 @@
+; DMG の音色集：ブラス（#include "@gb/brass"）。トラック A・B のパルス。o4 前後の旋律で使う
+@env gb_brass = 11 13 15 * 14 / 11:3 8:4 6:6 4:8 2:8 1:10
+@arp gb_brass = -2:2 -1:2 0
+$gb_brass = @2 @env gb_brass @vib off @arp gb_brass @detune off
+@env gb_fall_brass = 15 14 * 13 / 12:2 10:3 8:4 6:5 4:6 2:8 1:8
+@vib gb_fall_brass = 20 50 15
+@detune gb_fall_brass = * 0 / -100:2 -300:2 -600:3 -1000:4 -1500
+$gb_fall_brass = @1 @env gb_fall_brass @vib gb_fall_brass @arp off @detune gb_fall_brass
+@env gb_swell_brass = 15 12 10 9 10 11 12:2 13:2 14:2 * 15 / 12:3 9:4 6:6 3:8 1:10
+@vib gb_swell_brass = 36 50 20
+$gb_swell_brass = @0 @env gb_swell_brass @vib gb_swell_brass @arp off @detune off

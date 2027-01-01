@@ -118,6 +118,9 @@ pub struct LibraryToneDescription {
     pub kind: &'static str,
     /// `#include` に書く名前（`@va/bass`）。
     pub file: String,
+    /// 楽器の名前（`piano` など）。同じ値の音色が同じ楽器のバリエーション。楽器に分けていない音色集では出さない。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instrument: Option<&'static str>,
     pub description: Cow<'static, str>,
 }
 
@@ -167,6 +170,32 @@ pub struct PresetDescription {
 pub struct ToneDescription {
     pub id: u8,
     pub description: Cow<'static, str>,
+    /// この音色を選んだときのパラメータの値（名前 → 値。JSON ではオブジェクト）。音色がパラメータの組で決まる音源
+    /// （`sfx`）だけが持ち、ほかの音源では JSON に出さない。つまみの画面が音色ごとの既定値を読むため。
+    #[serde(skip_serializing_if = "ToneParams::is_empty")]
+    pub params: ToneParams,
+}
+
+/// 音色ごとのパラメータの値（[`ToneDescription::params`]）。並びは音源のパラメータの順で、JSON ではオブジェクトにする。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ToneParams(pub Vec<(&'static str, u32)>);
+
+impl ToneParams {
+    /// 値がないか。
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl Serialize for ToneParams {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(Some(self.0.len()))?;
+        for (k, v) in &self.0 {
+            m.serialize_entry(k, v)?;
+        }
+        m.end()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -244,6 +273,13 @@ pub fn synth_catalog_with(
                 .map(|t| ToneDescription {
                     id: t.id,
                     description: pick(text_key::tone(c.name, t.id), c.tone_description(t.id, lang)),
+                    params: ToneParams(
+                        c.params
+                            .iter()
+                            .zip(t.params)
+                            .map(|(p, &v)| (p.name, u32::from(v)))
+                            .collect(),
+                    ),
                 })
                 .collect(),
             params: c
@@ -312,6 +348,7 @@ pub fn synth_catalog_with(
                     name: t.name,
                     kind: t.kind,
                     file: t.path(),
+                    instrument: t.instrument,
                     description: pick(t.text_key(), c.library_description(t.name, lang)),
                 })
                 .collect(),
@@ -438,6 +475,8 @@ pub mod tools {
         pub get_tones: &'static str,
         /// MML を整形する。
         pub format_mml: &'static str,
+        /// MML を移調する。
+        pub transpose_mml: &'static str,
         /// 使い方の案内（MCP サーバーの instructions）。
         pub guide: &'static str,
     }
@@ -464,6 +503,7 @@ pub mod tools {
             measure_tone: get("tool-measure-tone", lang),
             get_tones: get("tool-get-tones", lang),
             format_mml: get("tool-format-mml", lang),
+            transpose_mml: get("tool-transpose-mml", lang),
             guide: get("tool-guide", lang),
         }
     }

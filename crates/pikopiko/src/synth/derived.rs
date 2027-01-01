@@ -169,12 +169,12 @@ fn base_config(base: &SynthSpec, config: &SynthConfig) -> SynthConfig {
 
 fn derived_create(config: &SynthConfig, sample_rate: u32, channels: usize) -> Box<dyn Synth> {
     // 登録のない名前は作られない（`find` が派生音源の `SynthSpec` を返したときだけ呼ばれる）。
-    let base = base_of(&config.name).unwrap_or(&super::BASIC);
+    let base = base_of(&config.name).unwrap_or(super::basic::FALLBACK);
     (base.create)(&base_config(base, config), sample_rate, channels)
 }
 
 fn derived_key_range(config: &SynthConfig) -> (u8, u8) {
-    let base = base_of(&config.name).unwrap_or(&super::BASIC);
+    let base = base_of(&config.name).unwrap_or(super::basic::FALLBACK);
     (base.key_range)(&base_config(base, config))
 }
 
@@ -346,7 +346,7 @@ pub fn register(def: &SynthDef) -> Result<&'static SynthSpec, DeriveError> {
         .iter()
         .copied()
         .find(|s| s.matches(&def.base))
-        .unwrap_or(&super::BASIC);
+        .unwrap_or(super::basic::FALLBACK);
     if let Ok(mut d) = DERIVED.lock() {
         d.push((spec.name, base));
     }

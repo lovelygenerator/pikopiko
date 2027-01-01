@@ -10,20 +10,20 @@ use lsp_types::notification::{
     Notification as _, PublishDiagnostics,
 };
 use lsp_types::request::{
-    Completion, GotoDefinition, HoverRequest, Request as _, SemanticTokensFullRequest,
+    Completion, Formatting, GotoDefinition, HoverRequest, Request as _, SemanticTokensFullRequest,
 };
 use lsp_types::{
     CompletionItem, CompletionOptions, CompletionParams, CompletionResponse, CompletionTextEdit,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    GotoDefinitionParams, GotoDefinitionResponse, HoverContents, HoverParams,
-    HoverProviderCapability, InitializeParams, InitializeResult, MarkupContent, MarkupKind,
-    NumberOrString, OneOf, Position, PublishDiagnosticsParams, SemanticTokens,
+    DocumentFormattingParams, GotoDefinitionParams, GotoDefinitionResponse, HoverContents,
+    HoverParams, HoverProviderCapability, InitializeParams, InitializeResult, MarkupContent,
+    MarkupKind, NumberOrString, OneOf, Position, PublishDiagnosticsParams, SemanticTokens,
     SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams,
     SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo, TextDocumentIdentifier,
     TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri,
 };
 use pikopiko::compiler::include::Files;
-use pikopiko::language::{Analysis, Definition, HoverContext, NoteTime};
+use pikopiko::language::{Analysis, Definition, HoverContext, Item, NoteTime};
 use pikopiko::synth::tones::user::WithLibraries;
 use pikopiko::synth::SynthSpec;
 use pikopiko::CompileOptions;
@@ -266,6 +266,7 @@ impl Server {
                 }),
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
                 definition_provider: Some(OneOf::Left(true)),
+                document_formatting_provider: Some(OneOf::Left(true)),
                 semantic_tokens_provider: Some(
                     SemanticTokensServerCapabilities::SemanticTokensOptions(
                         SemanticTokensOptions {
@@ -400,6 +401,9 @@ impl Server {
             GotoDefinition::METHOD => {
                 parse::<GotoDefinitionParams>(&req).map(|p| self.definition(&p))
             }
+            Formatting::METHOD => {
+                parse::<DocumentFormattingParams>(&req).map(|p| self.formatting(&p))
+            }
             NOTES_AT => parse::<NotesAtParams>(&req).map(|p| self.notes_at(&p)),
             SOUNDING_AT => parse::<SoundingAtParams>(&req).map(|p| self.sounding_at(&p)),
             _ => {
@@ -450,14 +454,7 @@ impl Server {
             .items
             .into_iter()
             .map(|item| {
-                let detail = match (item.detail_key.is_empty(), spec) {
-                    (false, Some(spec)) => Some(self.texts.synth_text(spec, &item.detail_key)),
-                    _ if self.texts.lang() == "ja" && !item.detail.is_empty() => {
-                        Some(item.detail.clone())
-                    }
-                    _ => None,
-                }
-                .filter(|d| !d.is_empty());
+                let detail = completion_detail(&self.texts, &item, spec);
                 CompletionItem {
                     label: item.label,
                     kind: Some(convert::completion_kind(item.kind)),
@@ -495,6 +492,41 @@ impl Server {
                 .bytes
                 .map(|b| convert::range(a.source(), a.line_index(), b, self.enc)),
         })
+    }
+
+    /// 文書全体の整形（`pikopiko fmt` と MCP の `format_mml` と同じ `composer::edit::format`）。
+    ///
+    /// 整形で鳴る音が変わらないことはコアが確かめる。エラーのある文書は整形しない（`null` を返し、
+    /// エディタは何も変えない）。変わらなければ空の編集の並び。変わったら本文の全体を 1 つの編集で置き換える
+    /// （整形は行の折り返しと空白を全体で決め直すので、部分の差分にしても得がない）。折り返す幅は
+    /// `fmt` の既定（100 文字）で、エディタの `tabSize` などは使わない（MML の整形はタブを使わない）。
+    fn formatting(&self, p: &DocumentFormattingParams) -> serde_json::Value {
+        let Some(doc) = self.doc(&p.text_document.uri) else {
+            return serde_json::Value::Null;
+        };
+        let text = doc.analysis.source();
+        let formatted = self.with_options(doc.files.as_ref(), |o| {
+            pikopiko::composer::edit::format(
+                text,
+                &pikopiko::composer::edit::FormatOptions::default(),
+                o,
+            )
+        });
+        let Ok(formatted) = formatted else {
+            return serde_json::Value::Null;
+        };
+        if formatted == text {
+            return json(Vec::<TextEdit>::new());
+        }
+        let ix = doc.analysis.line_index();
+        let range = lsp_types::Range {
+            start: Position::new(0, 0),
+            end: convert::position(text, ix, text.len(), self.enc),
+        };
+        json(vec![TextEdit {
+            range,
+            new_text: formatted,
+        }])
     }
 
     fn definition(&self, p: &GotoDefinitionParams) -> serde_json::Value {
@@ -564,6 +596,19 @@ impl Server {
 }
 
 /// ファイルの位置（ファイルが読めなければ `None`）。範囲は `range` でそのファイルの中身から求める。
+/// 補完の候補の補足を、選ばれた言語で。訳のキーがあれば、このクレートの `.ftl` の上書き、
+/// 曲の音源の表、本体の表の順に引く。キーのない補足（音色の名前の並びなど）はそのまま。
+fn completion_detail(texts: &Texts, item: &Item, spec: Option<&SynthSpec>) -> Option<String> {
+    let detail = if item.detail_key.is_empty() {
+        item.detail.clone()
+    } else {
+        texts
+            .override_text(&item.detail_key)
+            .unwrap_or_else(|| item.detail_in(texts.lang(), spec))
+    };
+    Some(detail).filter(|d| !d.is_empty())
+}
+
 fn file_location(
     path: &Path,
     range: impl FnOnce(&str, &pikopiko::language::LineIndex) -> lsp_types::Range,

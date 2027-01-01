@@ -114,6 +114,9 @@ diag-E0230-trigger-name = A shot name is required after `!` (`!kick`)
 diag-E0230-in-shot = A shot `!{ $name }` cannot be played inside the body of a shot
 diag-E0230-volume = The shot volume `!{ $name },{ $value }` must be 0 to 15
 diag-E0231-number = The bar number `{ $value }` after `@bar` is not valid (bars count from 1; without a number it means "the start of some bar")
+diag-E0231-until-missing = A bar number, or `+` and a number of bars, is required right after `]:` (`]:17` repeats until the start of bar 17, `]:+8` repeats for 8 bars from here)
+diag-E0231-until-zero = The bar number after `]:` counts from 1
+diag-E0231-for-zero = The number of bars after `]:+` must be 1 or more
 diag-E0232-slot = `@layer` must be followed directly (no space) by the layer number, 2 or 3 (`@layer2 name`, `@layer3 name`)
 diag-E0232-name-missing = `@layer{ $slot }` needs a layer name (starting with a lowercase letter) or `off` (`@layer{ $slot } body`)
 diag-E0232-def-name = A layer name is required after `@layer` (starts with a lowercase letter; lowercase letters, digits and `_` are allowed; `@layer body = @13 %wt=2`)
@@ -131,6 +134,36 @@ diag-E0234-duplicate = The bus `{ $name }` is already defined (line { $line })
 diag-E0234-value = Write the values of `#bus` as `%name=value` (got `{ $word }`)
 diag-E0234-out-missing = `#out` needs an output name (`#out drums %comp=60`)
 diag-E0234-out-value = Write the values of `#out` as `%name=value` (got `{ $word }`)
+diag-E0235-track = Write the name of the track to sing (one letter `A` to `Z`) after `#lyrics` (`{ $name }` cannot be read)
+diag-E0235-empty = `#lyrics` has no lyrics (`#lyrics A ka e ru no u ta`)
+diag-E0235-syllable = The lyric `{ $text }` cannot be sung (unsupported: sounds written with a small a, i, u, e or o kana such as fa and ti, and vu; available: plain, voiced and semi-voiced kana, contracted sounds such as kya, `n`, the small tsu, the extension `-`, and the same sounds in romaji)
+diag-E0235-extend = There is no syllable before the extension (`-`)
+diag-E0235-sokuon = There is no syllable before the small tsu (a doubled consonant in romaji)
+diag-E0236-no-note = A named ornament (`:cut`, `:tap`, `:roll`, `:cran`, `:slide`) must follow the length of a note (`d4:cut`)
+diag-E0236-chord = The named ornament `:{ $name }` cannot be put on a chord (notes only)
+diag-E0236-unknown = There is no ornament `:{ $name }` (use `:cut`, `:tap`, `:roll`, `:cran` or `:slide`)
+diag-E0236-unopened = There is no `(` that starts the grace notes
+diag-E0236-unclosed = The grace notes `(` is not closed on the same line
+diag-E0236-not-allowed = `{ $cmd }` cannot be written inside grace notes `( )` (only notes without lengths and `>` `<`)
+diag-E0236-count = The number of grace notes { $count } is out of range (1–{ $max })
+diag-E0236-no-main = Write the main note right after the grace notes `( )` with no space (`(e)d4`)
+diag-E0236-combined = A note with grace notes cannot also take a roll `:` or a named ornament
+diag-E0236-grace-length = `@grace` needs the length of one grace note (`@grace 64`, `@grace %20`)
+diag-E0236-longer = The grace notes ({ $grace } ticks in total) are as long as or longer than the main note ({ $length } ticks) (a whole note is 1920 ticks)
+diag-E0236-split = The ornament roll length ({ $length } ticks) cannot be split into { $parts } parts (a whole note is 1920 ticks)
+diag-E0236-no-params = `${ $name }` is not a macro with parameters, so `( )` was read as grace notes (for grace notes, write the main note right after them with no space; to pass arguments, define it as `${ $name }(x) = …`)
+diag-E0237-def-unclosed = The `(` in the definition of the macro `${ $name }` is not closed (`${ $name }(x, y) = …`)
+diag-E0237-def-empty = There is no parameter inside `( )` of the macro `${ $name }` (write a macro without parameters as `${ $name } = …`)
+diag-E0237-def-name = The parameter name `{ $param }` of the macro `${ $name }` is not valid (letters, digits and `_`, separated by `,`)
+diag-E0237-def-twice = The macro `${ $name }` has two parameters named `{ $param }`
+diag-E0237-def-too-many = The macro `${ $name }` has too many parameters (up to { $max })
+diag-E0237-body-unbalanced = In the body of the macro `${ $name }`, a pair of `[ ]`, `( )`, `{ "{" } { "}" }` or `' '` does not match, or `|` is outside a loop
+diag-E0237-not-a-param = `{ $name }` in `${ "{" }{ $name }{ "}" }` is not a parameter (`${ "{" }{ "}" }` is only for a parameter in the body of a macro with parameters; write an ordinary macro as `${ $name }`)
+diag-E0237-brace = `${ "{" }` needs a parameter name and `{ "}" }` after it (`${ "{" }x{ "}" }4`)
+diag-E0237-unclosed = The `(` of the arguments of the macro `${ $name }` is not closed on the same line
+diag-E0237-arg-empty = Argument { $index } of the macro `${ $name }` is empty
+diag-E0237-arg-unbalanced = In argument { $index } of the macro `${ $name }`, a pair of `[ ]`, `( )`, `{ "{" } { "}" }` or `' '` does not match, or `|` is outside a loop
+diag-E0301-duty-value = Tone envelope (`@duty`) value (tone number) { $value } is out of range (0–15)
 diag-E0301-envelope-value = Envelope value { $value } is out of range (0–15)
 diag-E0301-frames = Frame count { $frames } is out of range (1–255)
 diag-E0301-gate-cut = Value { $value } of `q%` is out of range (0–{ $whole }; whole note = { $whole })
@@ -158,12 +191,14 @@ diag-E0401-undefined = Macro `${ $name }` is not defined
 diag-E0402-recursive = Macro `${ $name }` calls itself
 diag-E0403-duplicate = Macro `${ $name }` is already defined
 diag-E0404-too-long = The song is too long after expansion (up to { $events } events and { $steps } processing steps)
+diag-E0404-calls = Calls of macros with parameters expand to too much (up to { $depth } nested calls and { $tokens } filled-in tokens per song)
 diag-E0405-in-loop = The loop point `*` cannot be inside a repeat `[ ... ]`
 diag-E0405-twice = Only one loop point `*` per track (there is one on line { $line } too, or a macro expanded it twice or more)
 diag-E0406-mismatch = Loop points are at different positions in different tracks (the `*` on line { $line } is at tick { $first }, this one at tick { $here }; whole note = 1920)
 diag-E0407-undefined = Envelope `@env { $name }` is not defined (define it with `@env { $name } = 15 12 9 …` at the start of a line)
 diag-E0408-duplicate = Envelope `~{ $name }` is already defined (line { $line })
 diag-E0409-undefined = `{ $cmd } { $name }` is not defined (define it with `{ $example }` at the start of a line; clear it with `{ $cmd } off`)
+diag-E0409-undefined-no-off = `{ $cmd } { $name }` is not defined (define it with `{ $example }` at the start of a line; a tone `@number` switches back to a built-in one)
 diag-E0409-undefined-wavetable = `@wavetable { $name }` is not defined (define it at the start of a line with `@wavetable { $name } = wave1 wave2 …`; choose another table with `%wt`)
 diag-E0410-duplicate = `{ $cmd } { $name }` is already defined (line { $line })
 diag-E0411-across = An accelerando / ritardando (`ttarget,length`) crosses the loop point `*`. End it before the loop point or start it at the loop point
@@ -182,6 +217,17 @@ diag-E0423-cycle = The bus `{ $name }` sends back to itself through `%bus` (a bu
 diag-E0424-send = The output `{ $name }` cannot send to another bus (its sound leaves the song; to group sounds first, make a `#bus` that sends to it)
 diag-E0424-not-out = `%out=` takes the name of an output defined with `#out` (`{ $name }` is not one; use `%bus=` to send to a bus)
 diag-E0424-many = A song can have up to { $max } outputs (`{ $name }` is one too many)
+diag-E0425-missing = The macro `${ $name }` needs { $expected } argument(s) (`${ $name }( … )`, with `(` right after the name)
+diag-E0425-spaced = Write the `(` of the arguments right after `${ $name }`, with no space
+diag-E0425-count = The macro `${ $name }` takes { $expected } argument(s), but { $count } were given
+diag-E0426-uneven = In track { $track }, the repeat does not land exactly on the start of bar { $bar } (one pass is `{ $pass }`; after { $count } passes `{ $left }` is left, and one more pass goes over)
+diag-E0426-break = In track { $track }, the `|` that leaves the repeat never falls exactly on the start of bar { $bar } (from the start to `|` is `{ $part }`)
+diag-E0426-past = Track { $track } is already at or past the start of bar { $bar } (it is at bar { $at_bar }, beat { $at_beat }{ $at_extra }), so there is nothing to repeat
+diag-E0426-empty = In track { $track }, the body of the repeat takes no time, so it never reaches the start of bar { $bar }
+diag-E0426-for-uneven = In track { $track }, the repeat does not fill exactly { $bars } bars (one pass is `{ $pass }`; after { $count } passes `{ $left }` is left, and one more pass goes over)
+diag-E0426-for-break = In track { $track }, the `|` that leaves the repeat never falls exactly { $bars } bars after its start (from the start to `|` is `{ $part }`)
+diag-E0426-for-start = In track { $track }, `]:+{ $bars }` starts in the middle of a bar (it is at bar { $at_bar }, beat { $at_beat }{ $at_extra }, `{ $late }` after the start of the bar). A `]:+` repeat must start at the start of a bar
+diag-E0426-for-empty = In track { $track }, the body of the repeat takes no time, so it never fills { $bars } bars
 diag-E0501-missing = A synth name is required after `#synth`
 diag-E0501-unknown = Unknown synth `{ $name }` (available: { $names })
 diag-E0502-bad-choice = Value `{ $value }` of option `{ $key }` cannot be used ({ $choices })
@@ -204,7 +250,8 @@ diag-E0507-mixed = `#synth` without a track range plays every track, so it canno
 diag-E0507-count = A song can use up to { $max } synths
 diag-E0507-overlap = This track range overlaps the `#synth` on line { $line }
 diag-E0507-unassigned = Track `{ $name }` is not in the range of any `#synth`. Add it to a range
-diag-E0507-mixer = `#bus` and `#out` cannot be used yet in a song with more than one synth
+diag-E0507-bus-number = In a song with synth ranges, a numbered bus (`%bus={ $value }`) can only send to a track of the same synth. To send across synths, define a named bus with `#bus` and send with `%bus=name`
+diag-E0508-lyrics = The synth `{ $synth }` of track { $track } cannot sing, so `#lyrics` cannot be used (write lyrics for a track of a singing synth such as `#synth voice`)
 diag-E0503-range = Synth `{ $synth }` has { $max } channels, but the range `{ $range }` has { $count } tracks
 diag-E0604-not-wav = `{ $path }` is not a WAV file (RIFF / WAVE)
 diag-E0604-unsupported = `{ $path }` has an unsupported WAV format (format { $format }, { $bits } bits; integer PCM 8/16/24/32 bit and 32-bit float are supported)
@@ -227,6 +274,8 @@ diag-E0601-not-given = `{ $path }` was not given (given: { $names })
 diag-E0601-not-given-none = `{ $path }` was not given (nothing can be included)
 diag-E0601-read-failed = Cannot read `{ $path }`: { $error }
 diag-E0601-sample-unavailable = Cannot load `{ $path }` (`#sample` is not available in this environment)
+diag-E0601-sample-no-dir = Cannot load `{ $path }` (no folder for recordings was given; for the MCP server, start it with --sample-dir)
+diag-E0601-sample-outside = Cannot load `{ $path }` (only paths inside the sample folder can be read: no `..`, absolute paths or links that lead outside)
 diag-E0601-wavetable-unavailable = Cannot load `{ $path }` (`#wavetable` is not available in this environment)
 diag-E0601-unavailable = Cannot include `{ $path }` (`#include` is not available in this environment)
 diag-E0601-library-none = Cannot include `{ $path }` (no synth with a built-in tone library; build with an extension synth feature)
@@ -237,6 +286,7 @@ diag-E0602-self = `{ $path }` includes itself (circular)
 diag-E0602-too-deep = `#include` is nested too deeply (up to { $max } levels)
 diag-E0603-directive = An included file cannot contain `#{ $head }` (only definitions and `#include` are allowed)
 diag-E0603-track = An included file cannot contain track lines (only definitions and `#include` are allowed)
+diag-E0603-sample = An included file can only load built-in recordings with `#sample` (paths starting with `@`, such as `@pcm/kick`); write file recordings in the song itself
 diag-W0101-unused = Macro `${ $name }` is not used
 diag-W0102-unknown = Unknown directive `#{ $name }` (available: { $names })
 diag-W0103-at-end = The loop point `*` is at the end of the song, so looping playback stays silent
@@ -264,6 +314,9 @@ diag-W0122-binary = The binary for microcontrollers does not use track mixer val
 diag-W0123-fm = The feedback of `@fm { $name }` is 7, which is noisy and sounds like distortion (use 6 or less unless you want noise)
 diag-W0124-peak = The peak of section { $section } (from bar { $bar }) is { $peak } dB: the sound is clipping or about to clip (lower the volume `v`)
 diag-W0124-peak-bar = The peak of the section from bar { $bar } is { $peak } dB: the sound is clipping or about to clip (lower the volume `v`)
+diag-W0125-extra = The lyrics have { $syllables } syllables but only { $notes } notes take a syllable (the syllables from here on are not sung)
+diag-W0125-short = The lyrics have { $syllables } syllables, fewer than the { $notes } notes that take a syllable (the remaining notes sing the vowel of the previous syllable)
+diag-W0126-rrev = `%rrev` is set, but `#synth { $synth }` has no look-ahead length `rrev_lead`, so the reverse reverb is silent (write e.g. `#synth { $synth } rrev_lead=300`)
 diag-W0114-duty = Synth `{ $synth }` does not select the pulse width or waveform by tone number, so `@duty` switches to other tones instead of animating the timbre
 diag-W0106-buzz = With `%env=1` the envelope repeats at about { $hz } Hz (`%env_shape={ $shape }` `%env_period={ $period }`), so the pitch is set by the envelope (buzz sound) and { $what } has almost no effect
 diag-W0106-unpitched = Tone `@{ $tone }` of synth `{ $synth }` ({ $tone_desc }) has no pitch, so { $what } has no effect
@@ -307,3 +360,5 @@ term-volume-change = volume change
 
 ## Parts of the diagnostic display
 note-suggestion = { " " }(suggestion: { $suggestion })
+note-called-from = { " " }(in the call of `${ $name }` on line { $line })
+note-called-from-file = { " " }(in the call of `${ $name }` on line { $line } of { $file })

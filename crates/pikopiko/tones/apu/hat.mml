@@ -1,0 +1,7 @@
+; 2A03 の音色集：ハイハット（#include "@apu/hat"）。トラック D のノイズ。ノイズの種類と速さも決める
+@env apu_hat = 12 8 5 3 1 0
+$apu_hat = @0 %noise_mode=0 %noise_period=1 @env apu_hat @vib off @arp off @detune off
+@env apu_open_hat = 12 10 9 8 7:2 6:2 5:3 4:3 3:4 2:4 1:5 0
+$apu_open_hat = @0 %noise_mode=0 %noise_period=3 @env apu_open_hat @vib off @arp off @detune off
+@env apu_tick_hat = 13 3 0
+$apu_tick_hat = @0 %noise_mode=1 %noise_period=2 @env apu_tick_hat @vib off @arp off @detune off

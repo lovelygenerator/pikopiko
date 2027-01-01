@@ -94,12 +94,13 @@ pub fn envelope_shape(
             let pv = ParamView::of::<AmpEnv>(&p);
             let mut stage = Stage::Attack;
             let mut level = 0.0f32;
+            let mut coefs = AmpCoefs::NEW;
             for i in 0..=total {
                 push(i, level);
                 if i == hold && stage != Stage::Idle {
                     stage = Stage::Release;
                 }
-                amp_advance(&mut stage, &mut level, pv, 15, false, RATE, 0.0);
+                amp_advance(&mut stage, &mut level, pv, 15, false, RATE, 0.0, &mut coefs);
             }
         }
         EnvKind::Filter | EnvKind::Mod(_) => {

@@ -1,3 +1,5 @@
+//! The language-service layer for editors: highlighting, diagnostics, completion, hover, go-to-definition and position mapping in one [`Analysis`].
+//!
 //! 言語サービスの層：エディタなどの使う側が、編集のたびに MML の色付け・診断・補完・ホバー・
 //! 定義へ移動・ソースの位置と再生位置（tick）の対応を引く口。
 //!
@@ -51,10 +53,12 @@ pub use navigate::{DefKind, Definition, NoteTime};
 pub use position::{byte_to_char, char_to_byte, LineIndex, Location};
 pub use tokens::{tokens, tokens_with, Token, TokenKind};
 
-use crate::composer::complete::{completions_with, CompleteOptions};
+use crate::composer::complete::{completions_in, CompleteOptions};
 use crate::synth::SynthSpec;
 use crate::{Ast, CompileOptions, Diagnostic, Song, Span};
 
+/// The language-service analysis of one source: tokens for highlighting, diagnostics, completion, hover, go-to-definition and position-to-tick mapping.
+///
 /// ソース 1 つの解析の結果。ソースの版と一緒に持ち回る。
 #[derive(Debug, Clone)]
 pub struct Analysis {
@@ -169,10 +173,14 @@ impl Analysis {
             .unwrap_or("")
     }
 
-    /// 補完。`cursor` はバイト位置（文字の途中なら、その文字の頭）。
+    /// 補完。`cursor` はバイト位置（文字の途中なら、その文字の頭）。名前の候補は、解析したときの
+    /// 構文解析の結果（[`Analysis::new`] の設定で、`#include` を読んだもの）から取り、もう一度は
+    /// 解析しない。`opts` は音源の一覧と読み込む口（`#include "` の後のファイル名の候補）に使うので、
+    /// 解析したときと同じ設定を渡す。
     pub fn complete(&self, cursor: usize, opts: &CompileOptions<'_>, explicit: bool) -> Completion {
         let chars = byte_to_char(&self.source, cursor);
-        let c = completions_with(&self.source, chars, opts, &CompleteOptions { explicit });
+        let how = CompleteOptions { explicit };
+        let c = completions_in(&self.source, chars, opts, &how, Some(&self.ast));
         Completion {
             replace: char_to_byte(&self.source, c.replace.start)
                 ..char_to_byte(&self.source, c.replace.end),
@@ -214,9 +222,11 @@ impl Analysis {
             .collect()
     }
 
-    /// 解析に使った音源（`#synth`、なければ `basic`）を `synths` から探す。
+    /// 解析に使った音源（`#synth`、なければ一覧の既定 [`crate::synth::default_of`]）を `synths` から探す。
     pub fn synth_spec<'s>(&self, synths: &[&'s SynthSpec]) -> Option<&'s SynthSpec> {
-        let name = self.ast.synths.first().map_or("basic", |s| s.name.as_str());
-        crate::synth::find(synths, name)
+        match self.ast.synths.first() {
+            Some(s) => crate::synth::find(synths, &s.name),
+            None => crate::synth::default_of(synths),
+        }
     }
 }

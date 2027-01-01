@@ -37,6 +37,7 @@ let (song, diags) = pikopiko::compile_with_diagnostics(src);
 | `span` | 位置。`line` と `col` は1始まり、`col` と `len` は**文字**単位（バイトではない） |
 | `suggestion` | 修正候補の文字列（ないこともある）。`span` の範囲をこの文字列に置き換えると直ることが多い。MML の書き方なので言語によらない |
 | `key`・`args` | 説明の種類（`"E0301-value"` など）と、説明に入る値。言語によらない |
+| `call` | 引数つきマクロの本文の誤りのとき、そのマクロを呼んだ所（`name`・`span`・読み込んだものの中なら `file`）。同じことは説明の文の最後にも入る |
 
 説明の文はフィールドではなく、出すときに言語を選んで作る：`message_in(lang)`（`"ja"` など）。`message()` は言語を指定しないときの言語（英語）。`serde` 機能の JSON の `message` も同じで、`d.in_lang("ja")` を書くと日本語、`Diagnostic` をそのまま書くと英語になる（報告 `pikopiko::report::CheckReport` は `in_lang(lang)` で選ぶ）。
 

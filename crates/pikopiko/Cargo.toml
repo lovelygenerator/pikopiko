@@ -1,6 +1,6 @@
 [package]
 name = "pikopiko"
-description = "MML parser, compiler and chiptune player for games, with diagnostics designed for tools and AI."
+description = "MML parser, compiler and player for games, with built-in chiptune and synth sound sources, a game mixer, and diagnostics designed for tools and AI."
 documentation = "https://docs.rs/pikopiko"
 readme = "README.md"
 keywords = ["mml", "chiptune", "music", "audio", "gamedev"]
@@ -17,7 +17,15 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-default = []
+# 内蔵の音源 `basic`・`ay`（AY-3-8912 / YM2149）・`buzzer`（圧電ブザー）は既定で入る。使わない利用者は
+# `default-features = false` で外せる（`#synth` のない曲は、一覧に `basic` があれば `basic`、なければ一覧の先頭で鳴る）
+default = ["basic", "ay", "buzzer"]
+# 内蔵の音源 `basic`（矩形波 3 種・三角波・ノイズの標準音源、synth::basic）
+basic = []
+# 内蔵の音源 `ay-3-8912`・`ym2149`（synth::ay）。実体は pikopiko-runtime の synth::ay
+ay = ["pikopiko-runtime/ay"]
+# 内蔵の音源 `buzzer`（圧電ブザー、synth::buzzer）。実体は pikopiko-runtime の synth::buzzer
+buzzer = ["pikopiko-runtime/buzzer"]
 serde = ["dep:serde"]
 # 使う側（CLI・MCP サーバー・エディタなど）の画面の文言を Fluent で引く `lang::I18n`。既定では入れない
 # （MML を解析して鳴らすだけの利用者に依存を増やさないため）
@@ -25,7 +33,7 @@ fluent = ["dep:fluent-bundle", "dep:unic-langid"]
 # 拡張音源 `va`（バーチャルアナログのシンセ音源、synth::va）
 va = ["pikopiko-runtime/libm"]
 # VGM への書き出し（`export::vgm`。AY-3-8912 / YM2149 のレジスタの書き込みの記録）
-vgm = []
+vgm = ["ay"]
 # 音源 `sn76489`（TI SN76489。SMS・メガドライブ・ゲームギアなどの PSG）。実体は pikopiko-runtime の synth::sn76489
 sn76489 = ["pikopiko-runtime/sn76489"]
 # 音源 `2a03`（ファミコン / NES の APU、DPCM なし）。実体は pikopiko-runtime の synth::apu2a03
@@ -53,19 +61,19 @@ cpal = ["output"]
 # kira のサウンドとして鳴らすアダプタ（kira::PikoSoundData など）。Rust 1.86 以上が要る
 # （kira 0.12 は edition 2024 で、依存の triple_buffer 9 が 1.86 以上を要る）
 kira = ["dep:kira", "dep:rtrb", "output-eq"]
-# ボコーダー（`vocoder`。モジュレーターの音の周波数ごとの強さをキャリアに写す）。依存は増えない。
+# ボコーダー（`vocoder`。モジュレーターの音の周波数ごとの強さをキャリアに写す）。数学関数は libm（機種をまたいで同じ音）。
 # 他のモジュールに依存しない（`&[f32]` の入出力だけ）ので、別クレートへ切り出せる
-vocoder = []
-# 合成の声（`voice`。音素の列を、録音を使わず音声学の一般的な値で作った声で歌わせる）。依存は増えない。
+vocoder = ["pikopiko-runtime/libm"]
+# 合成の声（`voice`。音素の列を、録音を使わず音声学の一般的な値で作った声で歌わせる）。数学関数は libm（機種をまたいで同じ音）。
 # ボコーダーのモジュレーターやサンプラーの素材に使う。他のモジュールに依存しない（`Vec<f32>` を返すだけ）
-voice = []
+voice = ["pikopiko-runtime/libm"]
 # 出力の EQ（runtime::output。鳴らし終えた音の帯域の補正）。mixer・kira 機能は自分で入れる。
 # WAV に書き出す前にかけるときなど、出力を自分で扱う使う側が入れる
 output-eq = ["pikopiko-runtime/libm"]
 
 [dependencies]
 # ランタイム（音源の口・エンベロープ・音程エフェクト・Sequencer）と、内蔵音源 ay・buzzer の実体
-pikopiko-runtime = { workspace = true, features = ["ay", "buzzer"] }
+pikopiko-runtime = { workspace = true }
 serde = { version = "1", features = ["derive"], optional = true }
 fluent-bundle = { version = "0.16", optional = true }
 unic-langid = { version = "0.9", optional = true }

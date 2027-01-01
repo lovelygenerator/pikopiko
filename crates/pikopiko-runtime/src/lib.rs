@@ -1,5 +1,20 @@
 //! # pikopiko-runtime
 //!
+//! ## Overview (English)
+//!
+//! The runtime layer of pikopiko: `#![no_std]`, no heap. It plays songs compiled on a PC (the
+//! event-stream binary) on microcontrollers and Wasm, and holds the synths that also run there. The
+//! PC `Player` in `pikopiko` runs on the same parts.
+//!
+//! - [`Synth`]: the synth interface (pitch, volume, tone and parameters per channel; sample output).
+//! - [`binary::Sequencer`]: plays the event-stream binary.
+//! - [`interrupt`]: sound effects over the background music.
+//! - [`rack::Rack`]: up to four synths as one.
+//! - Synths (by feature): `ay`, `buzzer`, `sn76489`, `apu2a03`, `scc`, `dmg`, `fm4`, `pcm`, `sfx`.
+//!
+//! The documentation below is written in Japanese; the main items start with an English summary.
+//! The binary format is described in English in `docs/en/binary-format.md`.
+//!
 //! pikopiko のランタイム層。`#![no_std]` で、ヒープも使わない。マイコンや Wasm の上で、
 //! PC 側でコンパイル済みの曲（イベント列バイナリ）を鳴らすための部品と、マイコンでも動く音源を持つ。
 //! PC 側の `pikopiko` の再生（`Player`）も、同じ部品の上で動く。
@@ -8,7 +23,8 @@
 //! - [`binary`]：イベント列バイナリの形式と、それを再生する [`binary::Sequencer`]
 //! - [`interrupt`]：効果音の割り込み（BGM のチャンネルを効果音に貸し、終わったら BGM の状態に戻して返す）
 //! - [`envelope`]：ソフトウェアの音量エンベロープ（`@env 名前`）
-//! - [`pitch`]：音程エフェクト（ビブラート `@vib`、デチューン `@detune`）と、周波数の比 [`pitch::pitch_ratio`]
+//! - [`pitch`]：音程エフェクト（ビブラート `@vib`、デチューン `@detune`）と、周波数の比 [`pitch::pitch_ratio`]、
+//!   整数だけで求める周波数 [`pitch::hz_q16`]・比 [`pitch::ratio_q32`]（チップの音源の音程の変換）
 //! - [`rack`]：複数の音源（最大 4 つ）を 1 つの [`Synth`] として扱う束 [`rack::Rack`]
 //! - [`key_to_hz`]：MIDI ノート番号から周波数（表を引くので、どの環境でも同じ値になる）
 //! - [`synth`]：マイコンでも動く音源（機能で選ぶ）
@@ -20,7 +36,7 @@
 //!   - `synth::dmg`：ゲームボーイ（`dmg` 機能）
 //!   - `synth::fm4`：16 ビット機向けの 4 オペレーター FM 音源（`fm4` 機能。架空のチップ）
 //!   - `synth::pcm`：録音を鳴らす 8 ビットの PCM 音源（`pcm` 機能）
-//!   - `synth::sfx`：効果音音源 `sfx` の合成エンジン（`sfx` 機能）
+//!   - `synth::sfx`：効果音音源 `sfx` の合成エンジンと、イベント列バイナリを鳴らす音源 `SfxSynth`（`sfx` 機能）
 //! - [`kit`]：音源が共通に使う部品（シード固定の乱数。`libm` 機能で決定的な数学関数とフィルター）
 //! - `output`：鳴らし終えた音にかける出力の EQ（`libm` 機能）。実機の出力回路の再現や、
 //!   機器ごとの帯域の補正に使う
@@ -121,6 +137,8 @@ pub const fn patch_field(i: usize) -> Option<(&'static str, u8)> {
     }
 }
 
+/// A synth: the thing that makes sound. It is called on the audio thread, so no method may allocate, lock, do I/O or panic.
+///
 /// 音を作る実体。オーディオスレッドで呼ばれるので、どのメソッドでも
 /// メモリ確保、ロック、I/O、パニックをしてはいけない。
 pub trait Synth: Send {
@@ -196,12 +214,39 @@ pub trait Synth: Send {
     /// 音の高さを `cents_q8`（セント × 256）だけずらす。0 でずれなし。ビブラート、デチューン、
     /// ポルタメント（`@vib` `@detune` `{ }`）が毎フレーム呼ぶ。
     /// 鳴っている音には今すぐ、次の `note_on` にも（変えられるまで）効く。波形の位相は変えない。
-    /// 周波数は `key_to_hz(key) ×` [`pitch::pitch_ratio`]`(cents_q8)` を目安にし、
-    /// 音源が表せる範囲（例：AY の周期レジスタ）に丸めてよい。
+    /// 周波数は [`pitch::hz_q16`]`(key, cents_q8)`（Q16.16 の整数。`key_to_hz(key) ×` [`pitch::pitch_ratio`]`(cents_q8)`
+    /// と 0.01 セント未満で一致）を目安にし、音源が表せる範囲（例：AY の周期レジスタ）に丸めてよい。マイコンでも
+    /// 鳴らす音源は、毎フレーム呼ばれるので `f64` の計算を避け、`hz_q16` から整数で求める。
     fn set_pitch(&mut self, ch: usize, cents_q8: i32);
     /// 次の1フレーム。`audible` はビットごとのチャンネルのマスクで、0 のチャンネルは
     /// 内部状態だけ進めて出力に混ぜない（ミュートとソロ用）。
     fn next(&mut self, audible: u32) -> [f32; 2];
+    /// 次の `out.len()` フレームをまとめて作る。結果は [`Synth::next`] を `out.len()` 回続けて呼んだときと
+    /// サンプル単位（ビット単位）で同じでなければならない。間に別のメソッドは呼ばれない（音色・パラメータ・
+    /// 音の高さ・テンポはこのブロックの間変わらない）。既定は `next` を続けて呼ぶ。
+    ///
+    /// 何のためにあるか：トラックの多い音源は、1 フレームごとに全部のトラックの状態を渡り歩くとキャッシュに
+    /// 載りきらない。音源がトラックごとに何フレームかまとめて作れば、同じ音のまま速くなる。再生役は、
+    /// 音源を呼ぶ間に何も起きないフレームが続くときにこれを使う。`next` と同じくメモリを確保しない。
+    fn next_block(&mut self, audible: u32, out: &mut [[f32; 2]]) {
+        for o in out.iter_mut() {
+            *o = self.next(audible);
+        }
+    }
+    /// [`Synth::next_block`] に、フレームごとに外から足す音（[`Synth::mix_input`]）を付けたもの。結果は、
+    /// フレームごとに `mix_input(input[i])` を呼んでから `next` を呼び、`mix_input` が受け取らなかった
+    /// （`false` を返した）ときは `input[i]` を出力に足したものとビット単位で同じでなければならない。
+    /// `input` の長さは `out` と同じ。既定はそのとおりに 1 フレームずつ呼ぶ。
+    ///
+    /// 何のためにあるか：再生役は、曲の中の録音（ショット）を音源の仕上げの前に入れてもらうので、ショットを
+    /// 使う曲でも [`Synth::next_block`] と同じくまとめて作れるようにする。
+    fn next_block_with(&mut self, audible: u32, input: &[[f32; 2]], out: &mut [[f32; 2]]) {
+        for (o, &x) in out.iter_mut().zip(input) {
+            let taken = self.mix_input(x);
+            let [l, r] = self.next(audible);
+            *o = if taken { [l, r] } else { [l + x[0], r + x[1]] };
+        }
+    }
     /// 次の 1 フレームを、トラックごとに分けて出す（トラックのミキサーに入る前の音）。`out[トラック]` に左右を書き、
     /// 対応していれば `true` を返す。既定は `false`（何も書かない。音源の中で混ぜた `next()` だけを使う）。
     ///
@@ -288,6 +333,21 @@ pub trait Synth: Send {
     /// 直前の 1 フレーム（[`Synth::next`]）で出口の枠へ分けた音（左右）。`[枠]` で、分けていない枠は 0。
     /// 分けられない音源は空（既定）。
     fn outs(&self) -> &[[f32; 2]] {
+        &[]
+    }
+    /// トラック `track` の音を、全体へ混ぜずにバスへの送りの枠 `slot`（0〜31）へ分けて出すか（`None` で全体へ戻す）。
+    /// 分けた音は [`Synth::bus_sends`] で読む。受け付けたら `true`。
+    ///
+    /// 何のためにあるか：PC で音源を組み合わせた曲（範囲つきの `#synth`）の、音源をまたぐバス（`#bus`・`#out`）。
+    /// 曲全体のミキサーが、音源ごとのトラックのミキサーから送り元のトラックの音を受け取り、バスのエフェクトに通す。
+    /// 分ける音はトラックの音（`fader`・パン・サイドチェインの後）で、[`Synth::route_out`] と違い**全体の音量の前**
+    /// （バスのエフェクトに入る大きさを、音源が 1 つの曲と同じにするため）。リバーブ・ディレイなどへの送りは
+    /// 今までどおり音源の全体へ戻る。既定は `false`（トラックのミキサーを持たない音源）。メモリを確保しない。
+    fn route_bus(&mut self, _track: usize, _slot: Option<u8>) -> bool {
+        false
+    }
+    /// 直前の 1 フレームでバスへの送りの枠へ分けた音（左右）。`[枠]` で、分けていない枠は 0。分けられない音源は空（既定）。
+    fn bus_sends(&self) -> &[[f32; 2]] {
         &[]
     }
     /// 効果音の割り込みが借りているチャンネルのマスク（ビットごと）を知らせる。

@@ -6,7 +6,7 @@
 //! アルペジオなどの大きな跳びは、わざと段で切り替える表現なので、すぐに変える。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
+use super::util::SR;
 
 fn render(src: &str) -> Vec<f32> {
     let (song, diags) = pikopiko::synth::compile(src);

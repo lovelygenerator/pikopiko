@@ -289,6 +289,12 @@ fn hover_texts_in_both_languages() {
     let off = Analysis::new("A mpof c", 1, &opts());
     let h = off.hover(3, &ctx("en")).unwrap();
     assert!(h.markdown.contains("Vibrato"), "{}", h.markdown);
+    // 歌詞の指令にも説明がある
+    let lyr = Analysis::new("#lyrics A か\nA c", 1, &opts());
+    let h = lyr.hover(1, &ctx("ja")).unwrap();
+    assert!(h.markdown.contains("歌詞"), "{}", h.markdown);
+    let h = lyr.hover(1, &ctx("en")).unwrap();
+    assert!(h.markdown.contains("lyrics"), "{}", h.markdown);
     // コメントには説明がない
     assert!(a.hover(src.len() - 1, &ctx("ja")).is_none());
     // 英語の文に日本語が混ざらない
@@ -340,7 +346,7 @@ fn guide_example() {
 }
 
 /// `#bus`・`#out` の指令と、ミキサーの値（`%mix.名前`・`#bus` の行の値）の説明。
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 #[test]
 fn hover_on_buses_and_mixer_values() {
     let src = "#synth ay\n#bus glue %pan=4\n#out drums\nA %bus=glue %mix.pan=4 %pan=2 c";

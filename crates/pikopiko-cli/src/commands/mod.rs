@@ -1,4 +1,4 @@
-//! サブコマンドの中身（`check` `info` `render` `play` `build` `synths` `library`（`--check` は `library_check`） `tone` `dx7`）。
+//! サブコマンドの中身（`check` `info` `render` `play` `build` `synths` `library`（`--check` は `library_check`） `tone` `dx7` `fmt` `transpose`）。
 //!
 //! サブコマンドごとに 1 つのファイルにし、入口（`main.rs` の `run`）から呼ぶ関数だけを出す。
 //! このファイルには、いくつかのサブコマンドで使う部品（検査 `compile`・診断の表示
@@ -18,6 +18,7 @@ mod play;
 mod render;
 mod synths;
 mod tone;
+mod transpose;
 
 pub(super) use build::build;
 pub(super) use check::check;
@@ -26,10 +27,11 @@ pub(super) use fmt::fmt;
 pub(super) use info::info;
 pub(super) use library::library;
 pub(super) use library_check::library_check;
-pub(super) use play::play;
+pub(super) use play::{list_output_devices, play};
 pub(super) use render::render;
 pub(super) use synths::synths;
 pub(super) use tone::{tone, ToneArgs, ToneReference};
+pub(super) use transpose::transpose;
 
 pub(super) fn counts(d: &[Diagnostic]) -> (usize, usize) {
     let e = d.iter().filter(|d| d.severity == Severity::Error).count();

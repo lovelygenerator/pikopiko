@@ -18,8 +18,10 @@ use super::{apply, Edit, LineIndex};
 use crate::compiler::ast::{MacroDef, Node};
 use crate::{CompileOptions, Diagnostic, Span};
 
-/// 音色の置き場所。
+/// 音色の置き場所。`serde` 機能で JSON にできる（`{"macro":"lead"}`・`{"track":"A"}`）。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum TimbreTarget {
     /// マクロの定義（`$名前 = …` の名前、`$` なし）。
     Macro(String),
@@ -27,8 +29,9 @@ pub enum TimbreTarget {
     Track(String),
 }
 
-/// 置き場所と、今の音色。
+/// 置き場所と、今の音色。`serde` 機能で JSON にできる。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
 pub struct Timbre {
     pub target: TimbreTarget,
@@ -246,8 +249,10 @@ fn head(nodes: &[Node]) -> &[Node] {
                     | Node::Tie { .. }
                     | Node::Chord { .. }
                     | Node::Roll { .. }
+                    | Node::Ornament { .. }
                     | Node::Portamento { .. }
                     | Node::Loop { .. }
+                    | Node::MacroCall { .. }
                     | Node::Shot { .. }
                     | Node::LoopPoint { .. }
                     | Node::Error { .. }

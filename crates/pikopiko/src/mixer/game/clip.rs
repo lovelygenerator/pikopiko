@@ -28,18 +28,32 @@ pub(super) struct ClipVoice {
     pub(super) order: u64,
 }
 
+/// クリップを鳴らし始めるときの値（操作の側で決め、オーディオスレッドへ送る）。
+pub(super) struct ClipStart {
+    pub(super) id: ClipId,
+    pub(super) data: Arc<[[f32; 2]]>,
+    /// 1 出力フレームで進むフレーム数（[`ClipVoice`] の `step`）。
+    pub(super) step: f64,
+    /// 定位（-1〜1）。
+    pub(super) pan: f32,
+    /// 音量（倍率）。
+    pub(super) volume: f32,
+    pub(super) bus: u8,
+    pub(super) looping: bool,
+}
+
 impl ClipVoice {
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn new(
-        id: ClipId,
-        data: Arc<[[f32; 2]]>,
-        step: f64,
-        pan: f32,
-        volume: f32,
-        bus: u8,
-        looping: bool,
-        order: u64,
-    ) -> ClipVoice {
+    /// `start` の値で頭から鳴らす。`order` は鳴らし始めた順の通し番号。
+    pub(super) fn new(start: ClipStart, order: u64) -> ClipVoice {
+        let ClipStart {
+            id,
+            data,
+            step,
+            pan,
+            volume,
+            bus,
+            looping,
+        } = start;
         ClipVoice {
             id,
             data,

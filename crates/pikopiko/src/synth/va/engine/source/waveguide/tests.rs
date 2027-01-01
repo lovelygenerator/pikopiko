@@ -1,18 +1,11 @@
 //! 物理モデルの弦（`waveguide.rs`）の単体テスト。
 
+use super::bore::testing::{default_params as params, power_at};
 use super::*;
 
 /// 弦が読む口（テストではパラメータの配列から作る）。
 fn v(p: &[u32; param::COUNT]) -> ParamView<'_> {
     ParamView::of::<StringBank>(p)
-}
-
-fn params() -> [u32; param::COUNT] {
-    let mut p = [0u32; param::COUNT];
-    for (v, info) in p.iter_mut().zip(PARAMS.iter()) {
-        *v = info.default;
-    }
-    p
 }
 
 /// 基音の周波数を測る：期待する周波数 `expect` の ±20 セントを 0.05 セントずつ、ハン窓を掛けた
@@ -285,6 +278,50 @@ fn excitation_kind_and_velocity_change_brightness() {
     assert!(bright(EXC_PICK, 4) < bright(EXC_PICK, 15) * 0.9);
 }
 
+/// 弾いた頭に、硬さと関係のない段差（「プチッ」という音）が出ない：止まっている弦は 0 から動き始め、励振の形は
+/// 巡っても（末尾から頭へ）つながる。指はどの高さ・硬さでも、隣どうしの差が三角の変位の傾きに見合う大きさに収まる。
+#[test]
+fn plucking_starts_from_rest_without_a_step() {
+    let sr = 48_000.0;
+    for exc in [EXC_PICK, EXC_FINGER] {
+        for hard in [0, 30, 60, 100] {
+            for key in [28u8, 40, 52, 64, 76] {
+                let f = 440.0 * m::exp2((f32::from(key) - 69.0) / 12.0);
+                let mut p = params();
+                p[usize::from(param::STR_EXC)] = exc;
+                p[usize::from(param::STR_HARD)] = hard;
+                let mut b = StringBank::new(sr);
+                let pl = Excite {
+                    freq: f,
+                    vel: 15,
+                    fresh: true,
+                    seed: 11,
+                };
+                b.pluck(0, &pl, v(&p), sr);
+                let s = &b.slots[0];
+                let e = &s.exc[..s.exc_len];
+                let n = e.len();
+                // 巡る形の、隣どうしの差のいちばん大きいもの（頭と末尾の間を含む）
+                let step = (0..n)
+                    .map(|i| (e[i] - e[(i + n - 1) % n]).abs())
+                    .fold(0.0, f32::max);
+                let tag = format!("exc {exc} hard {hard} key {key}");
+                assert!(e[0].abs() <= step, "{tag}: 頭 {}（差の最大 {step}）", e[0]);
+                if exc == EXC_FINGER {
+                    // 三角の短い側の傾き（高さは最大値の 2 倍まで）。柔らかいほど頂点が丸まって低くなり、最大値を
+                    // そろえると傾きが少し増えるので、その分の余裕を持つ
+                    let beta = 0.02 + v(&p).unit(param::STR_POS) * 0.48;
+                    let slope = 2.0 * EXCITE_PEAK / (beta * n as f32 - 1.0);
+                    assert!(
+                        step <= slope * 1.3,
+                        "{tag}: 差の最大 {step}（傾き {slope}）"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// 音域による減衰：`str_key` を上げると、高い音ほど早く消える。
 #[test]
 fn key_tracking_shortens_high_notes() {
@@ -296,18 +333,6 @@ fn key_tracking_shortens_high_notes() {
     let lo = pluck_and_run(&p, 261.63, 1.0, 10.0);
     let fall = |o: &[f32]| rms_db(o, 0.1, 0.2) - rms_db(o, 0.7, 0.8);
     assert!(fall(&hi) > fall(&lo) * 2.5, "{} {}", fall(&hi), fall(&lo));
-}
-
-/// 弦の音の、周波数 `hz` の大きさ（Goertzel。ハン窓なし、比べるだけに使う）。
-fn power_at(out: &[f32], sr: f32, hz: f32) -> f64 {
-    let coef = 2.0 * (core::f64::consts::TAU * f64::from(hz) / f64::from(sr)).cos();
-    let (mut s1, mut s2) = (0.0f64, 0.0f64);
-    for &v in out {
-        let s0 = f64::from(v) + coef * s1 - s2;
-        s2 = s1;
-        s1 = s0;
-    }
-    s1 * s1 + s2 * s2 - coef * s1 * s2
 }
 
 /// ブリッジミュート：`mute` 100 では、ミュートなしより早く消え、丸く（高域が少なく）なる。
@@ -406,4 +431,10 @@ fn feedback_sustains_and_moves_to_the_octave() {
     assert!(peak < 2.5, "最大 {peak}");
     let released = run(100, 2.0);
     assert!(rms_db(&released, 3.5, 3.9) < rms_db(&fed, 3.5, 3.9) - 40.0);
+}
+
+/// 覚えておいた `tanh(FB_BIAS)` が、その場で求めた値とビット単位で同じ（音を変えない）。
+#[test]
+fn tanh_fb_bias_matches_libm() {
+    assert_eq!(m::tanh(FB_BIAS).to_bits(), TANH_FB_BIAS.to_bits());
 }

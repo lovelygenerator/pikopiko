@@ -1,7 +1,7 @@
 //! `buzzer` 音源：圧電ブザー（パッシブブザー）を PWM で鳴らすマイコン向けの説明。
 //! 音を作る実体は `no_std` の `pikopiko_runtime::synth::buzzer`。
 
-use super::{OptionInfo, OptionKind, ParamInfo, Scope, SynthConfig, SynthSpec, ToneInfo};
+use super::{numbered_tones, OptionInfo, OptionKind, ParamInfo, Scope, SynthConfig, SynthSpec};
 use pikopiko_runtime::synth::buzzer::{
     BuzzerConfig, BuzzerSynth, DEFAULT_SLOT_MS, MAX_CHANNELS, SLOT_MS_RANGE,
 };
@@ -12,7 +12,7 @@ pub const BUZZER: SynthSpec = SynthSpec {
     aliases: &["beep"],
     max_tracks: MAX_CHANNELS,
     polyphony: 1,
-    tones: &[ToneInfo { id: 0 }, ToneInfo { id: 1 }, ToneInfo { id: 2 }],
+    tones: &numbered_tones::<3>(),
     default_tone: 0,
     unpitched_tones: &[],
     duty_tones: true,

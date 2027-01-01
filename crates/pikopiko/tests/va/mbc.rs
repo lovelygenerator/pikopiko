@@ -2,7 +2,7 @@
 //! 既定では音を変えないこと、大きい音と小さい音の差が縮まること、割れないことを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
+use super::util::SR;
 
 fn render(src: &str) -> Vec<f32> {
     let (song, diags) = pikopiko::synth::compile(src);

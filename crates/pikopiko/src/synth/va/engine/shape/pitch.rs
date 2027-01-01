@@ -70,6 +70,11 @@ pub(in crate::synth::va::engine) const GLIDE_DIP_SECS: f32 = 0.07;
 pub(in crate::synth::va::engine) const GLIDE_DIP_CUTOFF: f32 = 0.03;
 
 impl LegatoGlide {
+    /// 滑らせても緩めてもいないか（[`LegatoGlide::step`] と [`LegatoGlide::step_dip`] が何も変えない）。
+    pub(in crate::synth::va::engine) fn is_still(&self) -> bool {
+        self.pos >= self.len && self.dip_pos >= self.dip_len
+    }
+
     /// 移り目で弓を緩め始める（`db` 下げて戻す）。
     pub(in crate::synth::va::engine) fn start_dip(&mut self, db: f32, sr: f32) {
         self.dip_db = db;

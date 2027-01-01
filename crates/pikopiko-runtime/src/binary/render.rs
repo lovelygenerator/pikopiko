@@ -3,7 +3,8 @@
 //! [`Sequencer::step`] が 1 サンプルの入口で、[`Sequencer::render`] はそれと音源の `next` を
 //! 繰り返す。命令の実行（`process_inner`）はシークでも使い、そのときは音を鳴らさずに音色・
 //! パラメータ・テンポ・選択だけを反映する。音源の呼び出しの順は `pikopiko::Player` と同じに
-//! してある（`tests/binary.rs` がサンプル単位で突き合わせる）。メモリ確保・ロック・I/O・
+//! してある（`tests/binary.rs` がサンプル単位で突き合わせる）。曲の終わりの後は、音源の余韻
+//! （`Synth::tail_frames`）の分だけ `next` を呼び続けてから終わる（`Player` と同じ）。メモリ確保・ロック・I/O・
 //! パニックはしない。
 
 use super::*;
@@ -24,10 +25,17 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
         }
     }
 
+    /// Advances one sample: sends due events to `synth` and steps envelopes and pitch effects, without calling `Synth::next` (so another song can share the synth). Returns `false` once the song and the synth's tail have ended.
+    ///
     /// 1 サンプル分だけ進める（イベントを送り、エンベロープと音程エフェクトを進める）。
     /// 音源の `next` は呼ばないので、ほかの曲（効果音など）と同じ音源を鳴らすときに使う。
     /// 鳴らすべきサンプルなら `true`、終わっている（終わった）なら `false`。
     /// [`Sequencer::render`] は、これと音源の `next(audible)` を 1 サンプルずつ呼ぶのと同じ。
+    ///
+    /// 曲の終わり（ループしないとき）では全チャンネルに `note_off` を送り、音源の [`Synth::tail_frames`] を
+    /// 1 回だけ問い合わせて、その数のフレームは命令を進めずに `true` を返す（リリース・余韻・鳴り終わらない
+    /// 効果音を最後まで鳴らす。`pikopiko::Player` と同じ）。余韻が終わると、または余韻のない音源なら曲の
+    /// 終わりのフレームで、終わりの通知（[`SeqNotice::Finished`]）を出して [`Sequencer::is_finished`] が真になる。
     pub fn step<C: Synth + ?Sized>(&mut self, synth: &mut C) -> bool {
         if self.finished {
             return false;
@@ -56,6 +64,10 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
                 self.do_jump(synth, m)
             }
             _ => {}
+        }
+        if self.x.tail_left > 0 {
+            // 曲は終わり、音源の余韻だけを鳴らしている（命令・エンベロープ・時刻は進めない）
+            return self.tail_step();
         }
         // テンポは 1/1000 BPM なので、分母も 1000 倍する（整数の比のまま、誤差なし）
         let denom = 60 * self.sample_rate as u64 * SCALE_ONE * 1000;
@@ -95,9 +107,9 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
                     c.duty.reset();
                     c.pitch.reset();
                 }
-                self.finished = true;
-                self.x.notices.push(SeqNotice::Finished);
-                return false;
+                // 音源の余韻を、このフレームから鳴らす（`Player` と同じ数え方）
+                self.x.tail_left = synth.tail_frames();
+                return self.tail_step();
             }
         }
         self.tick_envelopes(synth);
@@ -109,6 +121,26 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
             self.acc %= denom;
         }
         true
+    }
+
+    /// 余韻の 1 フレーム：残りを 1 つ減らし、鳴らすフレームなら `true`。余韻を使い切った（余韻がなかった）ら
+    /// 曲を終え、終わりの通知を出す（余韻の最後のフレームも鳴らす）。
+    fn tail_step(&mut self) -> bool {
+        if self.x.tail_left == 0 {
+            self.finish();
+            return false;
+        }
+        self.x.tail_left -= 1;
+        if self.x.tail_left == 0 {
+            self.finish();
+        }
+        true
+    }
+
+    /// 曲を終える（以降の `step` は `false`）。
+    fn finish(&mut self) {
+        self.finished = true;
+        self.x.notices.push(SeqNotice::Finished);
     }
 
     /// 今のテンポ（曲のテンポ × テンポ倍率）が変わっていれば、音源に知らせる。

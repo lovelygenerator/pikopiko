@@ -74,9 +74,65 @@
 //!   （[`MixerHandle::collect_garbage`]。ほかのメソッドも内部で呼ぶ）。先読みする曲の `Player` は
 //!   先読みのスレッドが持ち、そこで解放する。
 //!
-//! オーディオデバイスを使わない部分（[`mixer`]、[`Mixer`]、[`MixerHandle`]）は、
-//! `cpal` 機能を入れなくても（`mixer` 機能だけで）使える。独自のオーディオ出力につなぐときはこちらを使う。
-//! `cpal` の出力（[`Output`]）は、既定の出力デバイスが変わると開き直して鳴らし続ける。
+//! ## 効果音の声の上限と鳴らし直し
+//!
+//! 効果音を曲（MML）のまま鳴らすときは、[`PlayOptions::with_group`] で声のグループと同時に鳴らす数の上限を、
+//! [`PlayOptions::with_restart`] で鳴らし直しの印を付けられる。上限を超えたらグループのいちばん古いものを、
+//! 同じ印のものが鳴っていればそれを、短いフェード（[`PlayOptions::steal_fade`]、既定 5 ミリ秒）で下げて止めてから
+//! 鳴らす。使う側が id の表を持って毎フレーム掃除する必要はない（表はこの操作口の中にあり、
+//! オーディオスレッドは知らない）。クリップは満杯のときだけ同じバスの古いものを入れ替える（下の「鳴らすもの」）。
+//!
+//! ```
+//! use std::sync::Arc;
+//! use pikopiko::mixer::{GroupId, PlayOptions};
+//!
+//! const STEPS: GroupId = GroupId(1);
+//! let (mut handle, mut mixer) = pikopiko::mixer::mixer(48_000);
+//! let jump = Arc::new(pikopiko::compile("A t240 o5 l16 c e g").unwrap());
+//! // 足音のグループは 4 声まで。同じ効果音（印 1）は重ねずに頭から鳴らし直す
+//! let opts = PlayOptions::default().with_group(STEPS, 4).with_restart(1);
+//! handle.play_with(pikopiko::synth::player(jump.clone(), 48_000), opts).unwrap();
+//! handle.play_with(pikopiko::synth::player(jump, 48_000), opts).unwrap();
+//! # let mut out = [[0.0f32; 2]; 480];
+//! # mixer.process_stereo(&mut out);
+//! assert_eq!(handle.active_count(), 1);
+//! ```
+//!
+//! ## 出力デバイスを持たない使い方（ゲームのループ・Wasm・AudioWorklet）
+//!
+//! オーディオデバイスを使わない部分（[`mixer`]、[`Mixer`]、[`MixerHandle`]）は、`output` 機能を入れなくても
+//! （`mixer` 機能だけで）使え、`wasm32-unknown-unknown` でも組み立てられる。ゲームエンジンが自分の音声出力を持つとき、
+//! ブラウザで AudioWorklet から音を引くとき、ゲームのループで音を作って溜めるときはこちらを使う。
+//!
+//! - [`Mixer::process_stereo`]（または [`Mixer::process_interleaved`]）を、出力が欲しい長さで呼ぶ。メモリの確保も解放もしない。
+//! - スレッドが 1 本なら、`handle` と `mixer` を同じ場所に持ってよい（例：ゲームの状態の中に両方を置き、
+//!   毎フレーム `handle` で鳴らしてから `mixer` で 1 フレーム分の音を引く）。鳴り終わった曲は `handle` のメソッドを
+//!   呼んだとき（または [`MixerHandle::collect_garbage`]）に解放される。
+//! - 先読み（[`PlayOptions::lookahead`]）はスレッドを立てるので、スレッドのない環境（ブラウザの Wasm など）では使わない。
+//! - 作る単位（ゲームの 1 フレーム）と鳴らす単位（AudioWorklet の 128 フレーム）が違うときは、作った音を [`FrameRing`] に
+//!   溜めて、鳴らす側の長さで取り出す（ブラウザの AudioWorklet へ渡す形は取扱説明書の「自分の wasm から AudioWorklet で鳴らす」）。
+//! - [`Output`] は [`MixerHandle`] に `Deref` するので、鳴らす側のコードを `&mut MixerHandle` を受け取る形で書けば、
+//!   デバイスあり（`&mut *output`）となし（`&mut handle`）で同じコードを使える。混ぜ方・リミッター・声の上限も同じになる。
+//!
+//! ```
+//! use std::sync::Arc;
+//! use pikopiko::mixer::{MixerHandle, PlayOptions};
+//!
+//! // デバイスあり・なしで共通の、効果音を鳴らすコード
+//! fn play_jump(h: &mut MixerHandle, song: &Arc<pikopiko::Song>) {
+//!     let p = pikopiko::synth::player(song.clone(), h.sample_rate());
+//!     let _ = h.play_with(p, PlayOptions::default().with_restart(1));
+//! }
+//!
+//! let jump = Arc::new(pikopiko::compile("A t240 o5 l16 c e g").unwrap());
+//! let (mut handle, mut mixer) = pikopiko::mixer::mixer(48_000);
+//! play_jump(&mut handle, &jump);
+//! // ゲームのループ：1 フレーム（60fps なら 800 フレーム）ずつ引く
+//! let mut frame = vec![[0.0f32; 2]; 800];
+//! mixer.process_stereo(&mut frame);
+//! ```
+//!
+//! `output` の出力（[`Output`]）は、既定の出力デバイスが変わると開き直して鳴らし続ける。
 //!
 //! ## 出力の EQ
 //!
@@ -92,7 +148,6 @@
 //! 実際に出した音を見るための口）。
 
 /// このモジュールの文の表（`locales/` の機能の部分。音源の説明・エラーの文）。機能を入れたときだけ入る。
-#[allow(dead_code)]
 pub(crate) mod text_table {
     use crate::text::{Catalog, Seg};
     include!(concat!(env!("OUT_DIR"), "/text-mixer.rs"));
@@ -110,10 +165,12 @@ mod engine;
 mod gain;
 mod handle;
 mod lookahead;
+mod ring;
 mod tap;
 
 pub use engine::Mixer;
 pub use handle::MixerHandle;
+pub use ring::FrameRing;
 use tap::Tap;
 pub use tap::{TapRead, SCOPE_LEN, STREAM_LEN};
 
@@ -178,8 +235,20 @@ impl Default for BusId {
     }
 }
 
+/// 効果音などを束ねる声のグループの番号（[`PlayOptions::with_group`]）。
+///
+/// 何のためにあるか：ゲームの効果音は「同時に鳴るのは N 個まで、超えたら古いものを止める」で管理するのが普通で、
+/// その数を種類ごと（足音・銃声・声など）に決めたい。グループに名前はなく、バス（[`BusId`]）と同じく使う側が
+/// 番号に意味を付ける。番号の数に上限はない（グループの表は呼び出し側のスレッドにだけあり、オーディオスレッドは知らない）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub struct GroupId(pub u16);
+
 /// 曲を鳴らすときの設定（[`MixerHandle::play_with`]）。作るときは `..Default::default()` で残りを埋める
 /// （フィールドは増えることがある）。
+///
+/// 効果音を MML のまま鳴らすときは、声の上限（[`PlayOptions::with_group`]）と鳴らし直し
+/// （[`PlayOptions::with_restart`]）で、一般的なゲームのオーディオエンジンと同じ「ボイスの上限・古いものを奪う」
+/// 管理を任せられる。止めるものは [`PlayOptions::steal_fade`] の短いフェードで下げてから取り除く（クリックノイズを防ぐ）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct PlayOptions {
@@ -193,13 +262,72 @@ pub struct PlayOptions {
     /// [`MAX_LOOKAHEAD`] より長い値は上限に揃える。先読みするかどうかは鳴らし始めに決まり、
     /// 途中で変えられるのは長さだけ（[`MixerHandle::set_lookahead`]）。
     pub lookahead: Duration,
+    /// 声のグループ。`None`（既定）ならどのグループにも入らない。
+    pub group: Option<GroupId>,
+    /// グループで同時に鳴らす数の上限。0（既定）なら上限なし。鳴らすときに、同じグループで鳴っている
+    /// （止めている途中でない）曲がこの数以上なら、古く鳴らし始めたものから止めて空ける。`group` が `None` なら使わない。
+    pub group_max: u16,
+    /// 鳴らし直しの印。同じグループ（`None` どうしも同じとみなす）で同じ印の曲が鳴っていれば、それを止めてから鳴らす
+    /// （同じ効果音を連打したとき、重ねずに頭から鳴らし直す）。`None`（既定）なら重ねて鳴らす。印の値は使う側が決める
+    /// （効果音の番号など。名前なら [`PlayOptions::with_restart_name`]・[`restart_key`]）。
+    pub restart: Option<u64>,
+    /// 上限と鳴らし直しで止めるときに、無音まで下げる長さ。既定は 5 ミリ秒（プチッという音を防ぐ短いフェード）。
+    /// 0 ならすぐ止める。
+    pub steal_fade: Duration,
 }
 
 pikopiko_runtime::with_setters!(impl PlayOptions {
     with_bus => bus: BusId,
     with_fade_in => fade_in: Duration,
     with_lookahead => lookahead: Duration,
+    with_steal_fade => steal_fade: Duration,
 });
+
+impl PlayOptions {
+    /// 声のグループ `group` に入れ、同時に鳴らす数を `max` までにする（0 なら上限なし）。
+    ///
+    /// 上限を超えるときは、同じグループのいちばん古く鳴らし始めた曲を [`PlayOptions::steal_fade`] で下げて止める。
+    #[must_use]
+    pub fn with_group(mut self, group: GroupId, max: u16) -> Self {
+        self.group = Some(group);
+        self.group_max = max;
+        self
+    }
+
+    /// 鳴らし直しの印を付ける（[`PlayOptions::restart`]）。同じグループで同じ印の曲が鳴っていれば、止めてから鳴らす。
+    #[must_use]
+    pub fn with_restart(mut self, key: u64) -> Self {
+        self.restart = Some(key);
+        self
+    }
+
+    /// 鳴らし直しの印を名前で付ける（`with_restart(restart_key(name))` と同じ）。効果音の名前を
+    /// そのまま印にでき、使う側で hash を作らなくてよい。
+    #[must_use]
+    pub fn with_restart_name(self, name: &str) -> Self {
+        self.with_restart(restart_key(name))
+    }
+}
+
+/// Turns a name into a restart key for [`PlayOptions::with_restart`] (64-bit FNV-1a of the UTF-8 bytes).
+///
+/// 名前（効果音の名前など）を鳴らし直しの印（[`PlayOptions::restart`]）にする。名前の UTF-8 のバイト列の
+/// 64 ビットの FNV-1a で、版・環境・実行によらず同じ値になる（数で付けた印と並べて使ってよいが、
+/// まれに重なりうる）。
+#[must_use]
+pub const fn restart_key(name: &str) -> u64 {
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let bytes = name.as_bytes();
+    let mut hash = OFFSET;
+    let mut i = 0;
+    while i < bytes.len() {
+        hash ^= bytes[i] as u64;
+        hash = hash.wrapping_mul(PRIME);
+        i += 1;
+    }
+    hash
+}
 
 impl Default for PlayOptions {
     fn default() -> Self {
@@ -207,9 +335,16 @@ impl Default for PlayOptions {
             bus: BusId::MAIN,
             fade_in: Duration::ZERO,
             lookahead: Duration::ZERO,
+            group: None,
+            group_max: 0,
+            restart: None,
+            steal_fade: DEFAULT_STEAL_FADE,
         }
     }
 }
+
+/// 声の上限と鳴らし直しで止めるときの既定のフェード（[`PlayOptions::steal_fade`]）。
+pub const DEFAULT_STEAL_FADE: Duration = Duration::from_millis(5);
 
 /// クリップを鳴らすときの設定（[`MixerHandle::play_clip`]）。作るときは `..Default::default()` で
 /// 残りを埋める（フィールドは増えることがある）。
@@ -431,6 +566,8 @@ pub fn limiter_latency_frames(sample_rate: u32) -> u32 {
     crate::mixer::limiter::lookahead_frames(sample_rate.max(1)) as u32
 }
 
+/// Creates a game mixer: the [`MixerHandle`] stays on your game thread, the [`Mixer`] goes to the audio thread.
+///
 /// ミキサーを作る。`sample_rate` は出力のサンプルレート。
 /// [`Mixer`] をオーディオスレッドへ渡し、[`MixerHandle`] をこちらで持つ。
 pub fn mixer(sample_rate: u32) -> (MixerHandle, Mixer) {

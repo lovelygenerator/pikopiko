@@ -2,3 +2,11 @@
 $crash = @10 %decay=180 %rev=30 %gain=145
 $wide_crash = @10 %decay=255 %rev=50 %gain=133
 $short_crash = @10 %decay=110 %rev=20 %gain=170
+$trash_crash = @10 %decay=90 %drive=80 %tdrive=70 %ftype=2 %cutoff=95 %res=30 %gain=64
+$china_crash = @10 %decay=170 %drive=60 %ftype=1 %cutoff=70 %gain=85
+$dark_crash = @10 %decay=220 %cutoff=112 %hpf=78 %rev=30 %gain=339
+$splash = @10 %decay=60 %hpf=98 %rev=15 %gain=221
+$gong = @12 %fm_ratio=141 %fm_index=60 %fm_env=60 %fm_decay=90 %osc2=1 %osc2_fine=60 %osc2_mix=60 %decay=255 %sustain=0 %release=220 %cutoff=90 %rev=60 %rev_type=4 %gain=54
+$lofi_crash = @10 %decay=120 %crush_bits=7 %crush_rate=230 %tdrive=20 %hpf=70 %gain=81
+$swell_cymbal = @4 %attack=110 %decay=255 %sustain=100 %release=130 %hpf=70 %cutoff=118 %exc=40 %phaser=25 %ph_rate=2 %width=90 %rev=50 %rev_type=4 %fader=200 %trim=106 %vel_amp=125 %gain=400
+$small_gong = @12 %fm_ratio=275 %fm_index=38 %fm_env=60 %fm_decay=90 %osc2=1 %osc2_fine=60 %osc2_mix=60 %decay=150 %sustain=0 %release=90 %cutoff=104 %rev=35 %rev_type=4 %penv=44 %pdecay=25 %hpf=35 %gain=76

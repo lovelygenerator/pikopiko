@@ -13,7 +13,7 @@ It is made of two layers.
 
 | Use | Method |
 | --- | --- |
-| Library | Enable the `sfx` feature of `pikopiko` and use `pikopiko::synth::compile` / `player` / `render`. For the synthesis engine alone (microcontrollers and so on), the `sfx` feature of `pikopiko-runtime` (`pikopiko_runtime::synth::sfx`. `no_std`, heap-free. With the `alloc` feature, `render_vec` and `to_text`) |
+| Library | Enable the `sfx` feature of `pikopiko` and use `pikopiko::synth::compile` / `player` / `render`. For the synthesis engine alone (microcontrollers and so on), the `sfx` feature of `pikopiko-runtime` (`pikopiko_runtime::synth::sfx`. `no_std`, heap-free. With the `alloc` feature, `render_vec` and `to_text`). To play a song converted to an event-sequence binary on a microcontroller, `SfxSynth` of the same feature ([Playing the sound-effect synth sfx](08-embedded.md#playing-the-sound-effect-synth-sfx)) |
 | CLI | Available in the default build (the `sfx` feature is on by default). `#synth sfx` can be handled in `check`, `info`, `render`, `play` and `synths` |
 | MCP | Available in the default build. It can be handled in `check_mml`, `describe_mml`, `render_mml` and `list_synths` |
 
@@ -117,13 +117,13 @@ A $laser_heavy o4 c4 $shot o5 c4
 
 | Kind | Names |
 | --- | --- |
-| Pick up (`pickup`) | `coin`, `coin_double`, `item_get` |
-| Shoot (`shoot`) | `laser`, `laser_heavy`, `shot` |
-| Explosion (`explosion`) | `explosion`, `explosion_big`, `explosion_small` |
-| Power-up (`powerup`) | `powerup`, `levelup`, `powerup_fast` |
-| Damage (`hit`) | `hit`, `hit_noise`, `hit_heavy` |
-| Jump (`jump`) | `jump`, `jump_high`, `jump_low` |
-| UI (`ui`) | `select`, `confirm`, `cancel`, `cursor` |
+| Pick up (`pickup`) | `coin`, `coin_double`, `item_get`, `heart` |
+| Shoot (`shoot`) | `laser`, `laser_heavy`, `shot`, `laser_rapid` |
+| Explosion (`explosion`) | `explosion`, `explosion_big`, `explosion_small`, `explosion_far` |
+| Power-up (`powerup`) | `powerup`, `levelup`, `powerup_fast`, `powerdown` |
+| Damage (`hit`) | `hit`, `hit_noise`, `hit_heavy`, `hit_soft` |
+| Jump (`jump`) | `jump`, `jump_high`, `jump_low`, `jump_double` |
+| UI (`ui`) | `select`, `confirm`, `cancel`, `cursor`, `error_buzz` |
 
 ```text
 #synth sfx
@@ -131,7 +131,7 @@ $laser_heavy = @1 %wave=1 %freq=92 %slide=58 %min_freq=30 %sustain=20 %decay=30 
 A $laser_heavy %vol=40 o4 c4 d4 e4
 ```
 
-**Random generation**: `generate(category, seed)` makes a sound effect's parameters from a seed using a fixed recipe for each category (the equivalent of sfxr's "category buttons"). `mutate(parameters, seed, amount)` changes it only a little. Both give the same result for the same arguments, so for a sound you like, note the seed, or paste the text of `to_text()` into MML to keep it.
+**Random generation**: `generate(category, seed)` makes a sound effect's parameters from a seed using a fixed recipe for each category (the equivalent of sfxr's "category buttons"). `mutate(parameters, seed, amount)` changes it only a little. When a knob screen holds only the list of values (in the order of `values()`), build the parameters with `SfxParams::from_values(&values)` (values out of range are clamped; `None` if the count differs). The default values of each tone (category) are in `tones[].params` of the synth description JSON (`pikopiko synths --json`, `report::synth_catalog`). Both give the same result for the same arguments, so for a sound you like, note the seed, or paste the text of `to_text()` into MML to keep it.
 
 - For auditioning, there is an example that writes the category, preset and random-generation sounds to WAV: `cargo run -p pikopiko --example sfx_export --features sfx -- output-folder [seed]` (it also prints the random-generation text).
 - The text is in the form "the `@n` with the smallest difference + the `%` of the differences" (`write_text_auto`). To choose the base `@n` yourself, use `write_text(Category::Laser, &mut s)`.
@@ -143,7 +143,7 @@ A $laser_heavy %vol=40 o4 c4 d4 e4
 - The flanger delay is up to 1024 samples (it caps at about 10 ms at 96 kHz).
 - It allocates no memory inside `render()` (`crates/pikopiko/tests/sfx_realtime.rs`). The synthesis engine's `render_mono` uses no heap either.
 - Sound effects are basically rendered to sound beforehand and played ([Pre-rendering (sound effects, WAV)](03-playback.md#pre-rendering-sound-effects-wav)). Held as mono i16, it is about 88 KB per second (at 44.1 kHz).
-- The runtime layer for the event-sequence binary ([Playing on microcontrollers and Wasm (event-sequence binary)](08-embedded.md)) does not have `sfx` yet.
+- Converted to an event-sequence binary, it plays with the same sound on microcontrollers too, with `SfxSynth` of `pikopiko-runtime` (the `sfx` feature) ([Playing the sound-effect synth sfx](08-embedded.md#playing-the-sound-effect-synth-sfx)). The PC track mixer values are not used in the binary (W0122).
 
 ## Sound-effect synth sfx-hd (modern)
 
@@ -246,7 +246,7 @@ Presets for macros (`pikopiko::synth::sfx_hd::presets`). The names start with `h
 | Pick up (`pickup`) | `hd_pickup`, `hd_coin`, `hd_ding` |
 | UI (`ui`) | `hd_click`, `hd_confirm`, `hd_cancel`, `hd_error` |
 | Move (`move`) | `hd_whoosh`, `hd_dash`, `hd_swipe` |
-| Power-up (`powerup`) | `hd_charge`, `hd_boost` |
+| Power-up (`powerup`) | `hd_charge`, `hd_boost`, `hd_levelup` |
 
 ```text
 #synth sfx-hd

@@ -6,6 +6,8 @@
 //! 数学関数を使っている。音を意図して変えたときは、値を更新する。
 #![cfg(feature = "va")]
 
+use super::sound_hash::hash;
+
 /// 音色・エフェクトをひととおり使う短い曲。
 const SONG: &str = "#synth va
 A t140 @5 %duck_attack=3 %rev_pre=20 %dly_lowcut=40 %cho_rate=12 o1 [a4]4
@@ -19,20 +21,6 @@ H @11 %decay=120 o1 a2 e2
 I @3 %lfo_dest=2 %lfo_depth=100 %lfo_wave=4 %lfo_sync=1 o5 a1
 ";
 
-/// FNV-1a（64 ビット）で、サンプルのビット列をまとめる。
-fn hash(pcm: &[[f32; 2]]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for f in pcm {
-        for s in f {
-            for b in s.to_bits().to_le_bytes() {
-                h ^= b as u64;
-                h = h.wrapping_mul(0x0000_0100_0000_01b3);
-            }
-        }
-    }
-    h
-}
-
 #[test]
 fn same_samples_on_every_machine() {
     let (song, diags) = pikopiko::synth::compile(SONG);
@@ -41,7 +29,7 @@ fn same_samples_on_every_machine() {
     assert_eq!(hash(&pcm), EXPECTED, "len {}", pcm.len());
 }
 
-const EXPECTED: u64 = 16051856153070736834;
+const EXPECTED: u64 = 2342633962361719751;
 
 /// 和音（同時発音）を使う短い曲。
 const CHORDS: &str = "#synth va
@@ -57,7 +45,7 @@ fn same_chord_samples_on_every_machine() {
     assert_eq!(hash(&pcm), CHORD_EXPECTED, "len {}", pcm.len());
 }
 
-const CHORD_EXPECTED: u64 = 16973813868434892043;
+const CHORD_EXPECTED: u64 = 16523950281942405137;
 
 /// 後から足したエフェクト（シマーなど）を使う短い曲。
 const EFFECTS: &str = "#synth va
@@ -72,7 +60,7 @@ fn same_effect_samples_on_every_machine() {
     assert_eq!(hash(&pcm), EFFECTS_EXPECTED, "len {}", pcm.len());
 }
 
-const EFFECTS_EXPECTED: u64 = 11836029341437588496;
+const EFFECTS_EXPECTED: u64 = 1425412144365840145;
 
 /// フェイザー・フランジャー（トラックごと）を使う短い曲。
 const MODULATION: &str = "#synth va
@@ -88,7 +76,7 @@ fn same_modulation_samples_on_every_machine() {
     assert_eq!(hash(&pcm), MODULATION_EXPECTED, "len {}", pcm.len());
 }
 
-const MODULATION_EXPECTED: u64 = 586240098963731741;
+const MODULATION_EXPECTED: u64 = 3394837031098010115;
 
 /// ビットクラッシャーを使う短い曲。
 const CRUSH: &str = "#synth va
@@ -104,7 +92,7 @@ fn same_crush_samples_on_every_machine() {
     assert_eq!(hash(&pcm), CRUSH_EXPECTED, "len {}", pcm.len());
 }
 
-const CRUSH_EXPECTED: u64 = 17870509199034305288;
+const CRUSH_EXPECTED: u64 = 14243936865615810575;
 
 /// コンプレッサーと EQ を使う短い曲。
 const DYNAMICS: &str = "#synth va
@@ -120,7 +108,7 @@ fn same_dynamics_samples_on_every_machine() {
     assert_eq!(hash(&pcm), DYNAMICS_EXPECTED, "len {}", pcm.len());
 }
 
-const DYNAMICS_EXPECTED: u64 = 2854106735788169555;
+const DYNAMICS_EXPECTED: u64 = 17988462716403476814;
 
 /// 2 つ目の LFO・LFO の行き先・音程のエンベロープを使う短い曲。
 const LFO2: &str = "#synth va
@@ -136,7 +124,7 @@ fn same_lfo2_samples_on_every_machine() {
     assert_eq!(hash(&pcm), LFO2_EXPECTED, "len {}", pcm.len());
 }
 
-const LFO2_EXPECTED: u64 = 18365083731986411407;
+const LFO2_EXPECTED: u64 = 4672659371018930430;
 
 /// FM の音色（`@12`）を使う短い曲。
 const FM: &str = "#synth va
@@ -152,7 +140,7 @@ fn same_fm_samples_on_every_machine() {
     assert_eq!(hash(&pcm), FM_EXPECTED, "len {}", pcm.len());
 }
 
-const FM_EXPECTED: u64 = 1493609944265752281;
+const FM_EXPECTED: u64 = 17792318286060449997;
 
 /// フォルマント（母音）のフィルターを使う短い曲。
 const FORMANT: &str = "#synth va
@@ -168,7 +156,7 @@ fn same_formant_samples_on_every_machine() {
     assert_eq!(hash(&pcm), FORMANT_EXPECTED, "len {}", pcm.len());
 }
 
-const FORMANT_EXPECTED: u64 = 2030036167810474564;
+const FORMANT_EXPECTED: u64 = 150667680599414156;
 
 /// 弦楽器向けの部品（胴の共鳴・弓のノイズ・LFO のフェードイン）とポリフォニック（`humanize` を含む）。
 const STRINGS: &str = "#synth va
@@ -183,7 +171,7 @@ fn same_strings_samples_on_every_machine() {
     let pcm = pikopiko::synth::render(&song.unwrap(), 48_000, 0);
     assert_eq!(hash(&pcm), STRINGS_EXPECTED, "len {}", pcm.len());
 }
-const STRINGS_EXPECTED: u64 = 12563391087407193057;
+const STRINGS_EXPECTED: u64 = 352137609697058161;
 
 /// マスターの仕上げ（重低音・サチュレーション・リミッター）とセンド（シマーつきのリバーブ・
 /// ディレイ・コーラス）を強めにかける短い曲。
@@ -201,7 +189,7 @@ fn same_master_samples_on_every_machine() {
     assert_eq!(hash(&pcm), MASTER_EXPECTED, "len {}", pcm.len());
 }
 
-const MASTER_EXPECTED: u64 = 1112946629941274320;
+const MASTER_EXPECTED: u64 = 9283028817739795348;
 
 /// 4 バンドの EQ（種類・歪みの前）、トラック単位の歪み（種類・2 倍のレート）、1 音ずつの歪みの
 /// 種類、ワウを使う短い曲。
@@ -219,7 +207,7 @@ fn same_guitar_samples_on_every_machine() {
     assert_eq!(hash(&pcm), GUITAR_EXPECTED, "len {}", pcm.len());
 }
 
-const GUITAR_EXPECTED: u64 = 17628818934864672356;
+const GUITAR_EXPECTED: u64 = 3817573875955578582;
 
 /// グラニュラー（逆再生・高さのばらつき・拍に合わせる刻み・音の高さに合わせる並び・凍結・
 /// 読む位置の時間変化・並ぶ位置・コードモード・粒の音量の形・ばらつき・位相合わせ）を使う短い曲。
@@ -238,7 +226,7 @@ fn same_granular_samples_on_every_machine() {
     assert_eq!(hash(&pcm), GRANULAR_EXPECTED, "len {}", pcm.len());
 }
 
-const GRANULAR_EXPECTED: u64 = 17841810390233426507;
+const GRANULAR_EXPECTED: u64 = 9677753028044636267;
 
 /// マルチバンドコンプ（トラックとマスター）とウェーブテーブル（表・位置・ワープ・LFO・ユニゾン）を使う短い曲。
 const MBC_WAVETABLE: &str = "#synth va
@@ -255,7 +243,7 @@ fn same_mbc_wavetable_samples_on_every_machine() {
     assert_eq!(hash(&pcm), MBC_WAVETABLE_EXPECTED, "len {}", pcm.len());
 }
 
-const MBC_WAVETABLE_EXPECTED: u64 = 9812681731741358360;
+const MBC_WAVETABLE_EXPECTED: u64 = 6448134926851657285;
 
 /// FM のユニゾンとドリフト（声の数・ずらし・広がり・ドリフト）を使う短い曲。
 const FM_UNISON: &str = "#synth va
@@ -271,7 +259,7 @@ fn same_fm_unison_samples_on_every_machine() {
     assert_eq!(hash(&pcm), FM_UNISON_EXPECTED, "len {}", pcm.len());
 }
 
-const FM_UNISON_EXPECTED: u64 = 3646878549662008294;
+const FM_UNISON_EXPECTED: u64 = 5208321628600283135;
 
 /// 多オペレーター FM（`@15`）：3 本のアルゴリズム・帰還・オペレーターごとの減衰・ユニゾン・和音を使う短い曲。
 const FMX: &str = "#synth va
@@ -305,10 +293,10 @@ fn same_tape_samples_on_every_machine() {
     assert_eq!(hash(&pcm), TAPE_EXPECTED, "len {}", pcm.len());
 }
 
-const TAPE_EXPECTED: u64 = 11921901346637187808;
+const TAPE_EXPECTED: u64 = 8930538129166910742;
 
 // トラックの番号を名前で決める（C・D・E の並び）ようにして更新した（2026-11-18）
-const FMX_EXPECTED: u64 = 17772138403918103526;
+const FMX_EXPECTED: u64 = 1700688432631539421;
 
 /// バス（2 つのトラックを 3 つ目のトラックのエフェクトに通す）を使う短い曲。
 const BUS: &str = "#synth va
@@ -325,7 +313,7 @@ fn same_bus_samples_on_every_machine() {
     assert_eq!(hash(&pcm), BUS_EXPECTED, "len {}", pcm.len());
 }
 
-const BUS_EXPECTED: u64 = 3944896827245484089;
+const BUS_EXPECTED: u64 = 3679860856174106778;
 
 /// サンプラー（登録した録音を音符の高さで鳴らす。1 回だけ・繰り返し・開始位置）の短い曲。
 #[test]
@@ -358,7 +346,7 @@ B @14 %smp=0 %smp_loop=1 %smp_start=20 %cutoff=90 o3 l2 c g
     assert_eq!(hash(&pcm), SAMPLER_EXPECTED, "len {}", pcm.len());
 }
 
-const SAMPLER_EXPECTED: u64 = 4550957251956186177;
+const SAMPLER_EXPECTED: u64 = 5118887460799207713;
 
 /// 加算合成（@16）を、全部の部品を使って鳴らす曲。ポリフォニックと単音の両方。
 const ADDITIVE: &str = "#synth va
@@ -374,7 +362,7 @@ fn same_additive_samples_on_every_machine() {
     assert_eq!(hash(&pcm), ADDITIVE_EXPECTED, "len {}", pcm.len());
 }
 
-const ADDITIVE_EXPECTED: u64 = 3541541347136838665;
+const ADDITIVE_EXPECTED: u64 = 11827443471198178988;
 
 // ---- 経路ごとのハッシュ ----
 //
@@ -400,7 +388,7 @@ fn same_mod_source_samples_on_every_machine() {
     assert_eq!(hash(&pcm), MOD_SOURCES_EXPECTED, "len {}", pcm.len());
 }
 
-const MOD_SOURCES_EXPECTED: u64 = 11807706028686958612;
+const MOD_SOURCES_EXPECTED: u64 = 4412963566744091924;
 
 /// 2 つ目の発振器の拡張（ハードシンク・リング・ユニゾン）とノイズの層を、単音・パラフォニックの和音・
 /// ポリフォニックの 3 つの経路で通す曲。
@@ -419,7 +407,7 @@ fn same_osc2_path_samples_on_every_machine() {
     assert_eq!(hash(&pcm), OSC2_PATHS_EXPECTED, "len {}", pcm.len());
 }
 
-const OSC2_PATHS_EXPECTED: u64 = 1846784782178079701;
+const OSC2_PATHS_EXPECTED: u64 = 12891302763455809132;
 
 /// ポリフォニックの経路：フィルターのエンベロープの ADSR、つないだ音（`&`。和音の後ろには書けない）、
 /// 鳴らせる数（16）を超えたときの使い回し、ペダル、ばらつき（`humanize`）、FM の深さのエンベロープ、
@@ -437,7 +425,7 @@ fn same_poly_path_samples_on_every_machine() {
     assert_eq!(hash(&pcm), POLY_PATHS_EXPECTED, "len {}", pcm.len());
 }
 
-const POLY_PATHS_EXPECTED: u64 = 12280295429237126894;
+const POLY_PATHS_EXPECTED: u64 = 12120294123261068457;
 
 /// 全部のドラム（`@5`〜`@11`・`@21`〜`@25`）を、強さとばらつき（`humanize`）を変えて鳴らす曲。
 /// 上の `SONG` にはクラップ（`@6`）とタム（`@9`）がない。最後の 2 トラックはチョーク（`choke`）：
@@ -514,7 +502,7 @@ fn same_string_samples_on_every_machine() {
     assert_eq!(hash(&pcm), STRING_EXPECTED, "len {}", pcm.len());
 }
 
-const STRING_EXPECTED: u64 = 9199135155289152221;
+const STRING_EXPECTED: u64 = 11815644437093765029;
 
 /// ノイズで鳴らす管（`@18`）：共鳴の束（奇数の倍音・鋭さ）と、管とジェット（吹く強さ・ジェットの長さ）。
 const TUBE_SONG: &str = "#synth va
@@ -532,4 +520,22 @@ fn same_tube_samples_on_every_machine() {
     assert_eq!(hash(&pcm), TUBE_EXPECTED, "len {}", pcm.len());
 }
 
-const TUBE_EXPECTED: u64 = 13491040455996538265;
+const TUBE_EXPECTED: u64 = 15255828317482123821;
+
+/// リードで鳴らす管と自由リード（`@26`）：円錐・円筒の管とリード、自由リード（和音・ポリフォニック）、揺らぎ。
+const REED_SONG: &str = "#synth va
+A t120 @26 %reed_stiff=75 %reed_press=80 %reed_wobble=40 o5 l8 a b >c+ d e4
+B @26 %reed_bore=1 %reed_dark=70 o3 l1 a
+C @26 %reed_mode=1 %reed_breath=40 o4 l2 'd f+ a' 'c+ e a'
+D @26 %reed_mode=1 %poly=1 %reed_stiff=20 o4 l4 'c e' 'd f'
+";
+
+#[test]
+fn same_reed_samples_on_every_machine() {
+    let (song, diags) = pikopiko::synth::compile(REED_SONG);
+    assert!(diags.is_empty(), "{diags:?}");
+    let pcm = pikopiko::synth::render(&song.unwrap(), 48_000, 0);
+    assert_eq!(hash(&pcm), REED_EXPECTED, "len {}", pcm.len());
+}
+
+const REED_EXPECTED: u64 = 13123474996740496709;

@@ -13,7 +13,7 @@
 
 | 使い方 | 方法 |
 | --- | --- |
-| ライブラリ | `pikopiko` の `sfx` 機能を入れ、`pikopiko::synth::compile` / `player` / `render` を使う。合成エンジンだけ（マイコンなど）なら `pikopiko-runtime` の `sfx` 機能（`pikopiko_runtime::synth::sfx`。`no_std`・ヒープなし。`alloc` 機能で `render_vec` と `to_text`） |
+| ライブラリ | `pikopiko` の `sfx` 機能を入れ、`pikopiko::synth::compile` / `player` / `render` を使う。合成エンジンだけ（マイコンなど）なら `pikopiko-runtime` の `sfx` 機能（`pikopiko_runtime::synth::sfx`。`no_std`・ヒープなし。`alloc` 機能で `render_vec` と `to_text`）。曲をイベント列バイナリにしてマイコンで鳴らすなら、同じ機能の `SfxSynth`（[効果音音源 sfx を鳴らす](08-embedded.md#効果音音源-sfx-を鳴らす)） |
 | CLI | 既定のビルドで使える（`sfx` 機能が既定で入る）。`check`・`info`・`render`・`play`・`synths` で `#synth sfx` を扱える |
 | MCP | 既定のビルドで使える。`check_mml`・`describe_mml`・`render_mml`・`list_synths` で扱える |
 
@@ -117,13 +117,13 @@ A $laser_heavy o4 c4 $shot o5 c4
 
 | 種類 | 名前 |
 | --- | --- |
-| 取る音（`pickup`） | `coin`、`coin_double`、`item_get` |
-| 撃つ音（`shoot`） | `laser`、`laser_heavy`、`shot` |
-| 爆発（`explosion`） | `explosion`、`explosion_big`、`explosion_small` |
-| パワーアップ（`powerup`） | `powerup`、`levelup`、`powerup_fast` |
-| ダメージ（`hit`） | `hit`、`hit_noise`、`hit_heavy` |
-| ジャンプ（`jump`） | `jump`、`jump_high`、`jump_low` |
-| UI（`ui`） | `select`、`confirm`、`cancel`、`cursor` |
+| 取る音（`pickup`） | `coin`、`coin_double`、`item_get`、`heart` |
+| 撃つ音（`shoot`） | `laser`、`laser_heavy`、`shot`、`laser_rapid` |
+| 爆発（`explosion`） | `explosion`、`explosion_big`、`explosion_small`、`explosion_far` |
+| パワーアップ（`powerup`） | `powerup`、`levelup`、`powerup_fast`、`powerdown` |
+| ダメージ（`hit`） | `hit`、`hit_noise`、`hit_heavy`、`hit_soft` |
+| ジャンプ（`jump`） | `jump`、`jump_high`、`jump_low`、`jump_double` |
+| UI（`ui`） | `select`、`confirm`、`cancel`、`cursor`、`error_buzz` |
 
 ```text
 #synth sfx
@@ -131,7 +131,7 @@ $laser_heavy = @1 %wave=1 %freq=92 %slide=58 %min_freq=30 %sustain=20 %decay=30 
 A $laser_heavy %vol=40 o4 c4 d4 e4
 ```
 
-**ランダム生成**：`generate(カテゴリ, シード)` はカテゴリごとの決まった作り方で、シードから効果音のパラメータを作る（sfxr の「カテゴリのボタン」に当たる）。`mutate(パラメータ, シード, 量)` は少しだけ変える。どちらも同じ引数なら同じ結果になるので、気に入った音はシードを控えるか、`to_text()` のテキストを MML に貼って残す。
+**ランダム生成**：`generate(カテゴリ, シード)` はカテゴリごとの決まった作り方で、シードから効果音のパラメータを作る（sfxr の「カテゴリのボタン」に当たる）。`mutate(パラメータ, シード, 量)` は少しだけ変える。つまみの画面などが値の並び（`values()` と同じ順）だけを持っているときは、`SfxParams::from_values(&値)` で作れる（範囲の外は丸める。数が違えば `None`）。音色（カテゴリ）ごとの既定値は、音源の説明の JSON（`pikopiko synths --json`・`report::synth_catalog`）の `tones[].params` にある。どちらも同じ引数なら同じ結果になるので、気に入った音はシードを控えるか、`to_text()` のテキストを MML に貼って残す。
 
 - 試聴用に、カテゴリ・プリセット・ランダム生成の音を WAV に書き出す例がある：`cargo run -p pikopiko --example sfx_export --features sfx -- 出力先 [シード]`（ランダム生成のテキストも出す）。
 - テキストは「差が一番少ない `@n` ＋ 差の `%`」の形（`write_text_auto`）。基準の `@n` を決めたいときは `write_text(Category::Laser, &mut s)`。
@@ -143,7 +143,7 @@ A $laser_heavy %vol=40 o4 c4 d4 e4
 - フランジャーの遅れは 1024 サンプルまで（96kHz では約 10ms で頭打ち）。
 - `render()` の中ではメモリを確保しない（`crates/pikopiko/tests/sfx_realtime.rs`）。合成エンジンの `render_mono` もヒープを使わない。
 - 効果音は前もって音にして鳴らすのが基本（[事前レンダリング（効果音・WAV）](03-playback.md#事前レンダリング効果音wav)）。モノラル i16 で持てば 1 秒で約 88KB（44.1kHz）。
-- イベント列バイナリ（[マイコン・Wasm で鳴らす（イベント列バイナリ）](08-embedded.md)）のランタイム層にはまだ `sfx` が無い。
+- イベント列バイナリにすれば、マイコンでも `pikopiko-runtime` の `SfxSynth`（`sfx` 機能）で同じ音で鳴らせる（[効果音音源 sfx を鳴らす](08-embedded.md#効果音音源-sfx-を鳴らす)）。PC のトラックのミキサーの値はバイナリでは使われない（W0122）。
 
 ## 効果音音源 sfx-hd（現代系）
 
@@ -246,7 +246,7 @@ C @0 %l1_pend=52 %drive=50 r4 c4  ; 太めのレーザー
 | 取る音（`pickup`） | `hd_pickup`、`hd_coin`、`hd_ding` |
 | UI（`ui`） | `hd_click`、`hd_confirm`、`hd_cancel`、`hd_error` |
 | 動き（`move`） | `hd_whoosh`、`hd_dash`、`hd_swipe` |
-| パワーアップ（`powerup`） | `hd_charge`、`hd_boost` |
+| パワーアップ（`powerup`） | `hd_charge`、`hd_boost`、`hd_levelup` |
 
 ```text
 #synth sfx-hd

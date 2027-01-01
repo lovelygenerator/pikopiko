@@ -74,7 +74,7 @@ impl<C: Synth + ?Sized, const CH: usize, const K: usize> Synth for BgmSynth<'_, 
     }
 
     fn set_param(&mut self, ch: usize, param: u8, value: u32) {
-        if self.ints.synth_wide.has(param) {
+        if self.ints.synth_wide.has(param) && self.ints.in_scope(ch) {
             // 初めて書く前の音源の値を覚える（効果音の後や BGM の巻き戻しで戻すため）
             if self.ints.global.get(param).is_none()
                 && self.ints.global_initial.get(param).is_none()

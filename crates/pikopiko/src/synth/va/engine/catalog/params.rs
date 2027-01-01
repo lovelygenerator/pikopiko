@@ -536,8 +536,8 @@ va_params! {
     LAY_VEL_HI: u16 = 368 => ("lay_vel_hi", 0, 15, 15, Track),
     LAY_FADE: u16 = 369 => ("lay_fade", 0, 100, 0, Track),
     LAY_DELAY: u16 = 370 => ("lay_delay", 0, 255, 0, Track),
-    /// ポリフォニックと和音の同時発音数（8〜20）。
-    POLY_VOICES: u16 = 371 => ("poly_voices", 8, 20, 16, Track),
+    /// ポリフォニックと和音の同時発音数（8〜32）。
+    POLY_VOICES: u16 = 371 => ("poly_voices", 8, 32, 16, Track),
     /// マクロのつまみ（`macro1`〜`macro3`）と、つまみごとの行き先・量 3 組（`mc1_dst1`・`mc1_amt1` …、連番）。
     MACRO1: u16 = 372 => ("macro1", 0, 100, 0, Track),
     = 373 => ("macro2", 0, 100, 0, Track),
@@ -685,6 +685,36 @@ va_params! {
     /// 1 にすると、`fader` を下げてもリバーブの量は変わらない（ミキサーのプリフェーダーの送り）。パンとサイドチェインは
     /// どちらでも掛けた後。
     SEND_PRE: u16 = 471 => ("send_pre", 0, 1, 0, Track),
+    /// 続けて打つ音の鳴り始めを、音ごとに少し遅らせる量（%、`poly` 1 のとき。100 で最大 10ms）。
+    /// 同じ間隔で同じ音を打ち続ける（ロール・連打）と、新しく打った音と鳴っている音の基音が毎回同じずれで
+    /// 重なって打ち消し合い、上の倍音ばかりが残る。人が叩くと打つ時刻が数 ms ずつばらつくので、そうならない。
+    /// `humanize`（和音の 2 音目から先の遅れ）と違い、1 音目を含む和音全体を同じだけ遅らせる。
+    HUM_TIME: u16 = 472 => ("hum_time", 0, 100, 0, Track),
+    /// 同じ鍵盤をもう一度打ったとき、まだ鳴っている同じ鍵盤の音を使い回す（1）か、ほかの音と同じく
+    /// 空いている音から選ぶ（0、既定。`poly` 1 のとき）。物理モデルの弦（`@17`）では、鳴っている弦をもう一度
+    /// 打つのと同じになる（振動に重ねて打つ）。ロール・連打で同時発音数（`poly_voices`）を使い切らなくなり、
+    /// 古い音が途中で止まらない。ハンマーダルシマー・ピアノなど、1 つの鍵盤に 1 本の弦がある楽器の動き。
+    POLY_RESTRIKE: u16 = 473 => ("poly_restrike", 0, 1, 0, Track),
+    /// リードで鳴らす管と自由リード（`@26`、`source/reed.rs`）：作り（0 管とリード・1 自由リード）・管の形
+    /// （0 円錐・1 円筒。管とリードだけ）・吹く圧・リードの硬さ・流れの乱れの音・圧と高さの揺らぎ・
+    /// 管の損失やリードの部屋の暗さ。
+    REED_MODE: u16 = 474 => ("reed_mode", 0, 1, 0, Track),
+    REED_BORE: u16 = 475 => ("reed_bore", 0, 1, 0, Track),
+    REED_PRESS: u16 = 476 => ("reed_press", 0, 100, 60, Track),
+    REED_STIFF: u16 = 477 => ("reed_stiff", 0, 100, 50, Track),
+    REED_BREATH: u16 = 478 => ("reed_breath", 0, 100, 10, Track),
+    REED_WOBBLE: u16 = 479 => ("reed_wobble", 0, 100, 20, Track),
+    REED_DARK: u16 = 480 => ("reed_dark", 0, 100, 50, Track),
+    // 強弱（`v`）で明るさを変える量。音の作り方によらず同じ意味（中身は `shape/softness.rs`）
+    VEL_TONE: u16 = 481 => ("vel_tone", 0, 100, 0, Track),
+    /// 強弱（`v`）で音量を変える幅（%。100 = 1 段 1.5dB）。`v12` の音量は変えない（中身は `shared.rs` の `vel_gain`）。
+    VEL_AMP: u16 = 482 => ("vel_amp", 0, 200, 100, Track),
+    /// 音色全体の明るさ（100 でそのまま）。作り方ごとの値（フィルター・FM の深さ・倍音の傾き・弦の硬さ）を知らなくても、
+    /// どの音色でも同じ向きに同じだけ変わる（中身は `shape/filter.rs` の `BrightShelf`）。
+    TONE_BRIGHT: u16 = 483 => ("tone_bright", 0, 200, 100, Track),
+    /// 鳴らした音が消えるまでの長さ（%。100 でそのまま、200 で 2 倍）。減衰と余韻の時間に掛ける。作り方ごとの
+    /// 減衰（`decay`・`add_decay`・`str_decay`）のどれでも同じ意味（`shared.rs` の `tone_len`）。
+    TONE_LEN: u16 = 484 => ("tone_len", 10, 400, 100, Track),
 }
 
 /// 部品がパラメータを読む口。読むだけで、配列の添字としては触れない。
@@ -737,6 +767,12 @@ impl<'a> ParamView<'a> {
     #[inline(always)]
     pub(in crate::synth::va::engine) fn get(self, i: impl Into<usize>) -> f32 {
         self.raw(i) as f32
+    }
+
+    /// 0〜100 で書く番号 `i` の値を 0〜1 に（100 より大きい値は 1）。割合・深さのパラメータを読む部品が共有する。
+    #[inline(always)]
+    pub(in crate::synth::va::engine) fn unit(self, i: impl Into<usize>) -> f32 {
+        self.raw(i).min(100) as f32 / 100.0
     }
 
     /// 番号 `i` の生の値（`%名前=値` で書いた整数）。
@@ -810,6 +846,7 @@ mod tests {
         ("NoiseLayer", NoiseLayer::USES),
         ("StringBank", StringBank::USES),
         ("TubeBank", TubeBank::USES),
+        ("ReedBank", ReedBank::USES),
         ("Timpani", Timpani::USES),
         ("PulseWidth", PulseWidth::USES),
         ("BrassParams", BrassParams::USES),

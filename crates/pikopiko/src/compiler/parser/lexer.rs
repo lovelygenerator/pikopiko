@@ -6,7 +6,7 @@
 
 use super::*;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum T {
     Note(char),
     Plus,
@@ -40,7 +40,17 @@ pub(super) enum T {
     Comma,
     /// `:`：ロール `e1:32` の分割の前。
     Colon,
+    /// `:cut` などの名前つきの装飾（音符の音長の直後。名前は英小文字の並び）。
+    OrnamentName(String),
+    /// `(`：前打音 `(e)d4` の始まり。
+    LParen,
+    /// `)`：前打音の終わり。
+    RParen,
+    /// `@grace`：前打音の長さを変える（続く音長を読む）。
+    Grace,
     Macro(String),
+    /// `${名前}`：引数つきマクロの本文で、後ろに英数字が続く仮引数（`${x}4`）。
+    BraceRef(String),
     /// `%名前=値`。値が名前（`%bus=drums`）なら 3 つ目に入れ、2 つ目は 0。
     Param(String, u32, Option<String>),
     Env(String),
@@ -67,12 +77,15 @@ pub(super) enum T {
     Shot(String),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct Tok {
     pub(super) t: T,
     pub(super) span: Span,
     /// 直前に空白がない（前のトークンとくっついている）。
     pub(super) glued: bool,
+    /// 和音・前打音などが「同じ行で閉じているか」を見る行。ふつうは `span.line` と同じで、引数つきマクロに
+    /// 当てはめた引数だけは本文の行にする（`span` は書いた所を指すまま）。
+    pub(super) row: u32,
 }
 
 pub(super) fn is_name_char(c: char) -> bool {
@@ -105,12 +118,12 @@ pub(super) fn shorthand(chars: &[char], i: usize) -> Option<(Fx, bool, usize)> {
     }
 }
 
-/// `@` の後ろに書けるコマンドの語。
+/// `@` の後ろに書けるコマンドの語のうち、名前で定義を選ぶもの（`@env 名前` の形。`@env` `@vib`
+/// `@detune` `@arp` `@duty` `@wave` `@wavetable` `@fm`）。表は [`crate::compiler::commands`]。
 pub(super) fn is_at_word(w: &str) -> bool {
-    matches!(
-        w,
-        "env" | "vib" | "detune" | "arp" | "duty" | "wave" | "wavetable" | "fm"
-    )
+    crate::compiler::commands::at_command(w)
+        .and_then(|c| c.names)
+        .is_some_and(|k| k.is_effect())
 }
 
 /// 1行の `from` 文字目以降をトークンに分ける。
@@ -194,7 +207,20 @@ pub(super) fn lex(
             }
             '|' => one(T::Bar),
             ',' => one(T::Comma),
+            // `:cut`（名前つきの装飾）は英小文字が続く。`:32`（ロール）は数字が続く
+            ':' if chars.get(i + 1).is_some_and(|c| c.is_ascii_lowercase()) => {
+                let mut j = i + 1;
+                while j < chars.len() && chars[j].is_ascii_lowercase() {
+                    j += 1;
+                }
+                (
+                    Some(T::OrnamentName(chars[i + 1..j].iter().collect())),
+                    j - i,
+                )
+            }
             ':' => one(T::Colon),
+            '(' => one(T::LParen),
+            ')' => one(T::RParen),
             '*' => one(T::Star),
             '0'..='9' => lex_number(chars, i, line, diags),
             '$' => lex_macro_ref(chars, i, line, diags),
@@ -237,6 +263,7 @@ pub(super) fn lex(
                 t,
                 span: Span::new(line, col, len as u32),
                 glued,
+                row: line,
             });
         }
         glued = true;
@@ -389,6 +416,13 @@ fn lex_at_command(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnosti
     } else if word == "layer" {
         // `@layer2 名前` / `@layer3 名前` / `@layer2 off`：このトラックに重ねる層を選ぶ（層 1 はトラック自身）
         lex_layer(chars, j, i, line, col, diags)
+    } else if word == "grace" {
+        // `@grace 64` / `@grace %20`：前打音の長さ。続く空白は字句に含め、音長を続けて読めるようにする
+        let mut k = j;
+        while k < chars.len() && chars[k] == ' ' {
+            k += 1;
+        }
+        (Some(T::Grace), k - i)
     } else if word == "swing" {
         // `@swing 8 62` / `@swing off`：このトラックのスウィングを変える
         lex_swing(chars, j, i, line, col, diags)
@@ -534,8 +568,11 @@ fn lex_number(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnostic>) 
     (Some(T::Num(v as u32)), len)
 }
 
-/// `$名前`：マクロを使う。
+/// `$名前`：マクロを使う。`${名前}` は引数つきマクロの本文の仮引数。
 fn lex_macro_ref(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnostic>) -> Lexed {
+    if chars.get(i + 1) == Some(&'{') {
+        return lex_brace_ref(chars, i, line, diags);
+    }
     let mut j = i + 1;
     while j < chars.len() && is_name_char(chars[j]) {
         j += 1;
@@ -551,6 +588,25 @@ fn lex_macro_ref(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnostic
     } else {
         (Some(T::Macro(chars[i + 1..j].iter().collect())), len)
     }
+}
+
+/// `${名前}`。名前がない・`}` で閉じていなければ E0237。
+fn lex_brace_ref(chars: &[char], i: usize, line: u32, diags: &mut Vec<Diagnostic>) -> Lexed {
+    let mut j = i + 2;
+    while j < chars.len() && is_name_char(chars[j]) {
+        j += 1;
+    }
+    let closed = chars.get(j) == Some(&'}');
+    let len = j - i + usize::from(closed);
+    if closed && j > i + 2 {
+        return (Some(T::BraceRef(chars[i + 2..j].iter().collect())), len);
+    }
+    diags.push(Diagnostic::error(
+        codes::BAD_MACRO_ARGS,
+        Span::new(line, i as u32 + 1, len as u32),
+        msg!("E0237-brace"),
+    ));
+    (None, len)
 }
 
 /// `~名前`：以前のエンベロープの書き方。誤りにして `@env 名前` を案内し、エンベロープとして読み進める。

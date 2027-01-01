@@ -1,0 +1,116 @@
+; デモ曲：ハンマーダルシマーのリール（140 BPM、ホ短調、62 小節 ≒ 106 秒）
+; 構成：イントロ 1-4（和音を 1 回ずつ打って響かせる）→ A 5-20（2 回）→ B 21-36（2 回）
+;       → ブレイク 37-44（ダルシマーとバウロンだけ。オクターブの往復とロールの和音）
+;       → A 45-52 → B 53-60（全員）→ エンディング 61-62（ロールで消えていく和音）
+; 和音：A は Em D Em G | Em D G-D Em、B は Em D Em-C D | Em D G-D Em
+; ロール：段々増やして盛り上げる。1 回目の A は装飾なし → 2 回目の A は前打音と `:roll` だけ
+;         → 1 回目の B は前打音と区切りの 32 分のロール → 2 回目の B から長い音をすべて 32 分のロール（`:32`）
+;         強めながら打つ所は `:32,目標`。2 台目のダルシマーは 2 回目の A から入る
+; 編成：ハンマーダルシマー 2 台（1 台目が主旋律、2 台目は 1 オクターブ下で重ねて左右に分ける）、ブズーキ（裏拍の刻み）、指弾きのベース、パイプのドローン、バウロン
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_dulcimer_reel.mml -o demo_dulcimer_reel.wav --rate 48000（響きが長く重いので --release を勧める）
+#synth va
+#title Hammered Reel (hammered dulcimer roll demo)
+#include "@va/celtic"
+#include "@va/bass"
+
+; ---- ダルシマーの響きを長くした版（音色集の phys_dulcimer と同じ組み立てで、弦の減衰・残響を長く）----
+@layer song_dul_l = @17 %poly=1 %pedal=1 %poly_voices=20 %poly_restrike=1 %poly_norm=80 %str_exc=2 %str_hard=80 %str_pos=25 %str_damp=100 %str_decay=205 %str_key=20 %str_inh=52 %str_beat=60 %str_vel=30 %hum_time=60 %decay=80 %sustain=90 %release=240 %lay_cent=46 %lay_pan=30 %lay_level=80 %gain=74
+@layer song_dul_r = @17 %poly=1 %pedal=1 %poly_voices=20 %poly_restrike=1 %poly_norm=80 %str_exc=0 %str_hard=80 %str_pos=25 %str_damp=100 %str_decay=205 %str_key=20 %str_inh=52 %str_beat=60 %str_vel=30 %hum_time=60 %decay=80 %sustain=90 %release=240 %cutoff=110 %lay_cent=54 %lay_pan=70 %lay_level=60 %gain=74
+$song_dulcimer = @17 %poly=1 %pedal=1 %poly_voices=20 %poly_restrike=1 %poly_norm=80 %str_exc=2 %str_hard=80 %str_pos=25 %str_damp=100 %str_decay=205 %str_key=20 %str_inh=52 %str_beat=60 %str_vel=30 %hum_time=60 %decay=80 %sustain=90 %release=240 %hpf=30 %symp=45 %rev=60 %rev_type=4 %rev_size=85 %rev_damp=30 %dly=50 %dly_steps=1 %dly_fb=35 %dly_tone=40 %dly_mode=1 %gain=35 @layer2 song_dul_l @layer3 song_dul_r
+
+; ---- 旋律（ダルシマー）----
+$mel_a1 = o5 e4:32 g e b e g e  d4:32 f+ d a d f+ d  e g b > e < b g a b  > d4:32 < b a g4.:roll f+
+$mel_a2 = o5 e4:32 g e b e g e  d4:32 f+ d a d f+ a  b a g f+ e f+ g a  b4:32,14 a f+ e2:32
+$mel_a1p = o5 e4 g e b e g e  d4 f+ d a d f+ d  e g b > e < b g a b  > d4 < b a g4. f+
+$mel_a2p = o5 e4 g e b e g e  d4 f+ d a d f+ a  b a g f+ e f+ g a  b4 a f+ e2
+$mel_a1o = o5 e4:cut g e b e g e  d4:tap f+ d a d f+ d  e g b > e < b g a b  > d4:cut < b a g4.:roll f+
+$mel_a2o = o5 e4:cut g e b e g e  d4:tap f+ d a d f+ a  b a g f+ e f+ g a  b4:32,14 a f+ e2
+$mel_b1o = o5 b4:cut > e < b g b e g  a4:cut > d < a f+ a d f+  g b > e g f+ e d < b  a4.:roll g f+ d e f+
+$mel_b2o = o5 b4:cut > e < b g b e g  a4:32 > d < a f+ a d f+  g f+ e d < b a g f+  e2:32,15 e f+ g a
+$mel_b1 = o5 b4:32 > e < b g b e g  a4:32 > d < a f+ a d f+  g b > e g f+ e d < b  a4.:roll g f+ d e f+
+$mel_b2 = o5 b4:32 > e < b g b e g  a4:32 > d < a f+ a d f+  g f+ e d < b a g f+  e2:32,15 e f+ g a
+
+; ---- 和音（ブズーキの裏拍）----
+$em = r 'e b > e' r 'e b > e' r 'e b > e' r 'e b > e'
+$d  = r 'd a > d' r 'd a > d' r 'd a > d' r 'd a > d'
+$g  = r 'g > d g' r 'g > d g' r 'g > d g' r 'g > d g'
+$gd = r 'g > d g' r 'g > d g' r 'd a > d' r 'd a > d'
+$emc = r 'e b > e' r 'e b > e' r 'c g > c' r 'c g > c'
+$ch_a = o3 l8 $em $d $em $g $em $d $gd $em
+$ch_b = o3 l8 $em $d $emc $d $em $d $gd $em
+
+; ---- ベース（根音と 5 度）----
+$b_em = o2 e4 < b4 > e4 < b4
+$b_d  = o2 d4 a4 d4 a4
+$b_g  = o2 g4 d4 g4 d4
+$b_gd = o2 g4 d4 d4 a4
+$b_emc = o2 e4 < b4 > c4 g4
+$bass_a = $b_em $b_d $b_em $b_g $b_em $b_d $b_gd $b_em
+$bass_b = $b_em $b_d $b_emc $b_d $b_em $b_d $b_gd $b_em
+
+; ---- バウロン（低い面の打音と、高い縁の打音）----
+$bod = v14 o2 d8 v7 o3 d8 v10 o2 d8 v7 o3 d8 v13 o2 d8 v7 o3 d8 v10 o2 d16 d16 v8 o3 d8
+$bod_l = v10 o2 d4 v7 o3 d4 v10 o2 d4 v7 o3 d8 d8
+$bod_fill = v12 o2 d16 d16 o3 d16 d16 o2 d16 d16 o3 d16 d16 v9 o2 d32 d32 d32 d32 v11 d32 d32 d32 d32 v13 o3 d32 d32 d32 d32 v15 d32 d32 d32 d32
+
+; ---- 曲 ----
+; イントロ：Em と D の和音を 1 回ずつ打って響かせる
+A t140 $song_dulcimer %pan=5 %master=120 l8
+A v9 o4 'e b > e'1  'd a > d'1  v10 'e b > e'1  'd a > d'2 v12 o5 e f+ g a
+; A（2 回）
+A v12 $mel_a1p $mel_a2p v13 $mel_a1o $mel_a2o
+; B（2 回）
+A v13 $mel_b1o $mel_b2o v14 $mel_b1 $mel_b2
+; ブレイク：オクターブの往復と、ロールの和音
+A v12 l16 o4 [e > e <]4 [g > g <]4  [f+ > f+ <]4 [a > a <]4
+A o4 [b > b <]4 [g > g <]4  v9 o4 'f+ a > d'2:32,15 l8 o5 d e f+ a
+A v12 l16 o5 [e > e <]4 [b > b <]4  [d > d <]4 [a > a <]4
+A v8 o4 'g > d g'2:32,14 'd a > d'2:32,15  v14 o4 'e b > e'2:32,15 l8 o5 e f+ g a
+; A と B をもう一度（全員）
+A v13 $mel_a1 $mel_a2 $mel_b1 $mel_b2
+; エンディング：和音のロールで消えていく
+A v15 o4 'e b > e'1:32,3  r1
+
+; ブズーキ：裏拍の刻み
+B $bouzouki %pan=5 v10 q5
+B r1 r1 r1 r1
+B [$ch_a]2 [$ch_b]2
+B r1 r1 r1 r1 r1 r1 r1 r1
+B $ch_a $ch_b
+B v10 o3 'e b > e'1 r1
+
+; ベース
+C $phys_finger_bass %gain=55 v10
+C r1 r1 r1 r2 o2 e4 f+4
+C [$bass_a]2 [$bass_b]2
+C r1 r1 r1 r1 r1 r1 r1 r2 o2 b4 b4
+C $bass_a $bass_b
+C o2 e1 r1
+
+; パイプのドローン（主音と 5 度）
+D $pipe_drone %pan=10 v8
+D o2 'e b'1^1^1^1
+D [r1]32
+D v5 'e b'1^1^1^1^1^1^1^1
+D [r1]16
+D r1 r1
+
+; バウロン
+E $bodhran %gain=50
+E r1 r1 v10 o2 d4 d4 d4 d4 $bod_fill
+E [$bod_l]7 $bod_fill [$bod]8 [$bod]15 $bod_fill
+E [$bod]7 $bod_fill
+E [$bod]15 $bod_fill
+E v14 o2 d4 r2. r1
+
+; ダルシマー 2 台目：2 回目の A から、1 オクターブ下で同じ旋律を打ち、右に置く。打つ時刻のばらつきを変えて 1 台目とずらす
+F $song_dulcimer %pan=11 %hum_time=90 %gain=20 k-12 l8
+F [r1]12
+F v13 $mel_a1o $mel_a2o
+F v13 $mel_b1o $mel_b2o v14 $mel_b1 $mel_b2
+F v12 l16 o4 [e > e <]4 [g > g <]4  [f+ > f+ <]4 [a > a <]4
+F o4 [b > b <]4 [g > g <]4  v9 o4 'f+ a > d'2:32,15 l8 o5 d e f+ a
+F v12 l16 o5 [e > e <]4 [b > b <]4  [d > d <]4 [a > a <]4
+F v8 o4 'g > d g'2:32,14 'd a > d'2:32,15  v14 o4 'e b > e'2:32,15 l8 o5 e f+ g a
+F v13 $mel_a1 $mel_a2 $mel_b1 $mel_b2
+F v15 o4 'e b > e'1:32,3  r1

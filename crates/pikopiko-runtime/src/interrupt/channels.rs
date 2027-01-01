@@ -60,6 +60,33 @@ impl SfxChannels {
         }
         Some(out)
     }
+
+    /// [`resolve`](Self::resolve) を、ビットマスク `scope` のチャンネル（[`Interrupt::set_scope`]）の中だけで行う。
+    /// 自動は範囲の中の後ろのチャンネルから割り当て、範囲の外を指す割り当ては `None`。`channels` は 32 以下。
+    pub(crate) fn resolve_in(
+        &self,
+        tracks: usize,
+        channels: usize,
+        scope: u32,
+    ) -> Option<[u8; MAX_SFX_TRACKS]> {
+        let map = if self.is_auto() && scope != u32::MAX {
+            let mut picks = [0u8; MAX_SFX_TRACKS];
+            let mut k = 0;
+            for c in (0..channels).rev() {
+                if k < tracks.min(MAX_SFX_TRACKS) && scope & (1 << c) != 0 {
+                    picks[k] = c as u8;
+                    k += 1;
+                }
+            }
+            SfxChannels::new(&picks[..k]).resolve(tracks, channels)?
+        } else {
+            self.resolve(tracks, channels)?
+        };
+        if map[..tracks].iter().any(|&ch| scope & (1 << ch) == 0) {
+            return None;
+        }
+        Some(map)
+    }
 }
 
 impl Default for SfxChannels {

@@ -12,10 +12,11 @@
 use pikopiko_runtime::synth::ay::{AyConfig, AySynth, AyVariant, Pan};
 
 use super::{
-    hz_to_key, OptionInfo, OptionKind, ParamInfo, Scope, SynthConfig, SynthSpec, ToneInfo,
+    numbered_tones, pitched_key_range, OptionInfo, OptionKind, ParamInfo, Scope, SynthConfig,
+    SynthSpec, ToneInfo,
 };
 
-const TONES: &[ToneInfo] = &[ToneInfo { id: 0 }, ToneInfo { id: 1 }, ToneInfo { id: 2 }];
+const TONES: &[ToneInfo] = &numbered_tones::<3>();
 
 const PARAMS: &[ParamInfo] = &[
     ParamInfo {
@@ -95,11 +96,13 @@ const OPTIONS_YM: &[OptionInfo] = &[
 ];
 
 fn key_range(cfg: &SynthConfig) -> (u8, u8) {
-    let clock = cfg.get_u32("clock").unwrap_or(1_773_400) as f64;
-    // 周期レジスタは 12 ビット（1〜4095）
-    let lo = hz_to_key(clock / (16.0 * 4095.0)).ceil().clamp(0.0, 127.0) as u8;
-    let hi = hz_to_key(clock / 16.0).floor().clamp(0.0, 127.0) as u8;
-    (lo, hi)
+    // 音域の判定は音源の実体にだけ書く（クロックから、周期レジスタに収まる高さ）
+    pitched_key_range(&AySynth::new(ay_config(AyVariant::Ay, cfg), 48_000, 3), 3)
+}
+
+/// YM2149 の音域（既定のクロックが AY と違うので別の関数）。
+fn ym_key_range(cfg: &SynthConfig) -> (u8, u8) {
+    pitched_key_range(&AySynth::new(ay_config(AyVariant::Ym, cfg), 48_000, 3), 3)
 }
 
 pub const AY_3_8912: SynthSpec = SynthSpec {
@@ -132,28 +135,18 @@ pub const AY_3_8912: SynthSpec = SynthSpec {
     },
 };
 
+/// ヤマハ YM2149（AY-3-8912 の互換音源）。
+///
+/// AY-3-8912 と違うのは名前・別名・オプション（既定のクロック）・音域・作り方と、音色集を持たないことだけ。ほかの項目は
+/// [`AY_3_8912`] と同じ値を使う（パラメータ・音色の並びをそろえるため）。
 pub const YM2149: SynthSpec = SynthSpec {
-    texts: crate::text_table::CATALOGS,
     name: "ym2149",
     aliases: &["ym2149f"],
-    max_tracks: 3,
-    polyphony: 1,
-    tones: TONES,
-    default_tone: 0,
-    unpitched_tones: &[1],
-    duty_tones: false,
-    wave_memory: false,
-    fm_patches: false,
-    params: chip_params!(PARAMS),
     options: OPTIONS_YM,
-    presets: &[],
-    knobs: &[],
     // 音色集は AY と同じものを `@ay/…` で読む（YM2149 の曲でも使える）。ここに同じ一覧を置くと、
     // 一覧と説明が 2 重になるので置かない
     tone_files: &[],
-    check_sample: None,
-    check_wavetable: None,
-    key_range,
+    key_range: ym_key_range,
     create: |cfg, sr, n| {
         chip_create!(
             Box::new(AySynth::new(ay_config(AyVariant::Ym, cfg), sr, n)),
@@ -162,6 +155,7 @@ pub const YM2149: SynthSpec = SynthSpec {
             sr
         )
     },
+    ..AY_3_8912
 };
 
 /// `#synth` の設定を `pikopiko_runtime::synth::ay` の設定に直す。

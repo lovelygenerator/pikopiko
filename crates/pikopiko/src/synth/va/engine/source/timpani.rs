@@ -83,11 +83,6 @@ impl Default for Timpani {
     }
 }
 
-/// 0〜100 のパラメータを 0〜1 に。
-fn unit(pv: ParamView<'_>, id: u16) -> f32 {
-    (pv.raw(id) as f32).clamp(0.0, 100.0) / 100.0
-}
-
 /// ティンパニが読むパラメータ（ばちの硬さ・叩く位置・底打ち・止め方、余韻の長さ `decay`）。
 impl ReadsParams for Timpani {
     const USES: &'static [usize] = &[
@@ -96,6 +91,7 @@ impl ReadsParams for Timpani {
         id16(param::TIMP_POS),
         id16(param::TIMP_THUMP),
         id16(param::TIMP_DAMP),
+        id16(param::TONE_LEN),
     ];
 }
 
@@ -115,9 +111,9 @@ impl Timpani {
         force: f32,
         var: [f32; 3],
     ) {
-        let mallet = unit(pv, param::TIMP_MALLET);
-        let center = unit(pv, param::TIMP_POS);
-        let thump = unit(pv, param::TIMP_THUMP);
+        let mallet = pv.unit(param::TIMP_MALLET);
+        let center = pv.unit(param::TIMP_POS);
+        let thump = pv.unit(param::TIMP_THUMP);
         let force = force * (1.0 + 0.08 * var[0]);
         // 硬く強いほど高いモードが残る（比が 1 上がるごとに減る量）
         let soft = (1.6 - 1.1 * mallet - 0.5 * vel).max(0.05);
@@ -173,8 +169,8 @@ impl Timpani {
     ) -> f32 {
         if self.until_coef == 0 {
             let decay = pv.raw(param::DECAY) as f32;
-            let damp = unit(pv, param::TIMP_DAMP);
-            let t60 = (0.3 + 0.02 * decay) * (1.0 - 0.95 * damp);
+            let damp = pv.unit(param::TIMP_DAMP);
+            let t60 = (0.3 + 0.02 * decay) * (1.0 - 0.95 * damp) * tone_len(pv);
             self.update_coef(freq, t60, sr);
             // 張りは約 80ms で戻る
             self.bump *= m::exp(-(COEF_EVERY as f32) / (0.08 * sr));
@@ -224,6 +220,6 @@ impl Timpani {
 
     /// 出力に掛ける強さの係数。強さは打つ力に入れてあるので、出力は `v15` と同じに固定する。
     pub(in crate::synth::va::engine) fn output_gain() -> f32 {
-        vel_gain(15)
+        vel_gain(15, 100)
     }
 }

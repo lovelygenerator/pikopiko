@@ -48,6 +48,11 @@ pub struct VoiceParams {
     /// 5kHz より上の棚（dB）。声道を縦につないだフィルターは第 5 フォルマントより上が実際の声より急に落ちるので、
     /// その分を補う（棚だけでは戻らず、上のフォルマントを足す形で戻った）。
     pub air: f32,
+    /// `high`：高い音域の補正（0〜1）。声の高さ f0 に合わせて口の共鳴（フォルマント）の帯域幅を広げ
+    /// （1 で 0.5·f0 以上）、第 1 フォルマントを f0 の少し上（1.15 倍）に保つ。高い声では倍音の間隔が共鳴の
+    /// 山より広く、倍音が山に重なる母音だけが大きくなる（`sweet` を `o5` で歌うと「お」が大きい）。実際の歌い手も
+    /// 高い音では口を開いて第 1 フォルマントを声の高さに合わせる。0 は補正しない（前と同じ音）。
+    pub high: f32,
 }
 
 pikopiko_runtime::with_setters!(impl VoiceParams {
@@ -68,6 +73,7 @@ pikopiko_runtime::with_setters!(impl VoiceParams {
     with_swell => swell: f32,
     with_ring => ring: f32,
     with_air => air: f32,
+    with_high => high: f32,
 });
 
 /// 値 1 つの説明（テキストの名前・範囲・既定）。エディタなどの使う側がつまみを並べるのに使う。
@@ -114,6 +120,7 @@ pub const PARAMS: &[ParamInfo] = &[
     info("swell", 0.0, 1.0, 0.0),
     info("ring", 0.0, 24.0, 0.0),
     info("air", 0.0, 30.0, 0.0),
+    info("high", 0.0, 1.0, 0.0),
 ];
 
 impl Default for VoiceParams {
@@ -136,6 +143,7 @@ impl Default for VoiceParams {
             swell: 0.0,
             ring: 0.0,
             air: 0.0,
+            high: 0.0,
         };
         for i in PARAMS {
             *p.slot(i.key).expect("PARAMS の名前はすべて項目に対応する") = i.default;
@@ -165,6 +173,7 @@ impl VoiceParams {
             "swell" => &mut self.swell,
             "ring" => &mut self.ring,
             "air" => &mut self.air,
+            "high" => &mut self.high,
             _ => return None,
         })
     }

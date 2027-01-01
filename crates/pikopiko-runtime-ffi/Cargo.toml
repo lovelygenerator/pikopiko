@@ -1,0 +1,40 @@
+[package]
+name = "pikopiko-runtime-ffi"
+description = "C interface to the pikopiko runtime for microcontrollers: no_std, no heap, the caller passes the memory."
+readme = "README.md"
+keywords = ["mml", "ffi", "embedded", "no-std", "chiptune"]
+categories = ["multimedia::audio", "external-ffi-bindings", "embedded", "no-std"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# crates.io に出すかは決めていない（C の利用者は書き出した作業コピーのビルドか、配布物で受け取る想定）
+publish = false
+
+[lib]
+# staticlib が C から使う本体。rlib はホストの Rust の試験のため
+crate-type = ["staticlib", "rlib"]
+
+[features]
+# 組み込む音源（ランタイムの機能と同じ名前）。状態の大きさは、組み込んだ音源のうち最大のもの
+default = ["ay", "buzzer"]
+ay = ["pikopiko-runtime/ay"]
+buzzer = ["pikopiko-runtime/buzzer"]
+sn76489 = ["pikopiko-runtime/sn76489"]
+apu2a03 = ["pikopiko-runtime/apu2a03"]
+scc = ["pikopiko-runtime/scc"]
+dmg = ["pikopiko-runtime/dmg"]
+fm4 = ["pikopiko-runtime/fm4"]
+pcm = ["pikopiko-runtime/pcm"]
+# 効果音音源 sfx。状態は 1 トラックあたり約 4.6KB（入れると状態は約 39KB）と大きいので、既定では入れない
+sfx = ["pikopiko-runtime/sfx"]
+
+[dependencies]
+pikopiko-runtime = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+pikopiko = { workspace = true, features = ["basic", "ay", "buzzer", "sn76489", "sfx"] }

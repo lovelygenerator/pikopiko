@@ -45,9 +45,12 @@ pub mod kind {
     pub const PERC: &str = "perc";
     /// 金管（ブラッシー・フォール・ミュートを使ったトランペット・ホルン・トロンボーン・セクション）。
     pub const BRASS: &str = "brass";
+    /// 笛・リード（ティンホイッスル・パイプ・アコーディオン。アイリッシュ・ケルトの旋律と伴奏）。
+    pub const WIND: &str = "wind";
     /// すべての種類（一覧の並べ方の順）。
     pub const ALL: &[&str] = &[
-        LEAD, GUITAR, PLUCK, PAD, CHORD, BELL, KEYS, VOCAL, STRINGS, BRASS, BASS, DRUM, PERC, FX,
+        LEAD, GUITAR, PLUCK, PAD, CHORD, BELL, KEYS, VOCAL, STRINGS, BRASS, WIND, BASS, DRUM, PERC,
+        FX,
     ];
 }
 

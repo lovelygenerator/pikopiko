@@ -8,15 +8,8 @@ pub mod apu2a03;
 pub mod ay;
 #[cfg(feature = "buzzer")]
 pub mod buzzer;
-#[cfg(any(
-    feature = "ay",
-    feature = "sn76489",
-    feature = "apu2a03",
-    feature = "scc",
-    feature = "dmg",
-    feature = "fm4",
-    feature = "pcm"
-))]
+// パンと混ぜ方の共通の部品。チップの音源のほか、本体の `basic`（機能に関係なくいつも入る）も使うので、
+// 機能で外さない
 pub mod common;
 #[cfg(feature = "dmg")]
 pub mod dmg;

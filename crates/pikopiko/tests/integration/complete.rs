@@ -55,6 +55,7 @@ fn at_sign_in_a_track_offers_tones_then_commands() {
             "@mark",
             "@bar",
             "@swing",
+            "@grace",
             "@layer2",
             "@layer3"
         ]
@@ -87,6 +88,7 @@ fn at_sign_in_a_track_offers_tones_then_commands() {
             "@mark",
             "@bar",
             "@swing",
+            "@grace",
             "@layer2",
             "@layer3"
         ]
@@ -138,6 +140,10 @@ fn names_after_commands_and_short_forms() {
     assert_eq!(labels(&src("c4 ep |")), ["up"]);
     // アルペジオ
     assert_eq!(labels(&src("@arp |")), ["maj", "off"]);
+    // 波形・FM の音色・ウェーブテーブルには解除がない（`@wave off`・`@fm off` は E0409）
+    assert!(labels("A @wave o|").is_empty());
+    assert!(labels("A @fm |").is_empty());
+    assert!(labels("A @wavetable |").is_empty());
     assert_eq!(labels(&src("en |")), ["maj"]);
     assert_eq!(labels(&src("cen m|")), ["maj"]);
     let (_, c) = at(&src("@arp m|"));
@@ -308,7 +314,7 @@ fn wavetable_names_follow_the_command() {
 }
 
 /// `opts` の音源の一覧（ミキサーを使う音源も含む）で候補を出す。
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 fn at_all(src: &str) -> Completions {
     let cursor = src.chars().position(|c| c == '|').expect("| がない");
     let text: String = src.chars().filter(|&c| c != '|').collect();
@@ -316,7 +322,7 @@ fn at_all(src: &str) -> Completions {
     completions(&text, cursor, &opts)
 }
 
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 fn all_labels(src: &str) -> Vec<String> {
     at_all(src).items.into_iter().map(|i| i.label).collect()
 }
@@ -343,7 +349,7 @@ fn labels_of(src: &str) -> Vec<String> {
     labels(src)
 }
 
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 #[test]
 fn mixer_values_and_bus_names() {
     // チップの音源：`%pan` は音源のもの、`%mix.` の後はミキサーの値だけで、`mix.` を付けずに並べる
@@ -405,6 +411,20 @@ fn explicit_lists_bus_and_out_directives() {
     assert!(c.items.iter().any(|i| i.label == "#out"));
 }
 
+/// 曲の情報の指令と歌詞の指令も、行頭の候補に出る（文法の指令の一覧とそろえる）。
+#[test]
+fn explicit_lists_meta_and_lyrics_directives() {
+    for (typed, want) in [
+        ("#l|", "#lyrics"),
+        ("#cop|", "#copyright"),
+        ("#a|", "#artist"),
+        ("#com|", "#comment"),
+    ] {
+        let c = explicit(typed);
+        assert!(c.items.iter().any(|i| i.label == want), "{typed}: {want}");
+    }
+}
+
 /// `@fm ` の後ろには、定義した FM 音色の名前を出す。
 #[test]
 fn fm_names_follow_the_command() {
@@ -412,4 +432,100 @@ fn fm_names_follow_the_command() {
     assert_eq!(labels(src), ["bell", "bass"]);
     let (_, c) = at(src);
     assert_eq!(c.items[0].kind, ItemKind::Fm);
+}
+
+/// `#include` で読んだ定義と共有の定義（`prelude`）の名前も、本文の定義と同じように候補に出す。
+/// 言語サービス（`Analysis::complete`）も、解析済みの結果から同じ候補を出す。
+#[test]
+fn names_from_included_files_and_the_prelude() {
+    use pikopiko::compiler::include::{Source, Sources};
+    use pikopiko::language::Analysis;
+    let files = Sources::new([(
+        "defs.mml",
+        "@env soft = 9 6\n@vib wob = 0 50 20\n@duty pw = 0 1\n$lick = cde\n",
+    )]);
+    let prelude = [Source {
+        name: "shared",
+        text: "@env hard = 15 0\n",
+    }];
+    let opts = CompileOptions::default()
+        .with_include(Some(&files))
+        .with_prelude(&prelude);
+    let comp = |src: &str| {
+        let cursor = src.chars().position(|c| c == '|').expect("| がない");
+        let text: String = src.chars().filter(|&c| c != '|').collect();
+        let c = completions(&text, cursor, &opts);
+        // 言語サービスの補完（解析済みの構文木を使う）も同じ候補
+        let a = Analysis::new(&text, 0, &opts);
+        let byte = text
+            .char_indices()
+            .nth(cursor)
+            .map_or(text.len(), |(b, _)| b);
+        assert_eq!(a.complete(byte, &opts, false).items, c.items, "{src}");
+        c.items.into_iter().map(|i| i.label).collect::<Vec<_>>()
+    };
+    let head = "#include \"defs.mml\"\n";
+    assert_eq!(comp(&format!("{head}A @env |")), ["hard", "soft"]);
+    assert_eq!(comp(&format!("{head}A mp |")), ["wob"]);
+    assert_eq!(comp(&format!("{head}A @duty p|")), ["pw"]);
+    assert_eq!(comp(&format!("{head}A $l|")), ["$lick"]);
+}
+
+/// 基本のコマンド・指令・バスの補足は既定の言語（英語）の文で、訳のキーから日本語も引ける。
+#[test]
+fn details_are_translatable() {
+    let c = explicit("A c |");
+    let l = &c.items[0];
+    assert_eq!(l.label, "l");
+    assert_eq!(l.detail_key, "complete-command-l");
+    assert_eq!(l.detail, "Default note length");
+    assert_eq!(l.detail_in("ja", None), "音長の既定");
+    assert_eq!(l.detail_in("en", None), l.detail);
+    let head = explicit("|");
+    let keyed: Vec<_> = c
+        .items
+        .iter()
+        .chain(head.items.iter())
+        .filter(|i| i.kind != ItemKind::Command || !i.label.starts_with('@'))
+        .collect();
+    assert_eq!(keyed.len(), 6 + 16, "基本のコマンドと指令");
+    for i in keyed {
+        let (ja, en) = (i.detail_in("ja", None), i.detail_in("en", None));
+        assert!(!ja.is_empty() && !en.is_empty() && ja != en, "{}", i.label);
+        assert_eq!(en, i.detail, "{}", i.label);
+    }
+    let c = at("#bus glue\n#out drums\nA %bus=|").1;
+    let ja: Vec<String> = c.items.iter().map(|i| i.detail_in("ja", None)).collect();
+    assert_eq!(ja, ["バス", "出口"]);
+    assert_eq!(c.items[0].detail, "Bus");
+    // 音色の補足は音源の表から引く
+    let opts = CompileOptions::default();
+    let spec = pikopiko::synth::find(opts.synths, "basic");
+    let tone = at("A @0|").1.items.remove(0);
+    assert_eq!(tone.detail_in("ja", spec), "矩形波（デューティ比 12.5%）");
+    assert_eq!(tone.detail_in("en", spec), tone.detail);
+}
+
+/// 公開の一覧 `COMMANDS` は、補完で出す `@` のコマンドを全部含む（色付け・定義へ移動と同じ表から作る）。
+#[test]
+fn commands_list_every_at_command() {
+    use pikopiko::composer::complete::COMMANDS;
+    let track = labels("A @|");
+    let head = labels("@|");
+    for c in COMMANDS {
+        let l = format!("@{c}");
+        assert!(track.contains(&l) || head.contains(&l), "{c}");
+    }
+    for l in track
+        .iter()
+        .chain(&head)
+        .filter(|l| !l[1..].starts_with(|c: char| c.is_ascii_digit()))
+    {
+        assert!(COMMANDS.contains(&&l[1..]), "{l}");
+    }
+    for c in [
+        "fm", "mark", "bar", "swing", "grace", "layer2", "layer3", "shot", "layer",
+    ] {
+        assert!(COMMANDS.contains(&c), "{c}");
+    }
 }

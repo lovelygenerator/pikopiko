@@ -247,3 +247,32 @@ fn song_outs_neither_allocate_nor_free() {
     }
     assert_eq!(total, 0, "process の中で {total} 回メモリを確保・解放した");
 }
+
+/// 1 スレッドの Web 向けの待ち行列（`FrameRing`）は、作る・溜める・取り出すときに確保も解放もしない。
+#[test]
+fn frame_ring_neither_allocates_nor_frees() {
+    use pikopiko::mixer::FrameRing;
+    let (mut h, mut m) = mixer(8_000);
+    let bgm = Arc::new(compile("#synth ay\nA l8 * [cdefgab>c<]4").unwrap());
+    h.play_looped(bgm).unwrap();
+    let mut ring = FrameRing::new(1_000);
+    let (mut l, mut r) = (vec![0.0f32; 128], vec![0.0f32; 128]);
+    let mut inter = vec![0.0f32; 256];
+    let made = [[0.1f32, -0.1]; 64];
+    let mut total = 0;
+    for i in 0..300 {
+        total += watched(|| {
+            ring.top_up(&mut m, 700);
+            ring.pop_planar(&mut l, &mut r);
+            if i % 3 == 0 {
+                ring.pop_interleaved(&mut inter);
+                ring.push(&made);
+            }
+        });
+        h.collect_garbage();
+    }
+    assert_eq!(
+        total, 0,
+        "FrameRing の中で {total} 回メモリを確保・解放した"
+    );
+}

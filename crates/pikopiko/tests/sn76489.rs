@@ -1,28 +1,23 @@
 //! `sn76489` 音源：レジスタの量子化、ノイズ、`Player` とバイナリの `Sequencer` の一致、決定性、確保しないこと。
 #![cfg(feature = "sn76489")]
 
+#[path = "support/sound_hash.rs"]
+mod sound_hash;
+use sound_hash::hash;
+#[path = "support/chip.rs"]
+mod chip;
+use chip::{codes, compile, render};
 use std::sync::Arc;
 
 use pikopiko::export::binary::encode;
+use pikopiko::synth::player;
 use pikopiko::synth::sn76489::{sn76489_config, Sn76489Synth};
-use pikopiko::synth::{compile as compile_all, player};
-use pikopiko::{Song, Synth};
+use pikopiko::Synth;
 use pikopiko_runtime::binary::Sequencer;
 use pikopiko_runtime::kit::testing::{allocations, Counting};
 
 #[global_allocator]
 static A: Counting = Counting;
-
-fn codes(src: &str) -> Vec<&'static str> {
-    compile_all(src).1.iter().map(|d| d.code).collect()
-}
-
-fn compile(src: &str) -> Result<Song, Vec<&'static str>> {
-    match compile_all(src) {
-        (Some(song), _) => Ok(song),
-        (None, d) => Err(d.iter().map(|d| d.code).collect()),
-    }
-}
 
 #[test]
 fn synth_directive_options_and_limits() {
@@ -49,37 +44,12 @@ fn low_notes_outside_the_ten_bit_divider_are_reported() {
     assert!(codes("#synth sn76489\nA o4 c").is_empty());
 }
 
-/// 2 秒分を鳴らし、サンプルのビット列を FNV-1a でまとめる。
-fn hash(pcm: &[[f32; 2]]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for f in pcm {
-        for s in f {
-            for b in s.to_bits().to_le_bytes() {
-                h ^= b as u64;
-                h = h.wrapping_mul(0x0000_0100_0000_01b3);
-            }
-        }
-    }
-    h
-}
-
 const SONG: &str = "#synth sn76489
 A t150 o4 l8 [c e g >c<]4
 B t150 o3 l4 %pan=0 [c g]4
 C t150 o5 l16 [c e g e]8
 D t150 %noise_mode=0 %noise_rate=3 l8 [c r c c]4
 ";
-
-fn render(song: &Arc<Song>, rate: u32) -> Vec<[f32; 2]> {
-    let mut p = player(song.clone(), rate);
-    let mut out = Vec::new();
-    let mut buf = [[0.0f32; 2]; 512];
-    while !p.is_finished() && out.len() < rate as usize * 20 {
-        p.render(&mut buf);
-        out.extend_from_slice(&buf);
-    }
-    out
-}
 
 #[test]
 fn same_samples_on_every_machine() {

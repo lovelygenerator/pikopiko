@@ -5,6 +5,7 @@
 //! 換算はここ（本体）だけで行い、エディタなどの使う側は同じ換算を書かない。
 
 use super::VoiceParams;
+use pikopiko_runtime::kit::m;
 
 /// 感覚の言葉のつまみ。どれも 0〜100。
 ///
@@ -65,7 +66,7 @@ impl Character {
             unit(self.lively),
         );
         VoiceParams {
-            pitch: 130.0 * 2f32.powf(h * 1.8),
+            pitch: 130.0 * m::powf(2.0, h * 1.8),
             tract: 1.0 + 0.5 * y,
             open_q: 0.5 + 0.4 * s,
             breath: 0.012 + 0.09 * b,

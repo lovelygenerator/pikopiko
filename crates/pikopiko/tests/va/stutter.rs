@@ -2,20 +2,7 @@
 //! 録った区間を拍に合わせて繰り返すこと、鳴らす割合で休みができること、値の範囲を確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
-
-fn max_diff(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
-    a.iter()
-        .zip(b)
-        .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
-        .fold(0.0, f32::max)
-}
+use super::util::{max_diff, render, SR};
 
 fn at(pcm: &[[f32; 2]], from: f32, to: f32) -> &[[f32; 2]] {
     &pcm[(from * SR as f32) as usize..(to * SR as f32) as usize]

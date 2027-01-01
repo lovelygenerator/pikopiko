@@ -1,0 +1,6 @@
+; va の音色集のうち、アイリッシュ・ケルト・ファンタジー向けの楽器が入った種類をまとめて読む（#include "@va/celtic"）
+#include "@va/wind"
+#include "@va/strings"
+#include "@va/pluck"
+#include "@va/keys"
+#include "@va/perc"

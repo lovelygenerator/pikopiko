@@ -17,7 +17,7 @@
 //! # }
 //! ```
 
-use crate::report::tone::Category;
+use crate::report::tone::{AuditionOptions, Category};
 use crate::synth::{text_key, SynthSpec, ToneFile};
 
 /// 音色集の音色 1 つ。
@@ -36,6 +36,12 @@ pub struct LibraryTone {
     pub name: &'static str,
     /// 中身（`@n %…`）。
     pub body: &'static str,
+    /// 鳴らすトラック（ファイルの [`ToneFile::track`]。試聴フレーズもこのトラックで鳴らす）。
+    pub track: char,
+    /// 試聴フレーズの高さをずらすオクターブ（ファイルの [`ToneFile::octave`]）。
+    pub octave: i8,
+    /// 楽器の名前（`piano` など。種類より細かい分け方）。楽器に分けていない音色集では `None`。
+    pub instrument: Option<&'static str>,
 }
 
 impl LibraryTone {
@@ -52,6 +58,13 @@ impl LibraryTone {
     /// 説明の文のキー（[`text_key::library`]）。
     pub fn text_key(&self) -> String {
         text_key::library(self.synth, self.name)
+    }
+
+    /// 試聴フレーズで測るときの設定（鳴らすトラックと高さ）。
+    pub fn audition_options(&self) -> AuditionOptions {
+        AuditionOptions::default()
+            .with_track(self.track)
+            .with_octave(self.octave)
     }
 
     /// 測る種類（種類の名前が [`Category`] にないときは `None`）。
@@ -75,6 +88,55 @@ pub fn find(spec: &SynthSpec, name: &str) -> Option<LibraryTone> {
     tones(library_spec(spec)?)
         .into_iter()
         .find(|t| t.name == name)
+}
+
+/// 音源 `spec` の音色集にある楽器の名前（音色の順に、重ならない）。楽器に分けていなければ空。
+pub fn instruments(spec: &SynthSpec) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    for (_, i) in spec.tone_files.iter().flat_map(|f| f.instruments) {
+        if !out.contains(i) {
+            out.push(*i);
+        }
+    }
+    out
+}
+
+/// Tones of the synth's library that belong to the instrument `query` (an instrument id such as
+/// `piano`, or its display name in any language). Falls back to a partial match.
+///
+/// 音源 `spec` の音色集から、楽器 `query` の音色（バリエーション）を探す。
+///
+/// **何のためか**：種類（`keys` など）は測り方の分け方なので、「ピアノを何種類か聴き比べたい」には広すぎる。
+/// 楽器の名前（`piano`）か、どれかの言語の表示名（「ピアノ」）で引けるようにする。大文字小文字と、語の間の
+/// 空白・`-`・`_` の違いは見ない。ちょうど同じ名前の楽器があればそれだけを、なければ名前の一部に含む楽器の
+/// 音色を全部返す（`piano` は `electric_piano` を混ぜない。`guitar` は `electric_guitar` と
+/// `acoustic_guitar` を返す）。見つからなければ空。
+pub fn by_instrument(spec: &SynthSpec, query: &str) -> Vec<LibraryTone> {
+    let norm = |s: &str| s.to_lowercase().replace([' ', '-'], "_");
+    let query = norm(query.trim());
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let names = |i: &str| -> Vec<String> {
+        crate::lang::LANGUAGES
+            .iter()
+            .map(|(l, _)| norm(spec.instrument_label(i, l)))
+            .chain([norm(i)])
+            .collect()
+    };
+    let all = instruments(spec);
+    let pick = |hit: &dyn Fn(&String) -> bool| -> Vec<&str> {
+        let matched = all.iter().filter(|i| names(i).iter().any(hit));
+        matched.copied().collect()
+    };
+    let mut found = pick(&|n| *n == query);
+    if found.is_empty() {
+        found = pick(&|n| n.contains(&query));
+    }
+    tones(spec)
+        .into_iter()
+        .filter(|t| t.instrument.is_some_and(|i| found.contains(&i)))
+        .collect()
 }
 
 /// 音色集のファイル `name`（`bass`・`all` など。`@` と音源の名前は付けない）の音色。まとめて読むだけの
@@ -165,6 +227,9 @@ fn of_file(spec: &SynthSpec, file: &'static ToneFile) -> impl Iterator<Item = Li
         kind: file.kind.unwrap_or(""),
         name,
         body,
+        track: file.track,
+        octave: file.octave,
+        instrument: file.instrument(name),
     })
 }
 

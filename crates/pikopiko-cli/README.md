@@ -7,7 +7,7 @@
 
 > **English**: The `pikopiko` command line tool (check, describe, render, play and build MML), the `pikopiko-mcp` MCP server that lets AI agents do the same, and the `pikopiko-lsp` language server for editors. Output is in English or Japanese (`--lang`, `PIKOPIKO_LANG`, `LANG` or the OS setting).
 
-コマンド `pikopiko`。MML の検査（`check`、`--json` あり）、曲の概要（`info`）、WAV への書き出し（`render`）、再生（`play`）、イベント列バイナリへの変換（`build`）、文法仕様（`spec`）、音源の一覧（`synths`）。表示は英語と日本語。
+コマンド `pikopiko`。MML の検査（`check`、`--json` あり）、書式の整形（`fmt`）、曲の概要（`info`）、WAV・VGM への書き出し（`render`）、再生（`play`）、イベント列バイナリへの変換（`build`）、文法仕様（`spec`）、音源の一覧（`synths`）、組み込みの音色集の一覧（`library`）、音色 1 つの試聴と測定（`tone`）、DX7 の音色の変換（`dx7`）。表示は英語と日本語。
 
 もう 1 つの実行ファイル `pikopiko-mcp` は、生成 AI が pikopiko の MML を「書く → 検査する → 直す → 確かめる」を自分で回すための MCP（Model Context Protocol）サーバー（`mcp` 機能、既定で入る）。標準入出力で動き、文法仕様・音源の一覧・検査・概要・バイナリへの変換などのツールを持つ。Web 版の AI など手元にないクライアントから使うときは、HTTP で受けるリモートの MCP サーバーにできる（`mcp-http` 機能、既定では入らない。`cargo install pikopiko-cli --features mcp-http`）。
 

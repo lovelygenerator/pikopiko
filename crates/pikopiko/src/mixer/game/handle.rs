@@ -7,12 +7,13 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::clip::ClipStart;
 use super::engine::{BusOp, Garbage, Msg, Source};
 use super::lookahead::{self, LaShared, Worker, WorkerMsg};
 use super::tap::Tap;
 use super::{
-    unpack_activity, BusId, Clip, ClipId, ClipOptions, MixerError, PlayOptions, Playheads, SoundId,
-    SwitchAt, SwitchOptions, TapRead, LOOKAHEAD_BLOCK, MAX_LOOKAHEAD, MAX_SOUNDS,
+    unpack_activity, BusId, Clip, ClipId, ClipOptions, GroupId, MixerError, PlayOptions, Playheads,
+    SoundId, SwitchAt, SwitchOptions, TapRead, LOOKAHEAD_BLOCK, MAX_LOOKAHEAD, MAX_SOUNDS,
     MAX_TRACK_ACTIVITY, MIN_LOOKAHEAD,
 };
 use crate::player::TrackActivity;
@@ -27,8 +28,24 @@ struct Active {
     lookahead: Option<Arc<LaShared>>,
     /// 鳴らしている曲（出口の名前を引くため）。
     song: Arc<Song>,
+    /// 声のグループと鳴らし直しの印（[`PlayOptions::group`]・[`PlayOptions::restart`]）。
+    group: Option<GroupId>,
+    restart: Option<u64>,
+    /// 止めるよう送った（フェードで下げている途中）。声の数に数えず、鳴らし直しの相手にもしない。
+    stopping: bool,
 }
 
+/// 鳴らし始めるときに、声の上限と鳴らし直しで止めるものを決めるための値（[`PlayOptions`] から取る）。
+#[derive(Clone, Copy, Default)]
+struct Voice {
+    group: Option<GroupId>,
+    max: u16,
+    restart: Option<u64>,
+    steal_fade: Duration,
+}
+
+/// The control side of the game mixer, held by your game thread: play songs and clips, fade, set buses, switch songs.
+///
 /// 呼び出し側（ゲームのスレッドなど）で持つ操作口。
 pub struct MixerHandle {
     tx: rtrb::Producer<Msg>,
@@ -139,7 +156,69 @@ impl MixerHandle {
         } else {
             self.frames(opts.fade_in).max(1)
         };
-        self.add(player, bus, fade, opts.lookahead, None)
+        let voice = Voice {
+            group: opts.group,
+            max: opts.group_max,
+            restart: opts.restart,
+            steal_fade: opts.steal_fade,
+        };
+        self.make_room(voice)?;
+        self.add(player, bus, fade, opts.lookahead, None, voice)
+    }
+
+    /// 声の上限と鳴らし直しのために、鳴っている曲を止める（[`PlayOptions::with_group`]・[`PlayOptions::with_restart`]）。
+    ///
+    /// 止めるのは「鳴らし直しの印が同じもの」と「上限を超える分の、同じグループのいちばん古いもの」。どちらも
+    /// `steal_fade` で下げてから取り除く。止めている途中のものは数えないので、下げきる前に次を鳴らしても
+    /// 上限どおりに数える。オーディオスレッドの枠（[`MAX_SOUNDS`]）は下げきるまで使うので、上限の和は枠より小さくしておく。
+    fn make_room(&mut self, v: Voice) -> Result<(), MixerError> {
+        self.collect_garbage();
+        if let Some(key) = v.restart {
+            let same: Vec<SoundId> = self
+                .active
+                .iter()
+                .filter(|a| !a.stopping && a.group == v.group && a.restart == Some(key))
+                .map(|a| a.id)
+                .collect();
+            for id in same {
+                self.steal(id, v.steal_fade)?;
+            }
+        }
+        if let (Some(g), max) = (v.group, v.max) {
+            if max > 0 {
+                loop {
+                    let mut live = self
+                        .active
+                        .iter()
+                        .filter(|a| !a.stopping && a.group == Some(g));
+                    let Some(oldest) = live.next().map(|a| a.id) else {
+                        break;
+                    };
+                    if 1 + live.count() < usize::from(max) {
+                        break;
+                    }
+                    self.steal(oldest, v.steal_fade)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// 曲を `fade` で下げて止め、止めている途中の印を付ける。
+    fn steal(&mut self, id: SoundId, fade: Duration) -> Result<(), MixerError> {
+        if fade.is_zero() {
+            self.push(Msg::Remove(id))?;
+        } else {
+            self.send_fade(id, 0.0, fade, true)?;
+        }
+        self.mark_stopping(id);
+        Ok(())
+    }
+
+    fn mark_stopping(&mut self, id: SoundId) {
+        if let Some(a) = self.active.iter_mut().find(|a| a.id == id) {
+            a.stopping = true;
+        }
     }
 
     /// 鳴っている曲 `from` から、次の曲 `to` へ切り替える。`to` は `from` と同じバスで鳴らす。
@@ -160,11 +239,13 @@ impl MixerHandle {
         let fade = self.frames(opts.fade);
         match opts.at {
             SwitchAt::Now => {
-                let id = self.add(to, bus, fade.max(1), opts.lookahead, None)?;
+                let id = self.add(to, bus, fade.max(1), opts.lookahead, None, Voice::default())?;
                 self.send_fade(from, 0.0, opts.fade, true)?;
                 Ok(id)
             }
-            SwitchAt::NextBar => self.add(to, bus, fade, opts.lookahead, Some(from)),
+            SwitchAt::NextBar => {
+                self.add(to, bus, fade, opts.lookahead, Some(from), Voice::default())
+            }
         }
     }
 
@@ -175,6 +256,7 @@ impl MixerHandle {
         fade_in: u32,
         lookahead: Duration,
         after: Option<SoundId>,
+        voice: Voice,
     ) -> Result<SoundId, MixerError> {
         self.collect_garbage();
         if self.active.len() >= MAX_SOUNDS {
@@ -224,6 +306,9 @@ impl MixerHandle {
             bus,
             lookahead: shared,
             song,
+            group: voice.group,
+            restart: voice.restart,
+            stopping: false,
         });
         Ok(id)
     }
@@ -310,7 +395,11 @@ impl MixerHandle {
             target,
             frames,
             stop,
-        })
+        })?;
+        if stop {
+            self.mark_stopping(id);
+        }
+        Ok(())
     }
 
     /// 時間をフレーム数にする（四捨五入、`u32` に収まらなければ上限）。
@@ -388,7 +477,9 @@ impl MixerHandle {
         if !self.active.iter().any(|a| a.id == id) {
             return Err(MixerError::NotPlaying);
         }
-        self.push(Msg::Remove(id))
+        self.push(Msg::Remove(id))?;
+        self.mark_stopping(id);
+        Ok(())
     }
 
     /// すべての曲とクリップを止めて取り除く。
@@ -425,7 +516,7 @@ impl MixerHandle {
         let step = rate * f64::from(clip.sample_rate) / f64::from(self.sample_rate.max(1));
         let id = ClipId(self.next_clip);
         self.next_clip += 1;
-        self.push(Msg::PlayClip {
+        self.push(Msg::PlayClip(ClipStart {
             id,
             data: clip.frames.clone(),
             step,
@@ -433,7 +524,7 @@ impl MixerHandle {
             volume: clean_volume(opts.volume),
             bus,
             looping: opts.looping,
-        })?;
+        }))?;
         Ok(id)
     }
 

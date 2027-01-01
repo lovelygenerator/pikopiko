@@ -2,13 +2,7 @@
 //! LFO のフェードイン（`lfo_fade`・`lfo2_fade`）。帯域・大きさ・時間の変化と、既定値で音を変えないことを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{render, SR};
 
 /// `from`〜`to` 秒の左チャンネルの、`hz` の成分の大きさ（Goertzel）。
 fn tone_at(pcm: &[[f32; 2]], from: f32, to: f32, hz: f32) -> f32 {

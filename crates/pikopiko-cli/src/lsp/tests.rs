@@ -137,6 +137,7 @@ fn initialize_and_capabilities() {
     assert_eq!(caps["textDocumentSync"], 1);
     assert_eq!(caps["hoverProvider"], true);
     assert_eq!(caps["definitionProvider"], true);
+    assert_eq!(caps["documentFormattingProvider"], true);
     // 独自の種類はクライアントが知らせたものだけ
     let types = &caps["semanticTokensProvider"]["legend"]["tokenTypes"];
     assert_eq!(types[3], "note");
@@ -225,6 +226,43 @@ fn semantic_tokens_hover_completion_definition() {
 
     // 説明のない位置は null
     assert_eq!(c.request("textDocument/hover", at(URI, 0, 6)), Value::Null);
+    c.stop();
+}
+
+/// 整形は `fmt` と同じ結果を、本文全体を置き換える 1 つの編集で返す。整っていれば空、エラーがあれば null。
+#[test]
+fn formatting_matches_fmt() {
+    let (mut c, _) = Client::start("en", init_params());
+    let messy = "A   o4   c  d   e\n\n\n\nB o3 c";
+    c.open(URI, messy);
+    let opts = pikopiko::CompileOptions::default().with_synths(pikopiko::synth::all());
+    let want = pikopiko::composer::edit::format(
+        messy,
+        &pikopiko::composer::edit::FormatOptions::default(),
+        &opts,
+    )
+    .unwrap();
+    assert_ne!(want, messy, "整形で変わる例にする");
+    let params =
+        || json!({"textDocument": {"uri": URI}, "options": {"tabSize": 4, "insertSpaces": true}});
+    let edits = c.request("textDocument/formatting", params());
+    let edits = edits.as_array().unwrap();
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0]["newText"], want.as_str());
+    assert_eq!(
+        edits[0]["range"]["start"],
+        json!({"line": 0, "character": 0})
+    );
+    assert_eq!(edits[0]["range"]["end"], json!({"line": 4, "character": 6}));
+
+    // 整った本文は空の編集
+    c.open(URI, &want);
+    let edits = c.request("textDocument/formatting", params());
+    assert_eq!(edits, json!([]));
+
+    // エラーのある本文は整形しない
+    c.open(URI, "A o4 [c d");
+    assert_eq!(c.request("textDocument/formatting", params()), Value::Null);
     c.stop();
 }
 
@@ -407,4 +445,33 @@ fn unknown_request_is_an_error() {
         }
     }
     c.stop();
+}
+
+/// 基本のコマンド・指令の補完には、選ばれた言語の補足が付く（英語でも日本語でも、音源の名前が
+/// 読めない曲でも）。
+#[test]
+fn completion_detail_follows_language() {
+    for (lang, src) in [
+        ("en", "#\nA o4 "),
+        ("ja", "#\nA o4 "),
+        ("en", "#\n#synth nosuch\nA o4 "),
+        ("ja", "#\n#synth nosuch\nA o4 "),
+    ] {
+        let (mut c, _) = Client::start(lang, init_params());
+        c.open(URI, src);
+        let track = src.lines().count() as u32 - 1;
+        for (line, character, label) in [(track, 5, "l"), (0, 1, "#synth")] {
+            let comp = c.request(
+                "textDocument/completion",
+                json!({"textDocument": {"uri": URI}, "position": {"line": line, "character": character},
+                    "context": {"triggerKind": 1}}),
+            );
+            let items = comp.as_array().unwrap();
+            let item = items.iter().find(|i| i["label"] == label);
+            let detail = item.and_then(|i| i["detail"].as_str());
+            let detail = detail.unwrap_or_else(|| panic!("{lang} {label}: {items:?}"));
+            assert_eq!(detail.is_ascii(), lang == "en", "{lang} {label}: {detail}");
+        }
+        c.stop();
+    }
 }

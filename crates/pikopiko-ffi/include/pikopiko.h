@@ -27,8 +27,8 @@ typedef struct PikoSeq PikoSeq;
 /* Library version, e.g. "0.1.0". Owned by the library; do not free. */
 const char *piko_version(void);
 
-/* Writes the last error message of this thread to buf (NUL-terminated, at most cap bytes) and
- * returns its length (without the NUL). With buf == NULL or cap == 0 it only returns the length.
+/* Writes the last error message of this thread to buf (NUL-terminated, at most cap bytes; when it
+ * does not fit it is cut at a UTF-8 character boundary) and returns its full length (without the NUL). With buf == NULL or cap == 0 it only returns the length.
  * Returns 0 when there is no error. */
 size_t piko_last_error(char *buf, size_t cap);
 
@@ -56,7 +56,7 @@ int piko_seq_command(PikoSeq *seq, const char *name, double a, double b);
 int piko_seq_notify(PikoSeq *seq, const char *names);
 
 /* Takes one pending notice as JSON (e.g. {"type":"bar","bar":3}) into buf (NUL-terminated, cap
- * bytes) and returns its length. Returns 0 when there is none. 128 bytes are enough. */
+ * bytes, cut at a UTF-8 character boundary when it does not fit) and returns its full length. Returns 0 when there is none. 128 bytes are enough. */
 size_t piko_seq_poll_notice(PikoSeq *seq, char *buf, size_t cap);
 
 /* Current position in ticks (a quarter note is 10080 ticks). */

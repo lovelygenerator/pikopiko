@@ -26,8 +26,8 @@
 #![forbid(unsafe_code)]
 
 use crate::kit::Blep;
-use crate::pitch::pitch_ratio;
-use crate::{key_to_hz, round_u32, DcBlocker, Synth};
+use crate::pitch::{clock_div, clock_div_fits, hz_q16, hz_to_q16, key_range_where};
+use crate::{DcBlocker, Synth};
 
 /// 既定のクロック（Hz）。NTSC のマスターシステム・メガドライブと同じ。
 pub const DEFAULT_CLOCK_HZ: u32 = 3_579_545;
@@ -126,6 +126,8 @@ struct Channel {
     blep: Blep,
 }
 
+/// The SN76489 synth (three square-wave channels and one noise channel).
+///
 /// SN76489 の実体。
 #[derive(Debug, Clone)]
 pub struct Sn76489Synth {
@@ -229,10 +231,13 @@ impl Sn76489Synth {
 
     /// 周波数（Hz）から分周値（1〜1023）を求める。
     pub fn divider_for(&self, hz: f64) -> u16 {
-        if hz <= 0.0 {
-            return 1023;
-        }
-        round_u32(self.clock as f64 / (32.0 * hz)).clamp(1, 1023) as u16
+        self.divider_q16(hz_to_q16(hz))
+    }
+
+    /// Q16.16 の周波数（[`crate::pitch::hz_q16`]）から分周値を求める。`クロック ÷ (32 × 周波数)` を四捨五入し、
+    /// 1〜1023 に収める（周波数 0 は 1023）。整数だけで計算する（ビブラートで毎フレーム呼ばれるため）。
+    fn divider_q16(&self, hz_q16: u64) -> u16 {
+        clock_div(self.clock, 32, hz_q16).clamp(1, 1023) as u16
     }
 
     /// 矩形波の半周期（クロック数）。
@@ -358,13 +363,8 @@ impl Synth for Sn76489Synth {
             return (0, 127);
         }
         // 分周値（10 ビット、1〜1023）に収まる音の高さ
-        let fits = |key: u8| {
-            let p = self.clock as f64 / (32.0 * key_to_hz(key));
-            (1.0..=1023.0).contains(&p)
-        };
-        let lo = (0..=127u8).find(|&k| fits(k)).unwrap_or(0);
-        let hi = (0..=127u8).rev().find(|&k| fits(k)).unwrap_or(127);
-        (lo, hi.max(lo))
+        let fits = |key: u8| clock_div_fits(self.clock, 32, hz_q16(key, 0), 1, 1023);
+        key_range_where(fits)
     }
 
     fn set_tone(&mut self, _ch: usize, _tone: u8) {
@@ -403,7 +403,7 @@ impl Synth for Sn76489Synth {
         }
         if ch != NOISE_CH {
             self.ch[ch].key = key;
-            let d = self.divider_for(key_to_hz(key) * pitch_ratio(self.ch[ch].pitch_q8));
+            let d = self.divider_q16(hz_q16(key, self.ch[ch].pitch_q8));
             self.divider[ch] = d;
         }
         self.ch[ch].on = true;
@@ -425,7 +425,7 @@ impl Synth for Sn76489Synth {
         self.ch[ch].pitch_q8 = cents_q8;
         // ノイズは音の高さを持たない。鳴っている音には今すぐ効かせる
         if ch != NOISE_CH && self.ch[ch].on {
-            self.divider[ch] = self.divider_for(key_to_hz(self.ch[ch].key) * pitch_ratio(cents_q8));
+            self.divider[ch] = self.divider_q16(hz_q16(self.ch[ch].key, cents_q8));
         }
     }
 

@@ -68,8 +68,27 @@ pub extern "C" fn piko_version() -> *const c_char {
     concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
 }
 
-/// 直前の誤りの文（このスレッドで最後に起きたもの）を `buf` に書く（UTF-8、ヌル終端、`cap` バイトまで）。
-/// 戻り値は文の長さ（ヌルを除く）。`buf` がヌルか `cap` が 0 なら、書かずに長さだけを返す。
+/// `s` を `buf`（`cap` バイト）へヌル終端で写す。収まらなければ `cap - 1` バイト以下の UTF-8 の
+/// 文字の境目で切る（文字の途中で切ると、C の側で UTF-8 として読めない文字列になるため）。
+/// 戻り値は `s` の長さ（ヌルを除く。呼ぶ側は `cap` と比べて切れたかが分かる）。
+///
+/// # Safety
+/// `buf` は `cap` バイト書ける領域を指し、`cap` は 1 以上であること。
+unsafe fn copy_c_str(s: &str, buf: *mut c_char, cap: usize) -> usize {
+    let mut n = s.len().min(cap - 1);
+    while !s.is_char_boundary(n) {
+        n -= 1;
+    }
+    // SAFETY: `buf` は `cap` バイト書ける（呼ぶ側の約束）。`n + 1 <= cap`。
+    unsafe {
+        std::ptr::copy_nonoverlapping(s.as_ptr().cast::<c_char>(), buf, n);
+        *buf.add(n) = 0;
+    }
+    s.len()
+}
+
+/// 直前の誤りの文（このスレッドで最後に起きたもの）を `buf` に書く（UTF-8、ヌル終端、`cap` バイトまで。
+/// 収まらなければ文字の途中で切らずに切り詰める）。戻り値は文の長さ（ヌルを除く）。`buf` がヌルか `cap` が 0 なら、書かずに長さだけを返す。
 /// 誤りがなければ 0。
 ///
 /// # Safety
@@ -79,16 +98,11 @@ pub unsafe extern "C" fn piko_last_error(buf: *mut c_char, cap: usize) -> usize 
     guard(0, || {
         LAST_ERROR.with(|e| {
             let e = e.borrow();
-            let bytes = e.as_bytes();
             if !buf.is_null() && cap > 0 {
-                let n = bytes.len().min(cap - 1);
-                // SAFETY: `buf` は `cap` バイト書ける（呼ぶ側の約束）。`n + 1 <= cap`。
-                unsafe {
-                    std::ptr::copy_nonoverlapping(bytes.as_ptr().cast::<c_char>(), buf, n);
-                    *buf.add(n) = 0;
-                }
+                // SAFETY: `buf` は `cap` バイト書ける（呼ぶ側の約束）。`cap > 0`。
+                unsafe { copy_c_str(&e, buf, cap) };
             }
-            bytes.len()
+            e.len()
         })
     })
 }
@@ -232,7 +246,7 @@ pub unsafe extern "C" fn piko_seq_notify(seq: *mut PikoSeq, names: *const c_char
 
 /// 溜まった通知を 1 つ取り出して `buf` に JSON（`{"type":"bar","bar":3}` など、UTF-8、ヌル終端）で
 /// 書く。通知がなければ 0 を返して何も書かない。あれば、JSON の長さ（ヌルを除く）を返す。長さ + 1 が
-/// `cap` を超えたら JSON は `cap - 1` バイトで切れる（取り出した通知は戻らない）。通知の JSON は短い
+/// `cap` を超えたら JSON は `cap - 1` バイト以下の文字の境目で切れる（取り出した通知は戻らない）。通知の JSON は短い
 /// （数十バイト）ので、128 バイトあれば足りる。
 ///
 /// # Safety
@@ -253,14 +267,8 @@ pub unsafe extern "C" fn piko_seq_poll_notice(
         let Some(json) = seq.0.poll_notice() else {
             return 0;
         };
-        let bytes = json.as_bytes();
-        let n = bytes.len().min(cap - 1);
-        // SAFETY: `buf` は `cap` バイト書ける（呼ぶ側の約束）。`n + 1 <= cap`。
-        unsafe {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr().cast::<c_char>(), buf, n);
-            *buf.add(n) = 0;
-        }
-        bytes.len()
+        // SAFETY: `buf` は `cap` バイト書ける（呼ぶ側の約束）。`cap > 0` は上で確かめた。
+        unsafe { copy_c_str(&json, buf, cap) }
     })
 }
 
@@ -286,4 +294,44 @@ pub unsafe extern "C" fn piko_seq_is_finished(seq: *const PikoSeq) -> c_int {
         // SAFETY: ヌルか有効な再生役（呼ぶ側の約束）。
         unsafe { seq.as_ref() }.map_or(1, |s| c_int::from(s.0.is_finished()))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 書いた文字列（ヌルまで）。
+    fn written(buf: &[c_char]) -> Vec<u8> {
+        buf.iter()
+            .take_while(|&&c| c != 0)
+            .map(|&c| c as u8)
+            .collect()
+    }
+
+    #[test]
+    fn copy_cuts_at_a_char_boundary() {
+        // 「あ」「い」は 3 バイトずつ。5 バイトの領域には「あ」とヌルだけが入る
+        let mut buf = [1 as c_char; 5];
+        let len = unsafe { copy_c_str("あい", buf.as_mut_ptr(), buf.len()) };
+        assert_eq!(len, 6);
+        assert_eq!(written(&buf), "あ".as_bytes());
+        assert_eq!(buf[3], 0);
+        // 収まれば全部
+        let mut buf = [1 as c_char; 7];
+        unsafe { copy_c_str("あい", buf.as_mut_ptr(), buf.len()) };
+        assert_eq!(written(&buf), "あい".as_bytes());
+        // 1 文字も入らなければヌルだけ
+        let mut buf = [1 as c_char; 2];
+        unsafe { copy_c_str("あい", buf.as_mut_ptr(), buf.len()) };
+        assert_eq!(buf[0], 0);
+    }
+
+    #[test]
+    fn last_error_is_cut_at_a_char_boundary() {
+        set_error("x é");
+        let mut buf = [1 as c_char; 4];
+        let len = unsafe { piko_last_error(buf.as_mut_ptr(), buf.len()) };
+        assert_eq!(len, "x é".len());
+        assert_eq!(written(&buf), b"x ");
+    }
 }

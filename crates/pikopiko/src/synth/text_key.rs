@@ -34,6 +34,10 @@ pub fn knob_help(synth: &str, name: &str) -> String {
 pub fn library(synth: &str, name: &str) -> String {
     format!("synth-{synth}-library-{name}")
 }
+/// 音色集の楽器 `name`（[`crate::synth::ToneFile::instruments`]）の表示名（「ピアノ」など）。
+pub fn instrument(synth: &str, name: &str) -> String {
+    format!("synth-{synth}-instrument-{name}")
+}
 /// 音色集のファイル `file`（[`crate::synth::ToneFile::name`]）の `n` 番目（1 から）のコメントの行
 /// （`;` で始まる行）。ファイルに書いたコメントは日本語なので、ほかの言語で本文を見せるとき
 /// （MCP の `get_tones`）に差し替える文。音色の説明（[`library`]）と重ならないよう `tonefile` にしている。

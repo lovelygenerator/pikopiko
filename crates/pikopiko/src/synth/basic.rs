@@ -1,10 +1,19 @@
-//! `basic` 音源：トラックごとに独立した [`Voice`] を並べたもの。既定の音源。
+//! `basic` 音源：トラックごとに独立した [`Voice`] を並べたもの。既定の音源（`basic` 機能、既定で入る）。
+//!
+//! [`VoiceBank`]（[`Voice`] を束ねて [`Synth`] にする部品）は、利用者の [`Voice`] で鳴らす
+//! `Player::with_voices` も使うので、機能に関係なくいつも入る。機能で外すのは音源の説明 `BASIC` と、
+//! それが作る音（[`SynthVoice`]）と音色集だけ。
 
-use super::{ParamInfo, Scope, Synth, SynthSpec, ToneInfo};
-use crate::player::voice::{SynthVoice, Voice};
-use pikopiko_runtime::synth::ay::{pan_gains, PAN_CENTER, PAN_MAX};
+#[cfg(feature = "basic")]
+use super::{numbered_tones, ParamInfo, Scope};
+use super::{Synth, SynthSpec};
+#[cfg(feature = "basic")]
+use crate::player::voice::SynthVoice;
+use crate::player::voice::Voice;
+use pikopiko_runtime::synth::common::{pan_gains, PAN_CENTER, PAN_MAX};
 
 /// `basic` の自分のパラメータ。
+#[cfg(feature = "basic")]
 const PARAMS: &[ParamInfo] = &[
     ParamInfo {
         name: "pan",
@@ -22,20 +31,14 @@ const PARAMS: &[ParamInfo] = &[
     },
 ];
 
+#[cfg(feature = "basic")]
 pub const BASIC: SynthSpec = SynthSpec {
     texts: crate::text_table::CATALOGS,
     name: "basic",
     aliases: &[],
     max_tracks: 26,
     polyphony: 1,
-    tones: &[
-        ToneInfo { id: 0 },
-        ToneInfo { id: 1 },
-        ToneInfo { id: 2 },
-        ToneInfo { id: 3 },
-        ToneInfo { id: 4 },
-        ToneInfo { id: 5 },
-    ],
+    tones: &numbered_tones::<6>(),
     default_tone: 2,
     // ノイズ（@4）も音の高さでノイズの細かさが変わるので、音程エフェクトが効く
     unpitched_tones: &[],
@@ -64,6 +67,58 @@ pub const BASIC: SynthSpec = SynthSpec {
         )
     },
 };
+
+/// 一覧に音源が見つからないとき（知らない名前・空の一覧）に使う音源。`basic` 機能があれば `basic`。
+#[cfg(feature = "basic")]
+pub(crate) const FALLBACK: &SynthSpec = &BASIC;
+/// 一覧に音源が見つからないときに使う音源。`basic` 機能を外したビルドでは、音を出さない代わりの音源
+/// （一覧には並ばず、`#synth` でも選べない。翻訳と再生が音源なしで止まらないようにするためだけにある）。
+#[cfg(not(feature = "basic"))]
+pub(crate) const FALLBACK: &SynthSpec = &SILENT;
+
+#[cfg(not(feature = "basic"))]
+const SILENT: SynthSpec = SynthSpec {
+    texts: crate::text_table::CATALOGS,
+    name: "silent",
+    aliases: &[],
+    max_tracks: 26,
+    polyphony: 1,
+    tones: &[],
+    default_tone: 0,
+    unpitched_tones: &[],
+    duty_tones: false,
+    wave_memory: false,
+    fm_patches: false,
+    params: &[],
+    options: &[],
+    presets: &[],
+    knobs: &[],
+    tone_files: &[],
+    check_sample: None,
+    check_wavetable: None,
+    key_range: |_| (0, 127),
+    create: |_, _, n| {
+        Box::new(VoiceBank::new(
+            (0..n).map(|_| Box::new(Silent) as Box<dyn Voice>).collect(),
+            0,
+        ))
+    },
+};
+
+/// 音を出さない声（[`SILENT`] が使う）。
+#[cfg(not(feature = "basic"))]
+struct Silent;
+
+#[cfg(not(feature = "basic"))]
+impl Voice for Silent {
+    fn set_tone(&mut self, _tone: u8) {}
+    fn note_on(&mut self, _key: u8, _vel: u8) {}
+    fn note_off(&mut self) {}
+    fn set_volume(&mut self, _vel: u8) {}
+    fn next(&mut self) -> f32 {
+        0.0
+    }
+}
 
 /// トラックごとの [`Voice`] を束ねて [`Synth`] にする。
 pub struct VoiceBank {

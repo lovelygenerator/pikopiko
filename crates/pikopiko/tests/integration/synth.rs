@@ -515,7 +515,7 @@ fn player_plays_the_synth_tail_after_the_song() {
     assert_eq!(p.position(), 0);
 }
 
-/// `synth::ALL` は内蔵の 4 つの後に、機能で入れた拡張音源を `va`・`sfx`・`sfx-hd` の順に並べる。
+/// `synth::ALL` は内蔵の 4 つの後に、機能で入れた拡張音源を `va`・`sfx`・`sfx-hd`・`voice` の順に並べる。
 #[test]
 fn all_lists_builtin_then_enabled_extensions() {
     let names: Vec<&str> = synth::ALL.iter().map(|s| s.name).collect();
@@ -547,6 +547,9 @@ fn all_lists_builtin_then_enabled_extensions() {
     if cfg!(feature = "sfx-hd") {
         expected.push("sfx-hd");
     }
+    if cfg!(feature = "voice") {
+        expected.push("voice");
+    }
     assert_eq!(names, expected);
     // compile と render は ALL の音源を選べる
     let (song, d) = synth::compile("#synth basic\nA c4");
@@ -565,4 +568,43 @@ fn every_synth_fits_the_two_param_pages() {
             spec.name
         );
     }
+}
+
+/// `#synth` を書かない曲は、選べる音源の一覧に `basic` があれば `basic`、なければ一覧の先頭。
+#[test]
+fn default_synth_is_basic_or_the_first_of_the_list() {
+    let pick = |list: &[&SynthSpec]| {
+        let opts = CompileOptions::default().with_synths(list);
+        compile_with("A c", &opts)
+            .0
+            .unwrap()
+            .primary_synth()
+            .name
+            .clone()
+    };
+    assert_eq!(pick(&[&synth::AY_3_8912, &synth::BASIC]), "basic");
+    assert_eq!(pick(&[&synth::AY_3_8912, &synth::BUZZER]), "ay-3-8912");
+    assert_eq!(pick(&[&synth::BUZZER]), "buzzer");
+}
+
+/// 絞った一覧で `Player` を作る（`player_with`）。一覧にない音源は `missing_synths` で分かる。
+#[test]
+fn player_with_uses_the_given_list() {
+    let list: &[&SynthSpec] = &[&synth::AY_3_8912];
+    let opts = CompileOptions::default().with_synths(list);
+    let song = Arc::new(compile_with("A t200 o5 c8 e8", &opts).0.unwrap());
+    assert!(synth::missing_synths(list, &song).is_empty());
+    assert_eq!(
+        synth::missing_synths(&[&synth::BASIC], &song),
+        ["ay-3-8912"]
+    );
+    let render = |mut p: Player| {
+        let mut out = vec![[0.0f32; 2]; 4000];
+        p.render(&mut out);
+        out
+    };
+    let want = render(Player::new(song.clone(), SR));
+    assert!(render(synth::player_with(list, song.clone(), SR)) == want);
+    // 一覧にない音源は basic で鳴る（音が違う）
+    assert!(render(synth::player_with(&[&synth::BASIC], song, SR)) != want);
 }

@@ -33,8 +33,8 @@ use super::common::{
     builtin_wave, load_wave, mix, spread, BUILTIN_WAVES, PAN_CENTER, PAN_MAX, WAVE_LEN,
 };
 use crate::kit::Blep;
-use crate::pitch::pitch_ratio;
-use crate::{key_to_hz, round_u32, DcBlocker, Synth};
+use crate::pitch::{clock_div, clock_div_fits, hz_q16, hz_to_q16, key_range_where};
+use crate::{DcBlocker, Synth};
 
 /// 既定のクロック（Hz）。MSX の CPU（NTSC）と同じ。
 pub const DEFAULT_CLOCK_HZ: u32 = 3_579_545;
@@ -176,10 +176,13 @@ impl SccSynth {
 
     /// 周波数（Hz）から周期（0〜4095）を求める。
     pub fn period_for(&self, hz: f64) -> u16 {
-        if hz <= 0.0 {
-            return 4095;
-        }
-        (round_u32(self.clock as f64 / (32.0 * hz)).clamp(1, 4096) - 1) as u16
+        self.period_q16(hz_to_q16(hz))
+    }
+
+    /// Q16.16 の周波数（[`crate::pitch::hz_q16`]）から周期を求める。`クロック ÷ (32 × 周波数)` を四捨五入して
+    /// 1〜4096 に収め、1 を引く（周波数 0 は 4095）。整数だけで計算する（ビブラートで毎フレーム呼ばれるため）。
+    fn period_q16(&self, hz_q16: u64) -> u16 {
+        (clock_div(self.clock, 32, hz_q16).clamp(1, 4096) - 1) as u16
     }
 }
 
@@ -279,13 +282,8 @@ impl Synth for SccSynth {
 
     fn key_range(&self, _ch: usize) -> (u8, u8) {
         // 周期（12 ビット）に収まる音の高さ
-        let fits = |key: u8| {
-            let p = self.clock as f64 / (32.0 * key_to_hz(key));
-            (1.0..=4096.0).contains(&p)
-        };
-        let lo = (0..=127u8).find(|&k| fits(k)).unwrap_or(0);
-        let hi = (0..=127u8).rev().find(|&k| fits(k)).unwrap_or(127);
-        (lo, hi.max(lo))
+        let fits = |key: u8| clock_div_fits(self.clock, 32, hz_q16(key, 0), 1, 4096);
+        key_range_where(fits)
     }
 
     fn set_tone(&mut self, ch: usize, tone: u8) {
@@ -333,7 +331,7 @@ impl Synth for SccSynth {
             return;
         }
         self.ch[ch].key = key;
-        self.ch[ch].period = self.period_for(key_to_hz(key) * pitch_ratio(self.ch[ch].pitch_q8));
+        self.ch[ch].period = self.period_q16(hz_q16(key, self.ch[ch].pitch_q8));
         self.ch[ch].pos = 0;
         self.ch[ch].on = true;
         self.ch[ch].vol = vel.min(15);
@@ -353,8 +351,7 @@ impl Synth for SccSynth {
         }
         self.ch[ch].pitch_q8 = cents_q8;
         if self.ch[ch].on {
-            self.ch[ch].period =
-                self.period_for(key_to_hz(self.ch[ch].key) * pitch_ratio(cents_q8));
+            self.ch[ch].period = self.period_q16(hz_q16(self.ch[ch].key, cents_q8));
         }
     }
 

@@ -29,9 +29,13 @@ pub mod user;
 pub mod va;
 
 pub use catalog::{
-    file_comments, file_text, find, includes_for, library_spec, tones, tones_in, LibraryTone,
+    by_instrument, file_comments, file_text, find, includes_for, instruments, library_spec, tones,
+    tones_in, LibraryTone,
 };
-pub use measure::{audition_mml, audition_mml_for, compare, preset_category, references, report};
+pub use measure::{
+    audition_mml, audition_mml_for, audition_mml_for_with, audition_options_for, compare,
+    preset_category, references, report, reports,
+};
 
 /// 音源の組み込みの音色集のファイル 1 つ。曲では `#include "@<音源>/<name>"` で読む。
 ///
@@ -59,6 +63,16 @@ pub struct ToneFile {
     pub kind: Option<&'static str>,
     /// 本文（MML）。
     pub text: &'static str,
+    /// 中の音色を鳴らすトラック（`'A'`〜。既定は `'A'`）。チップの音源のノイズのように、決まった
+    /// トラックでしか出ない音のファイルで変える（`sn76489` のドラムは `'D'`）。試聴フレーズもこの
+    /// トラックで鳴らす。
+    pub track: char,
+    /// 試聴フレーズの高さをずらすオクターブ（既定は 0）。低い音の出ない音源のベースで上げる
+    /// （[`crate::report::tone::AuditionOptions::octave`]）。
+    pub octave: i8,
+    /// 中の音色の楽器（`(音色の名前, 楽器の名前)`。`("felt_piano", "piano")` など）。種類より細かい分け方で、
+    /// 同じ楽器のバリエーションを探すのに使う（[`catalog::by_instrument`]）。楽器に分けていない音色集は空。
+    pub instruments: &'static [(&'static str, &'static str)],
 }
 
 impl ToneFile {
@@ -68,7 +82,39 @@ impl ToneFile {
             name,
             kind: None,
             text,
+            track: 'A',
+            octave: 0,
+            instruments: &[],
         }
+    }
+
+    /// 中の音色の楽器（[`instruments`](Self::instruments)）。
+    pub const fn with_instruments(
+        mut self,
+        instruments: &'static [(&'static str, &'static str)],
+    ) -> Self {
+        self.instruments = instruments;
+        self
+    }
+
+    /// 音色 `tone` の楽器の名前（楽器に分けていなければ `None`）。
+    pub fn instrument(&self, tone: &str) -> Option<&'static str> {
+        self.instruments
+            .iter()
+            .find(|(t, _)| *t == tone)
+            .map(|(_, i)| *i)
+    }
+
+    /// 中の音色を鳴らすトラック（[`track`](Self::track)）。
+    pub const fn with_track(mut self, track: char) -> Self {
+        self.track = track;
+        self
+    }
+
+    /// 試聴フレーズの高さをずらすオクターブ（[`octave`](Self::octave)）。
+    pub const fn with_octave(mut self, octave: i8) -> Self {
+        self.octave = octave;
+        self
     }
 
     /// 中の音色の種類（[`kind`](Self::kind)）。

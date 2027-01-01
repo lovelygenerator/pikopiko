@@ -1,0 +1,10 @@
+; SN76489 の音色集：効果音（#include "@psg/fx"）。トラック A〜C の矩形波。長い音で鳴らす展開の効果音
+@env psg_siren = 15
+@vib psg_siren = 0 6 200
+$psg_siren = @0 @env psg_siren @vib psg_siren @arp off @detune off
+@env psg_riser = 8:20 10:20 12:20 14:20 * 15
+@detune psg_riser = -2400:10 -2100:10 -1800:10 -1500:10 -1200:10 -900:10 -600:10 -300:10 0
+$psg_riser = @0 @env psg_riser @vib off @arp off @detune psg_riser
+@env psg_alarm = * 15:6 12:6
+@arp psg_alarm = * 0:6 7:6
+$psg_alarm = @0 @env psg_alarm @vib off @arp psg_alarm @detune off

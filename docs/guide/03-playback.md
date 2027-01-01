@@ -69,7 +69,7 @@ let samples: Vec<[f32; 2]> = pikopiko::render_to_vec(&se, 48_000);
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.3", features = ["output"] }
+pikopiko = { version = "0.4", features = ["output"] }
 ```
 
 Linux では ALSA の開発用ファイルが要る（Debian / Ubuntu なら `sudo apt install libasound2-dev`）。
@@ -101,7 +101,8 @@ out.fade_to(stage_id, 0.5, Duration::from_millis(500))?;                    // �
 | メソッド | 内容 |
 | --- | --- |
 | `Output::open_default()` | 既定の出力デバイスを開く。`Output` を落とす（drop）と音が止まる |
-| `Output::open(&OutputOptions::default().with_buffer_frames(Some(256)))` | 出力のバッファの大きさを指定して開く（[スマートフォン・Bevy で使う](#スマートフォンbevy-で使う)）。`buffer_frames()` で頼んだ大きさを返す。`with_follow_default_device(false)` で、既定のデバイスの変化に追従しない（使えなくなったときだけ開き直す） |
+| `Output::open(&OutputOptions::default().with_buffer_frames(Some(256)))` | 出力のバッファの大きさを指定して開く（[スマートフォン・Bevy で使う](#スマートフォンbevy-で使う)）。`buffer_frames()` で頼んだ大きさを返す。`with_follow_default_device(false)` で、既定のデバイスの変化に追従しない（使えなくなったときだけ開き直す）。`with_sample_rate(Some(44100))` で鳴らすサンプルレートを決める（既定はデバイスのレート） |
+| `output::devices()` / `Output::open_device("名前か識別子", &opts)` | 出力デバイスの一覧（名前・識別子・既定か・既定のレートとチャンネル数）／名前か識別子で選んだデバイスを開く。選んだデバイスは既定のデバイスが変わっても付いていかず、使えなくなったら戻るまで開き直しをやり直す |
 | `device_changes()` | 出力デバイスを開き直した回数（既定のデバイスが変わった・使えなくなったとき） |
 | `is_connected()` / `take_error()` | いま出力デバイスに音を出しているか / 開き直しに失敗したときのエラー（開けるまで自動でやり直すので、知らせ方は使う側が決める） |
 | `play(song)` | 1回鳴らす。終わったら自動で取り除く |
@@ -179,6 +180,23 @@ let boss_id = out.switch(
 
 **効果音を MML のまま鳴らす**こともできる（音色をその場で変えたいとき）。`play_with` で先読みせずに鳴らすと、遅れはクリップと同じで、`Command` もすぐ効く。音を作る負荷は音源しだいなので、`sfx`・`sfx-hd`・内蔵音源向き。重い音源の曲をいくつも重ねると処理が間に合わなくなることがあるので、頻繁に鳴らす音はクリップにする。曲の枠（32）は BGM と分け合う。
 
+**声の上限と鳴らし直し**：MML のまま鳴らす効果音は、`PlayOptions` で一般的なゲームのオーディオエンジンと同じ管理を任せられる。使う側が id の表を持って毎フレーム掃除する必要はない。
+
+```rust
+use pikopiko::mixer::{GroupId, PlayOptions};
+
+const STEPS: GroupId = GroupId(1);   // グループの番号に意味を付ける（バスと同じく名前はない）
+let opts = PlayOptions::default()
+    .with_bus(SFX)
+    .with_group(STEPS, 4)            // 足音は 4 声まで。超えたらいちばん古いものを止める
+    .with_restart(JUMP_KEY);         // 同じ印の効果音が鳴っていれば、止めて頭から鳴らし直す
+out.play_with(pikopiko::synth::player(jump.clone(), rate), opts)?;
+```
+
+- 上限（`with_group(グループ, 数)`）は、同じグループで鳴っている曲の数で数える。0 なら上限なし。止めている途中のもの（フェードで下げている間）は数えない。
+- 鳴らし直しの印（`with_restart(印)`）は、同じグループ（グループなしどうしも同じとみなす）で同じ印の曲を止める。印の値は使う側が決める（効果音の番号など）。名前で付けるときは `with_restart_name("jump")`（名前の 64 ビットの FNV-1a。`restart_key("jump")` と同じ値で、版や環境によらず変わらない）。
+- 止めるときは 5 ミリ秒のフェードで下げる（プチッという音を防ぐ。`with_steal_fade` で変えられ、0 ならすぐ止める）。下げきるまでは曲の枠を使うので、グループの上限の和は 32 より小さくしておく。
+
 **バス**は 8 本（`MAX_BUSES`）。曲もクリップも、鳴らすときにバスを 1 本選ぶ（既定は `BusId::MAIN`）。バスの音量は、曲ごと・クリップごと・全体の音量と掛け合わさる。一時停止したバスは、下げきったところで中の曲もクリップも進まなくなり、再開すると続きから鳴る。
 
 **先読み**（`PlayOptions::lookahead`）は、曲を別のスレッドで少し先まで作って溜めておく仕組み。オーディオスレッドは溜めた音を読むだけになるので、重い音源（`va` など）のまれに重い瞬間を、溜めた分で吸収できる。
@@ -220,18 +238,181 @@ out.route_out(id, "drums", None)?;             // 曲の全体へ戻す
 
 **曲の切り替え**（`switch`）は、鳴っている曲から次の曲へクロスフェードする。次の曲は前の曲と同じバスで鳴る。`SwitchAt::NextBar` なら、前の曲の次の小節の頭（拍子 `#meter` で、曲の頭から数える）で鳴らし始める。判定はオーディオスレッドで行うので、ゲームのフレームの遅れに左右されない。曲の終わり・ループで戻る位置も区切りとみなす。先読みする曲どうしでは、512 フレームほどずれることがある。
 
-### 独自の出力につなぐ
+### 出力デバイスなしで鳴らす（独自の出力・Wasm・ゲームのループ）
 
-ゲームエンジンが自分で音声出力を持っているときは、デバイスを開かないミキサーだけを使う（`default-features = false` にすると cpal にも依存しない）。
+ゲームエンジンが自分で音声出力を持っているとき、ブラウザ（Wasm）で AudioWorklet から音を引くとき、ゲームのループで音を作るときは、デバイスを開かないミキサーだけを使う。`mixer` 機能だけで使え（`output` 機能を入れなければ cpal にも依存しない）、`wasm32-unknown-unknown` でも組み立てられる。
+
+```toml
+pikopiko = { version = "…", default-features = false, features = ["mixer", "fm4", "sfx"] }
+```
 
 ```rust
 let (mut handle, mut mixer) = pikopiko::mixer::mixer(48_000);
-// handle: ゲームのスレッドで持つ。play / send / stop は Output と同じ
-// mixer:  オーディオスレッドへ移し、コールバックで呼ぶ
+// handle: 鳴らす側で持つ。play / play_with / send / stop・バス・声の上限は Output と同じ
+// mixer:  音を引く側で持ち、欲しい長さで呼ぶ
 mixer.process_interleaved(out_buffer, channels);  // または process_stereo(&mut [[f32; 2]])
 ```
 
-`Mixer::process_*` はメモリの確保も解放もしない。鳴り終わった曲は `handle` 側へ戻され、`handle` のメソッドを呼んだとき（または `collect_garbage()`）に解放される。
+- `Mixer::process_*` はメモリの確保も解放もしない。鳴り終わった曲は `handle` 側へ戻され、`handle` のメソッドを呼んだとき（または `collect_garbage()`）に解放される。
+- **スレッドが 1 本なら**、`handle` と `mixer` を同じ場所に持ってよい（ゲームの状態の中に両方を置き、毎フレーム `handle` で鳴らしてから `mixer` で 1 フレーム分の音を引く。60fps・48kHz なら 800 フレーム）。オーディオスレッドがあるなら、`mixer` だけをそちらへ移す。
+- 先読み（`with_lookahead`）はスレッドを立てるので、スレッドのない環境（ブラウザの Wasm など）では使わない。
+- 出力デバイスで鳴らす `Output` は `MixerHandle` に `Deref` する。鳴らす側のコードを `&mut MixerHandle` を受け取る形で書けば、デスクトップ（`&mut *output`）と Web（`&mut handle`）で同じコードを使え、混ぜ方・最後のリミッター・声の上限も同じになる。
+
+```rust
+use pikopiko::mixer::{MixerHandle, PlayOptions};
+
+fn play_sfx(h: &mut MixerHandle, song: &std::sync::Arc<pikopiko::Song>, key: u64) {
+    let p = pikopiko::synth::player(song.clone(), h.sample_rate());
+    let _ = h.play_with(p, PlayOptions::default().with_restart(key));
+}
+
+play_sfx(&mut *output, &jump, 1);  // デスクトップ（output 機能）
+play_sfx(&mut handle, &jump, 1);   // Web・独自の出力（mixer 機能）
+```
+
+### 自分の wasm から AudioWorklet で鳴らす
+
+ゲームのランタイムと一緒に pikopiko を自分の wasm に組み込むときの形。JavaScript から MML を鳴らすだけなら、組み立て済みの層 `pikopiko-wasm` と、その `js/pikopiko-worklet.js`（AudioWorklet の中で翻訳して鳴らす例）を使う。
+
+ゲームとミキサーはメインスレッド（または Worker）に置き、AudioWorklet は作った音を受け取って 128 フレームずつ鳴らすだけにする。worklet は別のスレッドなので、ミキサーの `handle` と `mixer` を分けて持つことはできない（wasm のメモリを共有するスレッドの組み立てが要る）。作った音は待ち行列 `FrameRing`（この節の終わりに説明）に溜めておき、worklet へ `postMessage` か `SharedArrayBuffer` で渡す。どちらも Chrome・Firefox・Safari の WebKit で、4 秒鳴らして音切れのないことを確かめた（Firefox では最初の 1 回だけ、鳴らし始めに 1 ブロックの音切れがあった。気になるときは溜める量を増やす）。
+
+Rust の側（`mixer` 機能、`wasm-bindgen` で JS に出す）：
+
+```rust
+use pikopiko::mixer::{mixer, FrameRing, Mixer, MixerHandle};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+pub struct Game { handle: MixerHandle, mixer: Mixer, ring: FrameRing }
+
+#[wasm_bindgen]
+impl Game {
+    #[wasm_bindgen(constructor)]
+    pub fn new(sample_rate: u32) -> Game {
+        let (handle, mixer) = mixer(sample_rate);
+        Game { handle, mixer, ring: FrameRing::new(8_192) }
+    }
+    /// ゲームのループで毎回呼ぶ：handle で鳴らしてから、溜まっている量を lead フレームに保つ
+    pub fn tick(&mut self, lead: usize) {
+        self.handle.collect_garbage();
+        self.ring.top_up(&mut self.mixer, lead);
+    }
+    /// 溜まった音を左右別に取り出す（足りない分は無音。取り出せた数を返す）
+    pub fn pop(&mut self, left: &mut [f32], right: &mut [f32]) -> usize {
+        self.ring.pop_planar(left, right)
+    }
+    pub fn buffered(&self) -> usize { self.ring.len() }
+}
+```
+
+**`postMessage` の形**（特別な設定が要らない）：worklet は受け取った塊を並べて鳴らし、残りが少なくなったら足りない量を頼む。メインスレッドは頼まれた量を待ち行列から取り出して送る（音はゲームのループで作り終えているので、返事はすぐ出せる）。
+
+```js
+// queue-worklet.js
+const LOW = 1024, HIGH = 2048; // 残りが LOW を切ったら HIGH まで頼む（48kHz で約 21ms・43ms）
+class Queue extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.q = []; this.off = 0; this.queued = 0; this.asked = false;
+    this.port.onmessage = (e) => {
+      this.q.push([e.data.l, e.data.r]); this.queued += e.data.l.length; this.asked = false;
+    };
+  }
+  process(_in, outputs) {
+    const [L, R] = outputs[0];
+    let i = 0;
+    while (i < L.length && this.q.length) {
+      const [l, r] = this.q[0];
+      const n = Math.min(L.length - i, l.length - this.off);
+      L.set(l.subarray(this.off, this.off + n), i);
+      R.set(r.subarray(this.off, this.off + n), i);
+      i += n; this.off += n; this.queued -= n;
+      if (this.off === l.length) { this.q.shift(); this.off = 0; }
+    }
+    L.fill(0, i); R.fill(0, i); // 足りなければ無音（音切れ）
+    if (this.queued < LOW && !this.asked) {
+      this.port.postMessage({ need: HIGH - this.queued });
+      this.asked = true;
+    }
+    return true;
+  }
+}
+registerProcessor("queue", Queue);
+```
+
+```js
+// メインスレッド
+const ctx = new AudioContext();
+const game = new Game(ctx.sampleRate);
+await ctx.audioWorklet.addModule("queue-worklet.js");
+const node = new AudioWorkletNode(ctx, "queue", { outputChannelCount: [2] });
+node.port.onmessage = (e) => {
+  const l = new Float32Array(e.data.need), r = new Float32Array(e.data.need);
+  game.pop(l, r);
+  node.port.postMessage({ l, r }, [l.buffer, r.buffer]); // 写さずに渡す
+};
+node.connect(ctx.destination);
+function frame() { /* ゲームを進める・効果音を鳴らす */ game.tick(2048); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+// 利用者の操作（クリックなど）の中で ctx.resume() を呼ぶ
+```
+
+**`SharedArrayBuffer` の形**（メッセージを使わず、メインスレッドが書いて worklet が読む）：ページを `Cross-Origin-Opener-Policy: same-origin` と `Cross-Origin-Embedder-Policy: require-corp` で配る（`crossOriginIsolated` が真のときだけ使える）。
+
+```js
+// sab-worklet.js
+class Sab extends AudioWorkletProcessor {
+  constructor(opts) {
+    super();
+    const { sab, capacity } = opts.processorOptions;
+    this.idx = new Uint32Array(sab, 0, 2); // [書いた数, 読んだ数]。増える一方で、差が溜まっている量
+    this.l = new Float32Array(sab, 8, capacity);
+    this.r = new Float32Array(sab, 8 + 4 * capacity, capacity);
+    this.cap = capacity;
+  }
+  process(_in, outputs) {
+    const [L, R] = outputs[0];
+    const w = Atomics.load(this.idx, 0), rd = Atomics.load(this.idx, 1);
+    const n = Math.min(L.length, (w - rd) >>> 0);
+    for (let i = 0; i < n; i++) { const k = (rd + i) % this.cap; L[i] = this.l[k]; R[i] = this.r[k]; }
+    L.fill(0, n); R.fill(0, n);
+    Atomics.store(this.idx, 1, (rd + n) >>> 0);
+    return true;
+  }
+}
+registerProcessor("sab", Sab);
+```
+
+```js
+// メインスレッド
+const CAP = 8192, LEAD = 2048;
+const sab = new SharedArrayBuffer(8 + 8 * CAP);
+const idx = new Uint32Array(sab, 0, 2);
+const L = new Float32Array(sab, 8, CAP), R = new Float32Array(sab, 8 + 4 * CAP, CAP);
+await ctx.audioWorklet.addModule("sab-worklet.js");
+const node = new AudioWorkletNode(ctx, "sab", {
+  outputChannelCount: [2], processorOptions: { sab, capacity: CAP },
+});
+node.connect(ctx.destination);
+const tl = new Float32Array(CAP), tr = new Float32Array(CAP);
+function frame() {
+  game.tick(LEAD);
+  const w = Atomics.load(idx, 0), rd = Atomics.load(idx, 1);
+  const n = Math.min(LEAD - Math.min((w - rd) >>> 0, LEAD), game.buffered());
+  if (n > 0) {
+    game.pop(tl.subarray(0, n), tr.subarray(0, n));
+    for (let i = 0; i < n; i++) { const k = (w + i) % CAP; L[k] = tl[i]; R[k] = tr[i]; }
+    Atomics.store(idx, 0, (w + n) >>> 0);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+```
+
+- `pikopiko::mixer::FrameRing` は、作るとき（`FrameRing::new(フレーム数)`）に 1 回だけ確保し、`top_up`・`fill_from`・`push`・`pop_planar`・`pop_interleaved` は確保しない。足りないときは残りを無音で埋め、取り出せた数を返す（音切れを数えられる）。スレッドをまたいで共有する仕組みは持たない（またぐのは JS の側）。
+- 溜める量（上の `2048`）が鳴るまでの遅れになる。メインスレッドが詰まる時間より長くしておけば音は途切れない（48kHz で 2,048 フレームは約 43ms）。タブが裏に回ると `requestAnimationFrame` が止まるので、鳴らし続けたいときは `setInterval` か Worker でも `tick` を呼ぶ。
+- 一時停止して古い音を捨てたいときは `FrameRing::clear` を呼ぶ（worklet の側に溜まった分も捨てる）。
+- AudioWorklet の中では、動的な `import()`・`fetch`・`TextDecoder`・`TextEncoder` が使えない。worklet の中で wasm-bindgen の glue を読むときは、静的な `import` にし、glue より先に `TextDecoder` の代わりを置く（`pikopiko-wasm` の `js/pikopiko-text-shim.js`）。wasm はメインスレッドで `WebAssembly.Module` にしてから送る。上の 2 つの形は worklet で wasm を動かさないので、この制約に当たらない。
 
 ### 出力の EQ
 
@@ -301,7 +482,7 @@ B o3 l2 c * d e f e
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.3", features = ["kira"] }
+pikopiko = { version = "0.4", features = ["kira"] }
 kira = "0.12"   # pikopiko の kira 機能と同じ版（pikopiko::player::kira::kira でも使える）
 ```
 
@@ -451,6 +632,7 @@ player.play_sfx(boom, SfxChannels::new(&[1]), 5, false).unwrap(); // B を借り
 - 一時停止中は効果音も止まる。BGM が終わっても効果音は鳴り、鳴っている間は `is_finished()` が `false`。効果音が鳴っている間に BGM がシーク・ループしても、効果音は途切れない。
 - ミュート・ソロ・テンポ倍率は BGM だけに効く。効果音は自分の曲のテンポで鳴る。
 - 効果音は内部でイベント列バイナリにして鳴らす。和音など、バイナリにできない曲は登録できない（`SfxError::Encode`）。音源が違う曲も登録できない（`SfxError::SynthMismatch`）。
+- **音源を束ねた BGM**（範囲つきの `#synth`。[音源を組み合わせる](05-synths.md#音源を組み合わせるpc)）：効果音は束の中の 1 つの音源の曲（範囲のない `#synth`）にし、その音源のトラックだけを借りる（メガドライブ型の BGM なら、FM の 1 チャンネルが黙って効果音が鳴る）。`SfxChannels::AUTO` はその音源の後ろのトラックから、番号で選ぶときは BGM のトラックの番号（0 = A）で、その音源のトラックだけを選べる（ほかは `SfxError::BadChannels`）。1 つの `Player` に登録する効果音は同じ音源にそろえる。同じ音源を 2 回束ねた BGM では、`register_sfx_on(&sfx, 音源の番号)` で借りる側を選ぶ（番号は `#synth` の行の順、0 から）。
 - 効果音を BGM と別に重ねたいだけなら（PC で、チャンネル数の制約がいらないなら）、ミキサー（[ミキサーで鳴らす（output 機能）](#ミキサーで鳴らすoutput-機能)）や kira（[kira で鳴らす（kira 機能）](#kira-で鳴らすkira-機能)）で別の曲として鳴らせばよい。
 
 ### マーカーと拍子

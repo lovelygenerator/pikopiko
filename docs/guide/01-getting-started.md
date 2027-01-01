@@ -21,9 +21,9 @@ crates.io から使う。
 
 ```toml
 [dependencies]
-pikopiko = "0.3"
+pikopiko = "0.4"
 # 機能を足すとき（例：ミキサーと cpal での出力、効果音音源 sfx）
-# pikopiko = { version = "0.3", features = ["output", "sfx"] }
+# pikopiko = { version = "0.4", features = ["output", "sfx"] }
 ```
 
 クレートは 6 つある。
@@ -41,18 +41,19 @@ pikopiko = "0.3"
 
 | 機能（feature） | 内容 | 必要な Rust |
 | --- | --- | --- |
-| （なし） | 解析・展開・`Player`・内蔵音源・バイナリへの変換 | 1.82 |
-| `serde` | `Diagnostic`、`Ast`、`Song`、`SongInfo` などに `Serialize`（多くは `Deserialize` も）を付ける。JSON の報告 `pikopiko::report`・WAV の書き出し `pikopiko::export::wav` | 1.82 |
-| `fluent` | 使う側（エディタなど）の画面の文言を Fluent で引く `lang::I18n`（[診断の文の言語](02-diagnostics.md#diagnostic-の中身)） | 1.82 |
-| `mixer` | 複数の曲を混ぜるミキサー `pikopiko::mixer`（独自の出力につなぐとき） | 1.82 |
+| （なし） | 解析・展開・`Player`・バイナリへの変換 | 1.85 |
+| `basic`・`ay`・`buzzer`（既定で入る） | 内蔵音源 `basic`・AY-3-8912 / YM2149・圧電ブザー。使わなければ `default-features = false` で外せる。`#synth` のない曲は、一覧に `basic` があれば `basic`、なければ一覧の先頭の音源で鳴る（[音源](05-synths.md)） | 1.85 |
+| `serde` | `Diagnostic`、`Ast`、`Song`、`SongInfo` などに `Serialize`（多くは `Deserialize` も）を付ける。JSON の報告 `pikopiko::report`・WAV の書き出し `pikopiko::export::wav` | 1.85 |
+| `fluent` | 使う側（エディタなど）の画面の文言を Fluent で引く `lang::I18n`（[診断の文の言語](02-diagnostics.md#diagnostic-の中身)） | 1.85 |
+| `mixer` | 複数の曲を混ぜるミキサー `pikopiko::mixer`（出力デバイスなしで鳴らすとき。独自の出力・Wasm・ゲームのループ。[再生](03-playback.md#出力デバイスなしで鳴らす独自の出力wasmゲームのループ)） | 1.85 |
 | `output` | ミキサーと、cpal でのオーディオデバイスへの出力 `pikopiko::output`（前の名前 `cpal` も同じ。[ミキサーで鳴らす（output 機能）](03-playback.md#ミキサーで鳴らすoutput-機能)） | 1.85 |
 | `kira` | kira のサウンドとして鳴らすアダプタ（[kira で鳴らす（kira 機能）](03-playback.md#kira-で鳴らすkira-機能)） | 1.86 |
-| `va` | 拡張音源 `va`（[拡張音源 va](06-va.md)） | 1.82 |
-| `sfx`・`sfx-hd` | 効果音音源（[効果音音源](07-sfx.md)） | 1.82 |
-| `vgm` | VGM への書き出し `pikopiko::export::vgm`（AY-3-8912 / YM2149） | 1.82 |
-| `sn76489`・`apu2a03`・`scc`・`dmg` | 内蔵音源 SN76489・ファミコン（2A03）・コナミ SCC・ゲームボーイ（[音源](05-synths.md)） | 1.82 |
+| `va` | 拡張音源 `va`（[拡張音源 va](06-va.md)） | 1.85 |
+| `sfx`・`sfx-hd` | 効果音音源（[効果音音源](07-sfx.md)） | 1.85 |
+| `vgm` | VGM への書き出し `pikopiko::export::vgm`（AY-3-8912 / YM2149。`ay` 機能も入る） | 1.85 |
+| `sn76489`・`apu2a03`・`scc`・`dmg` | 内蔵音源 SN76489・ファミコン（2A03）・コナミ SCC・ゲームボーイ（[音源](05-synths.md)） | 1.85 |
 
-CLI・MCP サーバー・言語サーバーは `cargo install pikopiko-cli` で入る（Rust 1.89 以上。`pikopiko-cli` の機能は `cli`（実行ファイル `pikopiko`）・`mcp`・`lsp` と音源・出力で、どれも既定で入る。MCP サーバーを外して `--no-default-features --features audio,va,sfx,sfx-hd` にすれば 1.85 以上）。
+CLI・MCP サーバー・言語サーバーは `cargo install pikopiko-cli` で入る（Rust 1.89 以上。`pikopiko-cli` の機能は `cli`（実行ファイル `pikopiko`）・`mcp`・`lsp` と音源・出力で、どれも既定で入る。MCP サーバーを外して `--no-default-features --features audio,va,sfx,sfx-hd` にすれば 1.88 以上）。
 
 ## 最初の音を出す
 

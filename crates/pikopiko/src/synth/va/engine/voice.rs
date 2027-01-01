@@ -7,10 +7,103 @@
 
 use super::*;
 
+/// 鳴らし直しのときの、直前の音と新しい音のつなぎ方（[`Joint::splice`]）。
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(super) enum Splice {
+    /// つながない（鳴らし直していない）。
+    #[default]
+    None,
+    /// 直前の音をそのまま引き継ぐ。新しい音が 0 から始まるとき（ドラムの叩き直し・音色の切り替え）。
+    /// 新しい音の出だしには触らないので、アタックの鋭さが残る。
+    FromZero,
+    /// 直前の音と新しい音の差だけを引き継ぐ。発振器が続いたまま、音量・変調・フィルターの値が一度に
+    /// 変わるとき（メロディの音を続けて弾く、ポリフォニックで余韻の上に次の音を鳴らす、音の枠を使い回す）。
+    /// 何が跳んでも出力は必ずつながり、跳ばなければ何も足さないのとほぼ同じ。
+    Continue,
+}
+
+/// 音のつなぎ目：直前に出した音を覚えておき、鳴らし直しで値が跳ぶところを、短い時間（`DECLICK_SECS`）で消える
+/// 差を足してつなぐ。
+///
+/// 何のためにあるか：同じしくみを 2 か所で使う。トラックの音の出口（[`Channel::joint`]）と、ポリフォニックの音を
+/// 足した所（`PolyState::joint`）。後者が要るのは、すぐ後ろに胴の共鳴・フォルマント・歪みがあり、跳びを通してからでは
+/// 響きになって残り、出口ではつなぎ切れないため。
+///
+/// 約束：確保しない。鳴らし直しがなく `rest` が 0 なら、音を 1 サンプルも変えない。
+#[derive(Clone, Copy, Default)]
+pub(super) struct Joint {
+    /// 次のサンプルでのつなぎ方。
+    pub(super) splice: Splice,
+    /// 直前までに出した 3 つの音（新しい順、左右）。続きの傾きを見積もる。
+    last: [[f32; 2]; 3],
+    /// 足している差の残り（左右）。
+    rest: [f32; 2],
+    /// `rest` が追いかける値。差から始めて 0 に戻すので、`rest` は水平に出て滑らかに消える（すぐに戻し始めると、
+    /// 低い音では傾きの折れが小さなクリックに聞こえる）。`Splice::FromZero` では 0 から始め、`rest` をすぐに戻す。
+    lead: [f32; 2],
+}
+
+impl Joint {
+    /// 鳴っている音に続けて弾くときのつなぎを頼む。もうほかのつなぎ方を頼んでいれば変えない。
+    pub(super) fn continue_note(&mut self) {
+        if self.splice == Splice::None {
+            self.splice = Splice::Continue;
+        }
+    }
+
+    /// これから入る音の大きさの単位が `k` 倍に変わるとき、覚えている値を合わせる。
+    pub(super) fn rescale(&mut self, k: f32) {
+        for x in self
+            .last
+            .iter_mut()
+            .flatten()
+            .chain(&mut self.rest)
+            .chain(&mut self.lead)
+        {
+            *x *= k;
+        }
+    }
+
+    /// つなぐものがない（休んでいるトラックの計算を省いてよい）。
+    pub(super) fn is_still(&self) -> bool {
+        self.splice == Splice::None && self.rest == [0.0; 2]
+    }
+
+    /// 1 サンプルの音 `out` をつなぐ。`k` は差を 0 に戻す係数。
+    #[inline(always)]
+    pub(super) fn apply(&mut self, out: &mut [f32; 2], k: f32) {
+        match core::mem::take(&mut self.splice) {
+            Splice::None => {}
+            Splice::FromZero => (self.rest, self.lead) = (self.last[0], [0.0; 2]),
+            Splice::Continue => {
+                for (i, d) in self.rest.iter_mut().enumerate() {
+                    let [a, b, c] = self.last.map(|x| x[i]);
+                    // 続きの見積もり：傾きを延ばす。直前で傾きが急に変わった所（のこぎり波の角など）では
+                    // 延ばすと大きく外れるので、直前の値を保つ
+                    let slope = a - b;
+                    let steady = slope.abs() <= 2.0 * (b - c).abs();
+                    *d = if steady { a + slope } else { a } - out[i];
+                }
+                self.lead = self.rest;
+            }
+        }
+        if self.rest != [0.0; 2] {
+            for ((o, d), lead) in out.iter_mut().zip(&mut self.rest).zip(&mut self.lead) {
+                *o += *d;
+                *lead -= *lead * (2.0 * k);
+                *d += (*lead - *d) * if *lead == 0.0 { k } else { 2.0 * k };
+                if d.abs() < 1e-6 && lead.abs() < 1e-6 {
+                    (*d, *lead) = (0.0, 0.0);
+                }
+            }
+        }
+        self.last = [*out, self.last[0], self.last[1]];
+    }
+}
+
 impl VaSynth {
     /// 1チャンネルぶんの1サンプル(左右)。サイドチェインとパンをかける前の音。
-    /// 鳴らし直しで波形が途切れる(プチノイズになる)ところは、途切れる直前の音を
-    /// 短い時間(`DECLICK_SECS`)で 0 に戻しながら足して、つなぎ目をなめらかにする。
+    /// 鳴らし直しで波形が途切れる・跳ぶ(プチノイズになる)ところは、[`Joint`] でつなぎ目をなめらかにする。
     ///
     /// サンプルごと・トラックごとに呼ぶので、呼び出しの出入り（レジスタの退避・大きな構造体の受け渡し）を
     /// 省くために呼ぶ側へ展開する（`voice_raw` も同じ）。音色を足して本体が大きくなっても展開されるよう、
@@ -18,20 +111,7 @@ impl VaSynth {
     #[inline(always)]
     pub(super) fn voice(c: &mut Channel, sr: f32, bpm: f32, k: &Smoothing) -> [f32; 2] {
         let mut out = Self::voice_raw(c, sr, bpm, k);
-        if c.declick_pending {
-            c.declick_pending = false;
-            c.declick = c.last;
-        }
-        if c.declick != [0.0, 0.0] {
-            for (o, d) in out.iter_mut().zip(c.declick.iter_mut()) {
-                *o += *d;
-                *d -= *d * k.declick;
-                if d.abs() < 1e-6 {
-                    *d = 0.0;
-                }
-            }
-        }
-        c.last = out;
+        c.joint.apply(&mut out, k.declick);
         out
     }
 
@@ -192,7 +272,9 @@ impl VaSynth {
         Self::step_amp(c, sr);
         let gate = c.gate;
         c.env.fenv.step(
-            &EnvRates::filter(ParamView::of::<FilterEnv>(&c.params), sr),
+            &c.memo
+                .fenv
+                .filter(ParamView::of::<FilterEnv>(&c.params), sr),
             gate,
         );
 
@@ -201,7 +283,7 @@ impl VaSynth {
         let penv = c.param(param::PENV) - 48.0;
         if penv != 0.0 {
             pitch_k *= m::exp2(penv * c.env.penv / 12.0);
-            c.env.penv -= c.env.penv * dsp::coef(c.param(param::PDECAY) * 0.01 / 4.0, sr);
+            c.env.penv -= c.env.penv * c.memo.penv.get(c.param(param::PDECAY) * 0.01 / 4.0, sr);
         }
         // 奏法：離した後の音程と音量（フォール・ドゥイットなど）
         let released = c.stage == Stage::Release;
@@ -212,7 +294,8 @@ impl VaSynth {
             let amount = c.param(param::FM_ENV);
             if amount > 0.0 {
                 md.fm_env = amount / 10.0 * c.env.fm_env;
-                c.env.fm_env -= c.env.fm_env * dsp::coef(c.param(param::FM_DECAY) * 0.01 / 4.0, sr);
+                c.env.fm_env -=
+                    c.env.fm_env * c.memo.fm.get(c.param(param::FM_DECAY) * 0.01 / 4.0, sr);
             }
         }
         let dt = (freq / sr).min(0.49);
@@ -221,7 +304,11 @@ impl VaSynth {
         let (mut l, mut r): (f32, f32) = match class {
             _ if c.sample.is_some() => Self::sample_osc(c, freq, sr),
             // 旋律の発振器・ノイズ・物理モデル（`pipeline.rs`）。離すと弦はダンパーで止まり、管は息を止める
-            ToneClass::Melodic | ToneClass::Noise | ToneClass::String | ToneClass::Tube => {
+            ToneClass::Melodic
+            | ToneClass::Noise
+            | ToneClass::String
+            | ToneClass::Tube
+            | ToneClass::Reed => {
                 let n = NoteSrc {
                     osc: &mut c.osc,
                     slot: MONO_SLOT,
@@ -267,6 +354,8 @@ impl VaSynth {
             freq: c.freq,
             age: c.env.t,
             string: class == ToneClass::String,
+            soft_source: tone_def(c.tone).osc.softens_at_source(),
+            drum: class.is_drum(),
         };
         let fenv = c.env.fenv.value;
         let mut v = voice_parts!(mono c);
@@ -286,7 +375,7 @@ impl VaSynth {
         let vg = if class == ToneClass::Timpani {
             Timpani::output_gain()
         } else {
-            vel_gain(c.vel)
+            vel_gain(c.vel, c.raw(param::VEL_AMP))
         };
         let g = final_gain(c.level * vg, c, &md) * fall_gain;
         [l * g, r * g]

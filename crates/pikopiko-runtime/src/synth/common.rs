@@ -12,7 +12,6 @@
 //! 約束：式（掛ける順）を変えると、すべてのチップの音がサンプル単位で変わる（各音源の音のハッシュが見張る）。
 
 #![forbid(unsafe_code)]
-#![allow(dead_code)]
 
 /// パン位置の範囲（0〜`PAN_MAX`、中央は `PAN_CENTER`）。実機にはない拡張（音源の外での振り分け）。
 pub const PAN_MAX: u8 = 16;
@@ -29,6 +28,8 @@ pub fn pan_gains(pos: u8) -> (f32, f32) {
 /// （[`Synth::next`](crate::Synth::next) の形）。`out` と `pans` の短い方の数だけ混ぜる。
 ///
 /// 1 つの値は `s × gain × 左右の音量` の順に掛ける（[`spread`] と同じ順。順を変えると丸めが変わる）。
+// チャンネルを混ぜるチップの音源（`mixing_chip`）を 1 つも入れないビルド（`buzzer`・`sfx` だけなど）では使わない
+#[cfg_attr(not(mixing_chip), allow(dead_code))]
 pub(crate) fn mix(out: &[f32], pans: impl IntoIterator<Item = u8>, gain: f32) -> [f32; 2] {
     let mut l = 0.0f32;
     let mut r = 0.0f32;
@@ -42,6 +43,8 @@ pub(crate) fn mix(out: &[f32], pans: impl IntoIterator<Item = u8>, gain: f32) ->
 
 /// [`mix`] と同じ値を、混ぜずにチャンネルごとに `dst` へ書く（[`Synth::next_tracks`](crate::Synth::next_tracks)
 /// の形）。`dst` の残りのチャンネルは書かない。
+// チャンネルを混ぜるチップの音源（`mixing_chip`）を 1 つも入れないビルド（`buzzer`・`sfx` だけなど）では使わない
+#[cfg_attr(not(mixing_chip), allow(dead_code))]
 pub(crate) fn spread(
     out: &[f32],
     pans: impl IntoIterator<Item = u8>,

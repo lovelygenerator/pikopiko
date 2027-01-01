@@ -1,3 +1,5 @@
+//! Mixers: the track mixer used by the synths, and the game mixer (`mixer` feature) for songs, clips, buses and fades.
+//!
 //! # ミキサー
 //!
 //! 音を混ぜる層。音を作る部分（音源）と混ぜる部分（ミキサー）を分け、ミキサーを音源によらず共通にする。
@@ -25,21 +27,21 @@
     allow(dead_code, unused_imports)
 )]
 
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 pub(crate) mod attach;
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd", feature = "mixer"))]
+#[cfg(any(track_mixer, feature = "mixer"))]
 pub(crate) mod dsp;
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 pub(crate) mod fx;
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd", feature = "mixer"))]
+#[cfg(any(track_mixer, feature = "mixer"))]
 pub(crate) mod limiter;
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd", feature = "mixer"))]
+#[cfg(any(track_mixer, feature = "mixer"))]
 pub(crate) mod pan;
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 pub(crate) mod param;
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 pub(crate) mod rrev;
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 mod track;
 
 /// 曲・録音を混ぜてゲーム全体の音にするミキサー（`mixer` 機能）。公開の型はこのモジュールから出し直す。
@@ -49,7 +51,7 @@ pub(crate) mod game;
 pub use game::*;
 
 /// トラックのミキサーのパラメータの説明の表（`locales/synths-mixer-<言語>.ftl`、キーは `mixer-param-<名前>`）。
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 pub(crate) mod text_table {
     use crate::text::{Catalog, Seg};
     include!(concat!(env!("OUT_DIR"), "/text-track-mixer.rs"));
@@ -58,7 +60,7 @@ pub(crate) mod text_table {
 /// トラックのミキサーのパラメータ `name` の説明を `lang` で（なければ英語、それもなければ空）。
 /// ミキサーのパラメータでない名前は空。音源の説明（[`crate::synth::SynthSpec::text`]）が、
 /// 音源の表にないときに引く。
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 pub(crate) fn param_text(name: &str, lang: &str) -> &'static str {
     // 音源と名前が重なるミキサーの値は、一覧に `mix.名前` で並ぶ（チップの音源の `mix.pan`）
     let name = name.strip_prefix("mix.").unwrap_or(name);
@@ -74,9 +76,9 @@ pub(crate) fn param_text(name: &str, lang: &str) -> &'static str {
 
 #[cfg(all(test, feature = "va"))]
 pub(crate) use track::TrackMixerReads;
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 pub(crate) use track::{Strip, TrackMixer};
 
 /// 決定的な数学関数（`libm`）。エフェクトと DSP の部品はこれだけを使う。
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd", feature = "mixer"))]
+#[cfg(any(track_mixer, feature = "mixer"))]
 pub(crate) use pikopiko_runtime::kit::m;

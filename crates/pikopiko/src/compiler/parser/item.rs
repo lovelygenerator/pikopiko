@@ -26,7 +26,7 @@ impl<'a> Parser<'a> {
                     len,
                     span: span.to(end),
                 };
-                Some(self.roll_suffix(note))
+                Some(self.note_suffix(note))
             }
             T::Rest => {
                 let (len, end) = self.length(span);
@@ -53,10 +53,7 @@ impl<'a> Parser<'a> {
                 })
             }
             T::L => {
-                if !matches!(
-                    self.peek_glued().map(|t| &t.t),
-                    Some(T::Num(_) | T::Percent)
-                ) {
+                if !self.length_follows() {
                     self.err(codes::NUMBER_REQUIRED, span, msg!("E0202-length"));
                     return None;
                 }
@@ -93,10 +90,7 @@ impl<'a> Parser<'a> {
                 {
                     let comma = *comma;
                     self.pos += 1;
-                    if !matches!(
-                        self.peek_glued().map(|t| &t.t),
-                        Some(T::Num(_) | T::Percent)
-                    ) {
+                    if !self.length_follows() {
                         self.err(codes::NUMBER_REQUIRED, comma, msg!("E0202-tempo-ramp"));
                         return None;
                     }
@@ -241,6 +235,7 @@ impl<'a> Parser<'a> {
             T::LBr => {
                 let (body, break_at) = self.parse_seq(Some(span));
                 let mut count = self.dialect.default_loop_count.unwrap_or(2);
+                let mut until = None;
                 // 閉じていない場合は parse_seq が報告済み
                 if let Some(Tok {
                     t: T::RBr,
@@ -248,9 +243,14 @@ impl<'a> Parser<'a> {
                     ..
                 }) = self.peek()
                 {
-                    {
-                        let rs = *rs;
-                        self.pos += 1;
+                    let rs = *rs;
+                    self.pos += 1;
+                    if let Some(colon) = self.until_colon() {
+                        until = self.until_bar(rs, colon);
+                        if until.is_some() {
+                            count = 0;
+                        }
+                    } else {
                         match self.number() {
                             Some((v, _)) if (1..=255).contains(&v) => count = v as u16,
                             Some((v, vs)) => self.diags.push(
@@ -277,23 +277,39 @@ impl<'a> Parser<'a> {
                     body,
                     break_at,
                     count,
+                    until,
                     span,
                 })
             }
             T::LCurly => Some(self.portamento(span)),
             T::Quote => {
                 let chord = self.chord(span);
-                Some(self.roll_suffix(chord))
+                Some(self.note_suffix(chord))
             }
             T::Colon => Some(self.stray_colon(span)),
+            T::OrnamentName(_) => {
+                self.err(codes::BAD_ORNAMENT, span, msg!("E0236-no-note"));
+                Some(Node::Error { span })
+            }
+            T::LParen => Some(self.grace(span)),
+            T::RParen => {
+                self.err(codes::BAD_ORNAMENT, span, msg!("E0236-unopened"));
+                Some(Node::Error { span })
+            }
+            T::Grace => Some(self.grace_length(span)),
             T::RCurly => {
                 self.err(codes::BAD_PORTAMENTO, span, msg!("E0225-unopened"));
                 Some(Node::Error { span })
             }
-            T::Macro(name) => Some(Node::MacroRef {
-                name: name.clone(),
-                span,
-            }),
+            T::Macro(name) => Some(self.macro_ref(name, span)),
+            T::BraceRef(name) => {
+                self.diags.push(not_a_param(name, span));
+                // 続く音長も同じ誤りなので読み飛ばす
+                if self.length_follows() {
+                    self.length(span);
+                }
+                Some(Node::Error { span })
+            }
             T::Param(name, value, word) => {
                 // `%名前=値,音長`：パラメータを時間で動かす
                 let mut ramp = None;
@@ -306,10 +322,7 @@ impl<'a> Parser<'a> {
                 {
                     let comma = *comma;
                     self.pos += 1;
-                    if !matches!(
-                        self.peek_glued().map(|t| &t.t),
-                        Some(T::Num(_) | T::Percent)
-                    ) {
+                    if !self.length_follows() {
                         self.err(codes::NUMBER_REQUIRED, comma, msg!("E0202-param-ramp"));
                         return None;
                     }

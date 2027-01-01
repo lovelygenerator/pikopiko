@@ -1,3 +1,5 @@
+//! Reports: describing songs with numbers and JSON (song info, diagnostics as JSON, tone measurement).
+//!
 //! # 報告（曲を数値と JSON で説明する）
 //!
 //! 耳で確かめられない利用者（生成AI、CLI のスクリプト、テスト）が、曲や検査の結果を

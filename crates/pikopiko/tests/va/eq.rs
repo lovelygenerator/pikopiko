@@ -2,13 +2,7 @@
 //! 周波数）が音を時間で動かすこと。周波数特性そのものは `fx/eq.rs` の単体テストが見張る。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{render, SR};
 
 /// 隣り合うサンプルの差の大きさと、音の大きさの比（高い音が多いほど大きい）。
 fn brightness(pcm: &[[f32; 2]], from: f32, to: f32) -> f32 {

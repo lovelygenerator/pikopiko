@@ -64,7 +64,7 @@ impl VaSynth {
                 for n in 0..2 {
                     if Mods::menv_used(ParamView::of::<ModMatrix>(&c.params), n) {
                         let rates =
-                            EnvRates::general(ParamView::of::<GeneralEnv>(&c.params), n, sr);
+                            c.memo.menv[n].general(ParamView::of::<GeneralEnv>(&c.params), n, sr);
                         c.menv[n].step(&rates, c.gate);
                     }
                 }
@@ -98,7 +98,7 @@ impl VaSynth {
                 // 録音のドラムはエンベロープを使わず、最後まで鳴らす（終わりは `sample_osc` が Idle にする）。
                 // チョークで止めるときだけ、合成のドラムと同じ速さで 0 へ向かう
                 if c.drum.choked {
-                    c.level -= c.level * dsp::coef(CHOKE_SECS, sr);
+                    c.level -= c.level * c.memo.choke.get(CHOKE_SECS, sr);
                     if c.level < 1e-4 {
                         c.stage = Stage::Idle;
                     }
@@ -122,10 +122,11 @@ impl VaSynth {
                     c.vel,
                     false,
                     sr,
+                    &mut c.memo.amp.decay,
                 );
                 // チョーク（`%choke`）で止めるときは、`decay` より速ければ約 10ms で 0 へ向かう
                 let k = if c.drum.choked {
-                    k.max(dsp::coef(CHOKE_SECS, sr))
+                    k.max(c.memo.choke.get(CHOKE_SECS, sr))
                 } else {
                     k
                 };
@@ -136,6 +137,9 @@ impl VaSynth {
             }
             _ => {
                 let string = c.class() == ToneClass::String;
+                // 鳴っている音に続けて弾くと、途中の大きさから立ち上がる。すぐ最大にすると段差になるので、
+                // 短い時間で上げる。無音からなら、アタックの鋭さを残すためすぐ最大にする
+                let min_attack = if c.level < 1e-3 { 0.0 } else { CHORD_FADE_SECS };
                 if amp_advance(
                     &mut c.stage,
                     &mut c.level,
@@ -143,7 +147,8 @@ impl VaSynth {
                     c.vel,
                     string,
                     sr,
-                    0.0,
+                    min_attack,
+                    &mut c.memo.amp,
                 ) {
                     c.clear_chord();
                 }
@@ -187,6 +192,8 @@ impl VaSynth {
 
     /// 和音の 2 音目から先を足す。発振器だけを足し、エンベロープ・フィルターは共有する。
     /// 足した音・外した音は `CHORD_FADE_SECS` かけて音量を動かし、音の数の平方根で割る。
+    // 毎サンプル呼ぶ内側の関数で、呼ぶ側が求めた値（音程の倍率・2 つ目の発振器・時間の刻み・左右の途中の値）を
+    // そのまま受け取る。1 つの構造体に包むと呼ぶたびに組み立てるだけなので、引数のまま渡す
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
     pub(super) fn add_chord(

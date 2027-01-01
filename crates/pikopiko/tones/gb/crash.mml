@@ -1,0 +1,7 @@
+; DMG の音色集：クラッシュ（#include "@gb/crash"）。トラック D のノイズ。離した後も響く（@env の / の後ろ）
+@env gb_crash = 15:2 14:2 / 13:2 12:3 11:4 10:5 9:6 8:7 7:8 6:9 5:10 4:11 3:12 2:14 1:16
+$gb_crash = @0 %noise_width=0 %noise_shift=1 %noise_div=1 @env gb_crash @vib off @arp off @detune off
+@env gb_dark_crash = 15:2 14:3 / 13:3 12:4 11:6 10:8 9:10 8:12 7:14 6:16 5:18 4:20 3:22 2:24 1:28
+$gb_dark_crash = @0 %noise_width=0 %noise_shift=3 %noise_div=2 @env gb_dark_crash @vib off @arp off @detune off
+@env gb_splash = 15 13 / 11:3 9:5 7:6 5:8 3:9 2:10 1:12
+$gb_splash = @0 %noise_width=0 %noise_shift=1 %noise_div=1 @env gb_splash @vib off @arp off @detune off

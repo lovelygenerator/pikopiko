@@ -1,0 +1,10 @@
+; 2A03 の音色集：キック（#include "@apu/kick"）。トラック C の三角波の高さを急に落とす
+@env apu_kick = 15:6 0
+@arp apu_kick = 36 24 15 9 5 2 0
+$apu_kick = @0 @env apu_kick @vib off @arp apu_kick @detune off
+@env apu_short_kick = 15:4 0
+@arp apu_short_kick = 48 24 8 0
+$apu_short_kick = @0 @env apu_short_kick @vib off @arp apu_short_kick @detune off
+@env apu_long_kick = 15:9 0
+@arp apu_long_kick = 30 18 10 5 2 0
+$apu_long_kick = @0 @env apu_long_kick @vib off @arp apu_long_kick @detune off

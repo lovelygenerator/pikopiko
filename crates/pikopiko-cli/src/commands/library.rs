@@ -16,9 +16,39 @@ fn self_file(want: Option<&str>, file: &str) -> bool {
     want.is_some_and(|f| !file.ends_with(&format!("/{f}")))
 }
 
-/// 音色集の音色を一覧にする。`library` は `@va`・`va`（音源）か `@va/bass`（ファイル）で絞る。
+/// 楽器 `query` の音色を組み込みの音色集から探す（どの音源でもよい）。`(音源の名前, 音色の名前)` で返す。
+/// 1 つも見つからなければ、使える楽器の名前（表示の言語の名前つき）を並べた誤り。
+fn instrument_tones(query: &str) -> Result<Vec<(&'static str, &'static str)>, String> {
+    use pikopiko::synth::tones;
+    let found: Vec<_> = pikopiko::synth::all()
+        .iter()
+        .flat_map(|s| tones::by_instrument(s, query))
+        .map(|t| (t.synth, t.name))
+        .collect();
+    if !found.is_empty() {
+        return Ok(found);
+    }
+    let tr = i18n();
+    let names: Vec<String> = pikopiko::synth::all()
+        .iter()
+        .flat_map(|s| {
+            tones::instruments(s)
+                .into_iter()
+                .map(move |i| (i, s.instrument_label(i, tr.lang())))
+        })
+        .map(|(id, label)| format!("{id} [{label}]"))
+        .collect();
+    Err(ta(
+        "cli-err-unknown-instrument",
+        &[("name", query.into()), ("names", names.join(", ").into())],
+    ))
+}
+
+/// 音色集の音色を一覧にする。`library` は `@va`・`va`（音源）か `@va/bass`（ファイル）で、`instrument` は
+/// 楽器の名前で絞る（楽器を持つのは組み込みの音色集だけなので、絞ると利用者の音色集は出さない）。
 pub(crate) fn library(
     library: Option<&str>,
+    instrument: Option<&str>,
     json: bool,
     user: &[pikopiko::synth::tones::user::UserLibrary],
 ) -> Result<(), String> {
@@ -34,6 +64,7 @@ pub(crate) fn library(
         },
         None => (None, None),
     };
+    let of_instrument = instrument.map(instrument_tones).transpose()?;
     let mut found = Vec::new();
     for c in list.iter().filter(|c| !c.library.is_empty()) {
         if synth.is_some_and(|s| s != c.name && !c.aliases.contains(&s)) {
@@ -43,13 +74,19 @@ pub(crate) fn library(
             if file.is_some_and(|f| t.file != format!("@{}/{f}", c.name)) {
                 continue;
             }
+            if of_instrument
+                .as_ref()
+                .is_some_and(|l| !l.contains(&(c.name, t.name)))
+            {
+                continue;
+            }
             found.push(t);
         }
     }
     // 利用者の音色集（`--tones`）。説明は種類の説明（表示の言語、なければ英語）。形は組み込みと同じ
     let lang = tr.lang();
     let mut mine: Vec<(String, String, String, String)> = Vec::new();
-    for lib in user {
+    for lib in user.iter().filter(|_| instrument.is_none()) {
         if synth.is_some_and(|s| s != lib.name) {
             continue;
         }
@@ -113,7 +150,11 @@ pub(crate) fn library(
             println!("#include \"{}\"", t.file);
             last = t.file.clone();
         }
-        println!("  [{}] ${}: {}", t.kind, t.name, t.description);
+        let group = match t.instrument {
+            Some(i) => format!("{}/{i}", t.kind),
+            None => t.kind.to_string(),
+        };
+        println!("  [{group}] ${}: {}", t.name, t.description);
     }
     if !mine.is_empty() {
         if !found.is_empty() {

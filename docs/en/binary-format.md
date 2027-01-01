@@ -176,9 +176,13 @@ patch 1: ...
 ```text
 rate (u16, Hz, 8000–32000)
 number of recordings (u8, 0–8)
-per recording: slot (u8, 0–7) root key (u8, MIDI note number) length (u16, samples, at least 1)
-  loop start (u16) loop length (u16, 0 = no loop; start + length ≤ length) data (signed 8 bits × length)
+per recording: slot (u8, 0–7; plus 128 for an ADPCM recording) root key (u8, MIDI note number) length (u16, samples, at least 1)
+  loop start (u16) loop length (u16, 0 = no loop; start + length ≤ length)
+  for ADPCM: start predictor (i16) start step index (u8, 0–88) loop-start predictor (i16) loop-start step index (u8, 0–88)
+  data (PCM: signed 8 bits × length; ADPCM: 4 bits × length, two per byte, low 4 bits first)
 ```
+
+- ADPCM (`#synth pcm format=adpcm`) is the common IMA method (an 89-step table) and decodes to 16-bit values. Decoding starts from the written state (predictor and step index) at the head of the recording and at the loop start. A table without ADPCM recordings has the same bytes as before ADPCM was added.
 
 - The data is made by the same conversion as the PC `Player` (mono, DC removed, rate changed, rounded to 8 bits). `Sequencer::pcm_bank_of(synth number)` returns the table (`pcm_bank()` returns the first one), and it can be lent to `PcmSynth::new` without copying (with the binary in flash, no RAM is used). The total size is `Sequencer::header().pcm_bank` (bytes).
 - Each recording table is at most 1 MB (1048576 bytes). Data with a different shape, a length that does not match, a rate or slot out of range, the same slot twice, a loop outside the recording, two blocks for the same synth, or a synth number outside the assignment table is refused with `DecodeError::Header`.
@@ -271,7 +275,7 @@ The same procedure as `pikopiko::Player`; for each frame:
 1. If paused, do nothing and output silence (`step` is `false`). On the first call, `reset` the synth.
 2. If waiting for a move (seek or a jump to a marker), move (see "Moves" below).
 3. Run the commands up to the current time, from track 0 in order. If the tempo (× the tempo scale) changed, call `Synth::set_tempo`. Queue the markers, beats and bars that were passed as notices.
-4. If the time reached the song's length: if a jump at the end of the song is waiting, move there; if playing in a loop, return by the procedure of 4.2 (notice `Looped`); otherwise stop the sound of all channels and finish (notice `Finished`).
+4. If the time reached the song's length: if a jump at the end of the song is waiting, move there; if playing in a loop, return by the procedure of 4.2 (notice `Looped`); otherwise stop the sound of all channels; if the synth has a tail (`Synth::tail_frames`, such as a sound effect that has not finished), skip 5, 6 and 8 during it and play it with `Synth::next` alone, and finish on the frame that ends the tail (notice `Finished`; without a tail, finish on the frame of the song's end, which is silent). During the tail `is_finished` is `false`, and a move, `stop` or `restart` ends the tail.
 5. Advance each track's volume envelope by one sample (call `Synth::set_volume` when a step changes, and `Synth::note_off` when a release ends).
 6. Advance each track's pitch effects by one sample (call `Synth::set_pitch` when the offset changes).
 7. Make one frame with `Synth::next`, multiply by the volume and clamp to ±1.0.

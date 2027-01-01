@@ -2,3 +2,4 @@
 $coin = @0
 $coin_double = @0 %arp=60 %arp_time=8 %decay=34
 $item_get = @0 %wave=4 %freq=79 %arp=55 %arp_time=7 %punch=20 %decay=40 %vol=70
+$heart = @0 %wave=4 %freq=72 %arp=60 %arp_time=5 %sustain=8 %decay=30

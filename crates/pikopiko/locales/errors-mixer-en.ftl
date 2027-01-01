@@ -2,6 +2,7 @@
 # (pikopiko-textgen); `Display` prints this English text. Keep the keys the same in every language.
 
 err-output-no-device = No audio output device found
+err-output-device-not-found = No audio output device named { $name }
 err-output-format = Unsupported sample format: { $format }
 err-output-backend = Audio output error: { $error }
 err-output-device-busy = The audio output device is busy (another application may be using it)

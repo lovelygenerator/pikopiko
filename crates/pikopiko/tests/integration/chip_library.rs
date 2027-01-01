@@ -11,12 +11,31 @@ use pikopiko::report::tone;
 use pikopiko::synth::tones as library;
 use pikopiko::synth::{SynthSpec, AY_3_8912, BASIC, BUZZER};
 
-/// 音色集を持つチップの音源（`fm4` は機能があるときだけ）。
+/// 音色集を持つチップの音源（`fm4`・`sn76489`・`2a03`・`dmg`・`scc`・`pcm` は機能があるときだけ）。
 fn chips() -> Vec<&'static SynthSpec> {
     #[allow(unused_mut)]
     let mut v: Vec<&'static SynthSpec> = vec![&BASIC, &AY_3_8912, &BUZZER];
     #[cfg(feature = "fm4")]
     v.push(&pikopiko::synth::fm4::FM4);
+    v.extend(sectioned());
+    v
+}
+
+/// 取扱説明書の自分の節（`## SN76489` など）に音色集を書く音源。
+#[allow(clippy::vec_init_then_push)] // 機能で入る音源だけを足す
+fn sectioned() -> Vec<&'static SynthSpec> {
+    #[allow(unused_mut)]
+    let mut v: Vec<&'static SynthSpec> = Vec::new();
+    #[cfg(feature = "sn76489")]
+    v.push(&pikopiko::synth::sn76489::SN76489);
+    #[cfg(feature = "apu2a03")]
+    v.push(&pikopiko::synth::apu2a03::APU_2A03);
+    #[cfg(feature = "scc")]
+    v.push(&pikopiko::synth::scc::SCC);
+    #[cfg(feature = "dmg")]
+    v.push(&pikopiko::synth::dmg::DMG);
+    #[cfg(feature = "pcm")]
+    v.push(&pikopiko::synth::pcm::PCM);
     v
 }
 
@@ -32,8 +51,12 @@ fn chip_library_files_compile_and_names_are_unique() {
         assert_eq!(names.len(), n, "{}: 名前が重なっている", spec.name);
         // まとめて読むファイルで全部読め、警告も出ない
         let all = tones[0].include_line().replace(tones[0].file, "all");
-        let calls: String = tones.iter().map(|t| format!(" ${} c", t.name)).collect();
-        let src = format!("#synth {}\n{all}\nA t120 o4 l16{calls}\n", spec.name);
+        // 音色は決まったトラック（ノイズはトラック D など）で鳴らす
+        let calls: String = tones
+            .iter()
+            .map(|t| format!("{} t120 o4 l16 ${} c\n", t.track, t.name))
+            .collect();
+        let src = format!("#synth {}\n{all}\n{calls}", spec.name);
         let (song, d) = pikopiko::synth::compile(&src);
         assert!(song.is_some() && d.is_empty(), "{}: {d:?}", spec.name);
         for t in &tones {
@@ -103,8 +126,13 @@ fn user_guide_lists_the_chip_libraries() {
     let guide = include_str!("../../../../docs/guide/05-synths.md");
     let ch =
         &guide[guide.find("### 音色集").unwrap()..guide.find("## AY-3-8912 / YM2149").unwrap()];
-    // `fm4` の音色集は「FM4」の節に書く（`tests/fm4.rs` が見張る）
-    for spec in chips().into_iter().filter(|s| s.name != "fm4") {
+    // `fm4` の音色集は「FM4」の節に書く（`tests/fm4.rs` が見張る）。`sn76489` などは自分の節
+    // （`user_guide_lists_the_chip_libraries_in_their_sections`）
+    let own: Vec<&str> = sectioned().iter().map(|s| s.name).collect();
+    for spec in chips()
+        .into_iter()
+        .filter(|s| s.name != "fm4" && !own.contains(&s.name))
+    {
         let prefix = match spec.name {
             "basic" => "basic",
             "buzzer" => "buzzer",
@@ -126,6 +154,80 @@ fn user_guide_lists_the_chip_libraries() {
     let src = &ch[start..start + ch[start..].find("```").unwrap()];
     let (song, d) = pikopiko::synth::compile(src);
     assert!(song.is_some() && d.is_empty(), "{d:?}");
+}
+
+/// `sn76489`・`2a03`・`scc`・`dmg`・`pcm` の音色集は、取扱説明書（日本語版・英語版）のその音源の節に、
+/// ファイル・音色・鳴らすトラックを全部載せ、例は誤りも警告もなく通る。
+#[test]
+fn user_guide_lists_the_chip_libraries_in_their_sections() {
+    let guides = [
+        include_str!("../../../../docs/guide/05-synths.md"),
+        include_str!("../../../../docs/en/guide/05-synths.md"),
+    ];
+    for spec in sectioned() {
+        let prefix = spec.library_prefix();
+        for guide in guides {
+            let head = format!("`#include \"@{prefix}/…\"`");
+            let at = guide.find(&head).unwrap_or_else(|| panic!("{}", spec.name));
+            let ch = &guide[at..at + guide[at..].find("\n## ").unwrap()];
+            for f in spec.tone_files {
+                assert!(
+                    ch.contains(&format!("`@{prefix}/{}`", f.name)),
+                    "{}",
+                    f.name
+                );
+            }
+            for t in library::tones(spec) {
+                assert!(ch.contains(&format!("`{}`", t.name)), "{}", t.name);
+                // 表の行に、鳴らすトラックが書いてある（トラック A 以外）
+                if t.track != 'A' {
+                    let row = ch
+                        .lines()
+                        .find(|l| l.starts_with(&format!("| `@{prefix}/{}`", t.file)))
+                        .unwrap();
+                    assert!(row.contains(&format!("| {} |", t.track)), "{row}");
+                }
+            }
+            let start = ch.find("```text\n").unwrap() + 8;
+            let src = &ch[start..start + ch[start..].find("```").unwrap()];
+            let (song, d) = pikopiko::synth::compile(src);
+            assert!(song.is_some() && d.is_empty(), "{}: {d:?}", spec.name);
+        }
+    }
+}
+
+/// 音色集の音色を名前だけで測ると、その音色のトラックと高さで鳴らす（`sn76489` のドラムはトラック D）。
+#[cfg(feature = "sn76489")]
+#[test]
+fn library_tone_measured_by_name_plays_on_its_track() {
+    let spec = &pikopiko::synth::sn76489::SN76489;
+    let mml = library::audition_mml_for(spec, tone::Category::Hat, "$psg_hat");
+    assert!(mml.contains("\nD t120 $tone"), "{mml}");
+    let mml = library::audition_mml_for(spec, tone::Category::Bass, "$psg_bass");
+    assert!(mml.contains("\nA t120 k12 $tone"), "{mml}");
+    // 曲の中で定義した音色は既定（トラック A）
+    let mml = library::audition_mml_for(spec, tone::Category::Hat, "$psg_hat = @0\n$psg_hat");
+    assert!(mml.contains("\nA t120 $tone"), "{mml}");
+}
+
+/// 使う側が選んだトラックと高さで測れる（音色集にない音色をトラック D のノイズで測るため）。
+#[test]
+fn audition_on_a_chosen_track_and_octave() {
+    use tone::AuditionOptions;
+    assert_eq!(AuditionOptions::track_from_name("d"), Some('D'));
+    assert_eq!(AuditionOptions::track_from_name(" B "), Some('B'));
+    for bad in ["", "AB", "7", "あ"] {
+        assert_eq!(AuditionOptions::track_from_name(bad), None, "{bad}");
+    }
+    let opts = AuditionOptions::default().with_track('D').with_octave(-1);
+    let mml = library::audition_mml_for_with(&BASIC, tone::Category::Hat, "$noise_hat", &opts);
+    assert!(mml.contains("#include \"@basic/hat\""), "{mml}");
+    assert!(mml.contains("\nD t120 k-12 $tone"), "{mml}");
+    // 倍音の基音も同じだけずらす
+    assert_eq!(
+        opts.fundamental_hz(tone::Category::Lead),
+        tone::Category::Lead.fundamental_hz().map(|hz| hz / 2.0)
+    );
 }
 
 /// 音色集の音色は名前だけで測れる（読み込みの行を足す）。手本の数値を見るため。

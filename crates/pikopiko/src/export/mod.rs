@@ -1,3 +1,5 @@
+//! Export: songs to other forms (the event-stream binary for microcontrollers, WAV).
+//!
 //! # 書き出し（曲 → 別の形）
 //!
 //! 曲（[`Song`](crate::Song)）や作った音を、ほかの場所で使う形にする部品をまとめる。

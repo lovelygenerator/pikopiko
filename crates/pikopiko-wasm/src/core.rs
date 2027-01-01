@@ -52,8 +52,11 @@ pub struct Compiled {
     pub song: Option<Song>,
 }
 
-/// MML を翻訳する。診断は言語に合わせた JSON（`{ "diagnostics": […], "errors": n, … }`）。
-pub fn compile(src: &str, options: &Options) -> Result<Compiled, String> {
+/// オプションから翻訳の設定を作って `f` に渡す（読み込む定義の表を `f` の間だけ持つため）。
+fn with_compile_options<T>(
+    options: &Options,
+    f: impl FnOnce(&CompileOptions<'_>) -> T,
+) -> Result<T, String> {
     let dialect = match options.dialect.as_deref() {
         None => Dialect::PIKOPIKO,
         Some(n) => Dialect::builtin(n).ok_or_else(|| format!("unknown dialect: {n}"))?,
@@ -69,12 +72,110 @@ pub fn compile(src: &str, options: &Options) -> Result<Compiled, String> {
         .with_dialect(dialect)
         .with_synths(pikopiko::synth::all())
         .with_include(Some(&sources));
-    let (song, diags) = pikopiko::compile_with(src, &opts);
+    Ok(f(&opts))
+}
+
+/// MML を翻訳する。診断は言語に合わせた JSON（`{ "diagnostics": […], "errors": n, … }`）。
+pub fn compile(src: &str, options: &Options) -> Result<Compiled, String> {
+    let (song, diags) = with_compile_options(options, |opts| pikopiko::compile_with(src, opts))?;
     let lang = pikopiko::lang::resolve(options.lang.as_deref().unwrap_or("en"));
     let report = CheckReport::new(diags).in_lang(lang);
     Ok(Compiled {
         diagnostics_json: serde_json::to_string(&report).map_err(|e| e.to_string())?,
         song,
+    })
+}
+
+/// 曲の音符の一覧（`pikopiko::composer::edit::notes`）の JSON の配列。テキストに誤りがあれば空の配列。
+///
+/// 各要素は `{"track":0,"track_name":"A","tick":0,"ticks":2520,"key":60,"span":{…},"editable":true}`
+/// （`tick`・`ticks` は内部の tick。`span` は [`edit_note`] にそのまま渡す）。
+pub fn notes_json(src: &str, options: &Options) -> Result<String, String> {
+    let notes = with_compile_options(options, |opts| pikopiko::composer::edit::notes(src, opts))?;
+    serde_json::to_string(&notes).map_err(|e| e.to_string())
+}
+
+/// 音符 1 つの書き換えの指示（[`edit_note`] の JSON）。
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
+pub enum NoteOp {
+    /// `{"op":"length","span":{…},"ticks":5040}`：長さを変える。
+    Length { span: pikopiko::Span, ticks: u64 },
+    /// `{"op":"delete","span":{…}}`：休符にする。
+    Delete { span: pikopiko::Span },
+    /// `{"op":"pitch","span":{…},"key":64}`：高さだけを変える（長さと時刻はそのまま）。
+    Pitch { span: pikopiko::Span, key: u8 },
+    /// `{"op":"insert","track":"A","tick":0,"key":60,"ticks":5040}`：休符を割って置く。
+    Insert {
+        track: String,
+        tick: u64,
+        key: u8,
+        ticks: u64,
+    },
+}
+
+/// 音符 1 つを書き換えた新しいテキストを返す（`pikopiko::composer::edit` の `set_note_length`・`set_note_pitch`・
+/// `delete_note`・`insert_note`。後ろをずらさない）。`op` は [`NoteOp`] の JSON。断った理由は `options.lang` の言語の文。
+pub fn edit_note(src: &str, op: &str, options: &Options) -> Result<String, String> {
+    use pikopiko::composer::edit;
+    let op: NoteOp = serde_json::from_str(op).map_err(|e| e.to_string())?;
+    let lang = pikopiko::lang::resolve(options.lang.as_deref().unwrap_or("en"));
+    with_compile_options(options, |opts| match op {
+        NoteOp::Length { span, ticks } => edit::set_note_length(src, span, ticks, opts),
+        NoteOp::Delete { span } => edit::delete_note(src, span, opts),
+        NoteOp::Pitch { span, key } => edit::set_note_pitch(src, span, key, opts),
+        NoteOp::Insert {
+            track,
+            tick,
+            key,
+            ticks,
+        } => edit::insert_note(src, &track, tick, key, ticks, opts),
+    })?
+    .map_err(|e| pikopiko::text::InLang(&e, lang).to_string())
+}
+
+/// 色付けの字句（`pikopiko::language::tokens`）の JSON の配列。各要素は
+/// `{"kind":"note","bytes":{"start":0,"end":1},"span":{…}}`（`bytes` は UTF-8 のバイト位置）。
+pub fn tokens_json(src: &str) -> String {
+    serde_json::to_string(&pikopiko::language::tokens(src)).unwrap_or_else(|_| "[]".into())
+}
+
+/// 音色の置き場所と今の音色（`pikopiko::composer::edit::timbres`）の JSON の配列。各要素は
+/// `{"target":{"track":"A"},"tone":0,"params":[["duty",50]],"macros":["lead"]}`。
+pub fn timbres_json(src: &str, options: &Options) -> Result<String, String> {
+    let t = with_compile_options(options, |opts| pikopiko::composer::edit::timbres(src, opts))?;
+    serde_json::to_string(&t).map_err(|e| e.to_string())
+}
+
+/// 置き場所 `target`（JSON。`{"track":"A"}`・`{"macro":"lead"}`）の `%名前=値` を `changes`（JSON のオブジェクト
+/// `{"duty":25}`）の値にした新しいテキスト（`pikopiko::composer::edit::set_timbre_params`）。本文の他の行は変えない。
+/// 置き場所がない・結果に誤りがあるときは、`options.lang` の言語の診断の文（改行でつなぐ）の誤り。
+pub fn set_timbre_params(
+    src: &str,
+    target: &str,
+    changes: &str,
+    options: &Options,
+) -> Result<String, String> {
+    let target: pikopiko::composer::edit::TimbreTarget =
+        serde_json::from_str(target).map_err(|e| e.to_string())?;
+    let changes: BTreeMap<String, u32> =
+        serde_json::from_str(changes).map_err(|e| e.to_string())?;
+    let list: Vec<(&str, u32)> = changes.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    let lang = pikopiko::lang::resolve(options.lang.as_deref().unwrap_or("en"));
+    with_compile_options(options, |opts| {
+        pikopiko::composer::edit::set_timbre_params(src, &target, &list, opts)
+    })?
+    .map_err(|diags| {
+        if diags.is_empty() {
+            "timbre target not found".to_string()
+        } else {
+            diags
+                .iter()
+                .map(|d| d.message_in(lang))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
     })
 }
 
@@ -111,15 +212,9 @@ impl CorePlayer {
     /// 左右のバッファを埋める（長さの短い方まで）。リアルタイム安全：ブロックが今までより大きいとき
     /// だけ作業用の配列を広げる。
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
-        let n = left.len().min(right.len());
-        if self.scratch.len() < n {
-            self.scratch.resize(n, [0.0; 2]);
-        }
-        self.player.render(&mut self.scratch[..n]);
-        for (i, f) in self.scratch[..n].iter().enumerate() {
-            left[i] = f[0];
-            right[i] = f[1];
-        }
+        let frames = scratch(&mut self.scratch, left.len().min(right.len()));
+        self.player.render(frames);
+        split(frames, left, right);
     }
 
     /// 命令を送る。名前と 2 つの数で指定する（JS から送りやすい形）。分からない名前・範囲の外は `false`。
@@ -267,9 +362,10 @@ impl CoreSequencer {
             .map_err(|e| pikopiko::text::InLang(&e, lang).to_string())?;
         let header = *seq.header();
         let name = if synth.is_empty() {
+            use pikopiko::runtime::binary::synth_id;
             match header.synth {
-                1 => "ay-3-8912",
-                2 => "ym2149",
+                synth_id::AY_3_8912 => "ay-3-8912",
+                synth_id::YM2149 => "ym2149",
                 _ => "basic",
             }
         } else {
@@ -295,32 +391,23 @@ impl CoreSequencer {
     /// 左右のバッファを埋める（長さの短い方まで）。
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let n = left.len().min(right.len());
-        if self.scratch.len() < n {
-            self.scratch.resize(n, [0.0; 2]);
-        }
-        let out = &mut self.scratch[..n];
-        match self.seq.take().and_then(|s| s.bind(&self.data)) {
-            Some(mut seq) => {
-                seq.render(self.synth.as_mut(), out);
-                self.seq = Some(seq.unbind());
-            }
-            None => out.fill([0.0; 2]),
-        }
-        for (i, f) in self.scratch[..n].iter().enumerate() {
-            left[i] = f[0];
-            right[i] = f[1];
-        }
+        split(self.render_frames(n), left, right);
     }
 
     /// 左右を交互に並べたバッファ（`[l, r, l, r, …]`）を埋める。C の口（`pikopiko-ffi`）が使う。
     /// 長さは偶数に切り捨てる（最後の半端な 1 つは触らない）。確保しない（作業用の配列は
     /// [`CoreSequencer::render`] と同じで、ブロックが今までより大きいときだけ広げる）。
     pub fn render_interleaved(&mut self, out: &mut [f32]) {
-        let n = out.len() / 2;
-        if self.scratch.len() < n {
-            self.scratch.resize(n, [0.0; 2]);
+        let frames = self.render_frames(out.len() / 2);
+        for (pair, f) in out.chunks_exact_mut(2).zip(frames) {
+            pair.copy_from_slice(f);
         }
-        let frames = &mut self.scratch[..n];
+    }
+
+    /// `n` フレームを作業用の配列に書き出して返す（[`render`](Self::render)・[`render_interleaved`](Self::render_interleaved)
+    /// が共有する）。曲データを付けられなければ無音。
+    fn render_frames(&mut self, n: usize) -> &[[f32; 2]] {
+        let frames = scratch(&mut self.scratch, n);
         match self.seq.take().and_then(|s| s.bind(&self.data)) {
             Some(mut seq) => {
                 seq.render(self.synth.as_mut(), frames);
@@ -328,10 +415,7 @@ impl CoreSequencer {
             }
             None => frames.fill([0.0; 2]),
         }
-        for (i, f) in frames.iter().enumerate() {
-            out[2 * i] = f[0];
-            out[2 * i + 1] = f[1];
-        }
+        frames
     }
 
     /// 命令を送る（[`CorePlayer::command`] と同じ名前の表）。分からない名前・範囲の外は `false`。
@@ -427,6 +511,22 @@ impl CoreSequencer {
     /// 曲が終わったか。
     pub fn is_finished(&self) -> bool {
         self.seq.as_ref().is_none_or(|s| s.is_finished())
+    }
+}
+
+/// 作業用の配列の頭 `n` フレーム。足りなければ広げる（ブロックが今までより大きいときだけ確保する）。
+fn scratch(buf: &mut Vec<[f32; 2]>, n: usize) -> &mut [[f32; 2]] {
+    if buf.len() < n {
+        buf.resize(n, [0.0; 2]);
+    }
+    &mut buf[..n]
+}
+
+/// 左右の組の並びを、左と右のバッファに分けて書く（AudioWorklet の形）。
+fn split(frames: &[[f32; 2]], left: &mut [f32], right: &mut [f32]) {
+    for ((f, l), r) in frames.iter().zip(left).zip(right) {
+        *l = f[0];
+        *r = f[1];
     }
 }
 

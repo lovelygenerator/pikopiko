@@ -5,9 +5,9 @@
 
 use std::sync::Arc;
 
+use super::util::SR;
 use pikopiko::compiler::diagnostic::Diagnostic;
 
-const SR: u32 = 48_000;
 const FRAMES: usize = 24_000;
 
 fn compile(src: &str) -> (Option<pikopiko::Song>, Vec<Diagnostic>) {

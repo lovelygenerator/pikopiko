@@ -2,3 +2,4 @@
 $hit = @4
 $hit_noise = @4 %wave=3 %freq=70 %slide=60 %decay=18 %hpf=20
 $hit_heavy = @4 %wave=3 %freq=40 %slide=40 %decay=30 %sustain=20 %lpf=70
+$hit_soft = @4 %wave=0 %freq=55 %slide=70 %decay=12 %lpf=80

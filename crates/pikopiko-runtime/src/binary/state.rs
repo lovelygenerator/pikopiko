@@ -128,6 +128,8 @@ pub(super) struct Extra {
     /// 再生範囲（tick。`Sequencer::set_range`）。終わりは `None` なら曲の終わり。
     pub(super) range_start: u64,
     pub(super) range_end: Option<u64>,
+    /// 曲の終わりの後に、音源の余韻（`Synth::tail_frames`）として鳴らす残りのフレーム数。0 なら余韻を鳴らしていない。
+    pub(super) tail_left: u32,
     pub(super) notices: NoticeQueue<NOTICE_CAPACITY>,
 }
 
@@ -146,6 +148,7 @@ impl Extra {
         fold_reported: false,
         range_start: 0,
         range_end: None,
+        tail_left: 0,
         notices: NoticeQueue::NEW,
     };
 }

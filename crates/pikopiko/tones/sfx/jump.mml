@@ -2,3 +2,4 @@
 $jump = @5
 $jump_high = @5 %freq=58 %slide=152 %sustain=18 %decay=26 %vib_depth=3 %vib_speed=20
 $jump_low = @5 %freq=30 %slide=120 %sustain=22 %decay=30
+$jump_double = @5 %freq=48 %slide=140 %arp=60 %arp_time=6 %sustain=14 %decay=24

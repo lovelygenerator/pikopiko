@@ -27,7 +27,24 @@ use super::*;
 
 /// 層のトラックにも写す、演奏のパラメータ（音色ではなく、弾き方を決めるもの）。
 /// 音源にない名前は無視する。
-const PERFORMANCE_PARAMS: &[&str] = &["expr", "humanize", "macro1", "macro2", "macro3"];
+///
+/// ダンパーペダル `pedal` も弾き方なので写す。本物の楽器のダンパーは 1 つの鍵盤の全部の弦に同時に効くので、
+/// 弦を層で重ねた音色（ハンマーダルシマーなど）でも、親に `%pedal=0` と書いた所で層の響きも一緒に止まるようにする。
+/// 層の定義に書いた `pedal` は層を選んだ所で効き、親が同じ tick 以降に書いた値がそれを上書きする。
+///
+/// 音色全体の明るさ `tone_bright` と長さ `tone_len` も写す。どちらも「重ねた全部をまとめた 1 つの音色」に効く約束なので、
+/// 親だけに効くと、親が丸くなった分だけ層の明るい音が目立って、逆に明るく聞こえる。
+const PERFORMANCE_PARAMS: &[&str] = &[
+    "expr",
+    "humanize",
+    "hum_time",
+    "macro1",
+    "macro2",
+    "macro3",
+    "pedal",
+    "tone_bright",
+    "tone_len",
+];
 
 /// 層を受け持つ音源のパラメータの名前（親のトラックの番号 + 1）。
 pub(super) const LAYER_OF: &str = "lay_of";
@@ -204,43 +221,59 @@ pub(super) fn apply_layers<'s>(
         let parent_name = names
             .get(parent as usize)
             .cloned()
-            .unwrap_or_else(|| char::from(b'A' + parent).to_string());
+            .unwrap_or_else(|| track_letter(parent).to_string());
         names.push(layer_track_name(&parent_name, slot));
         let mut my_sels: Vec<&LayerSel> = sels
             .iter()
             .filter(|s| s.track == parent && s.slot == slot)
             .collect();
         my_sels.sort_by_key(|s| s.tick);
-        copy_track(
-            events,
-            &mut added,
+        let track = LayerTrack {
             parent,
             hidden,
-            lay_of as u16,
-            &my_sels,
-            timbres,
-            &perf,
+            lay_of: lay_of as u16,
+            sels: &my_sels,
+            perf: &perf,
             spec,
-        );
+        };
+        copy_track(events, &mut added, &track, timbres);
     }
     events.extend(added);
     // 同じ tick・同じ種類の並びでは、親（前から並んでいる）が層（後ろに足した）より先になる
     events.sort_by_key(|e| (e.tick, rank(&e.kind)));
 }
 
-/// 1 本の隠れたトラックのイベントを作る。
-#[allow(clippy::too_many_arguments)]
+/// 作る 1 本の隠れたトラック（親のトラックと層の番号の組 1 つ分）。
+struct LayerTrack<'x> {
+    /// 親のトラックの番号。
+    parent: u8,
+    /// 隠れたトラックの番号（曲のトラックの後ろ）。
+    hidden: u8,
+    /// 音源のパラメータ `lay_of`（どのトラックの層か）の番号。
+    lay_of: u16,
+    /// この層を選んだ所（tick の順）。
+    sels: &'x [&'x LayerSel],
+    /// 親から写す演奏のパラメータ（`PERFORMANCE_PARAMS` のうち音源が持つもの）の番号。
+    perf: &'x [u16],
+    /// 親のトラックの音源。
+    spec: &'x SynthSpec,
+}
+
+/// 1 本の隠れたトラックのイベントを作る（`events` は時刻順の曲のイベント。作ったものは `out` に足す）。
 fn copy_track(
     events: &[Event],
     out: &mut Vec<Event>,
-    parent: u8,
-    hidden: u8,
-    lay_of: u16,
-    sels: &[&LayerSel],
+    track: &LayerTrack<'_>,
     timbres: &[Option<LayerTimbre>],
-    perf: &[u16],
-    spec: &SynthSpec,
 ) {
+    let &LayerTrack {
+        parent,
+        hidden,
+        lay_of,
+        sels,
+        perf,
+        spec,
+    } = track;
     let first_span = sels.first().map(|s| s.span).unwrap_or_default();
     out.push(Event {
         tick: 0,

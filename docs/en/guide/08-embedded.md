@@ -5,13 +5,13 @@ For the use "parse on the PC, and the runtime only plays", a song can be convert
 | Where | Crate used | Contents |
 | --- | --- | --- |
 | PC (at build time) | `pikopiko` | MML → `Song` → binary (`pikopiko::export::binary::encode`) |
-| Runtime | `pikopiko-runtime` | `Sequencer`, which plays the binary; the `Synth` trait; the synths `synth::ay` (AY-3-8912 / YM2149, the `ay` feature), `synth::buzzer` (the `buzzer` feature), `synth::sn76489` (TI SN76489, the `sn76489` feature), `synth::apu2a03` (the Famicom APU, the `apu2a03` feature), `synth::scc` (Konami SCC, the `scc` feature), `synth::dmg` (the Game Boy APU, the `dmg` feature) and `synth::sfx` (the sound-effect synthesis engine, the `sfx` feature) (`#![no_std]`, no `alloc`) |
+| Runtime | `pikopiko-runtime` | `Sequencer`, which plays the binary; the `Synth` trait; the synths `synth::ay` (AY-3-8912 / YM2149, the `ay` feature), `synth::buzzer` (the `buzzer` feature), `synth::sn76489` (TI SN76489, the `sn76489` feature), `synth::apu2a03` (the Famicom APU, the `apu2a03` feature), `synth::scc` (Konami SCC, the `scc` feature), `synth::dmg` (the Game Boy APU, the `dmg` feature) and `synth::sfx` (the sound-effect synth `SfxSynth` and its synthesis engine, the `sfx` feature) (`#![no_std]`, no `alloc`) |
 
 `ay` and `buzzer` are among the default features. To pick only the synths you use, set `default-features = false` and list the features:
 
 ```toml
 [dependencies]
-pikopiko-runtime = { version = "0.3", default-features = false, features = ["ay"] }
+pikopiko-runtime = { version = "0.4", default-features = false, features = ["ay"] }
 ```
 
 When a PC program uses runtime components (`envelope`, `pitch`, `binary` and so on), it can use them as `pikopiko::runtime` without listing `pikopiko-runtime` separately (it is the same version as `pikopiko`).
@@ -73,7 +73,7 @@ seq.render(&mut ay, &mut buf);
 | `render(&mut synth, out)` | Fills `out`. The first call `reset`s the synth |
 | `set_looping(bool)` / `set_loop_limit(Option<u32>)` | Loop playback (returns to the loop point `*`) |
 | `set_audible(mask)` / `set_volume(v)` | Channel mute / overall volume |
-| `restart()` / `stop()` / `is_finished()` | From the start / stop / whether it ended |
+| `restart()` / `stop()` / `is_finished()` | From the start / stop / whether it ended (`false` while the synth's tail plays after the end of the song) |
 | `step(&mut synth)` | Advances by one sample (does not call the synth's `next`). Used for sound-effect interrupts ([Sound-effect interrupts (runtime)](#sound-effect-interrupts-runtime)) |
 | `set_paused(bool)` / `is_paused()` | Pause (while stopped, time does not advance and it is silent) |
 | `set_tempo_scale(scale × 1000)` | Tempo scale (1000 is unity, 10–100000) |
@@ -88,6 +88,7 @@ seq.render(&mut ay, &mut buf);
 - A seek rereads the instruction stream from the start, so it takes time proportional to the song length (much faster than making the sound).
 - Marker names are not in the binary. Look up the number from the name with `Song::marker_index` on the PC side and make it a constant.
 - Range playback and per-track solo are not in `Sequencer` (mute and solo are done with the bits of `set_audible`).
+- After the end of the song, it keeps playing until the synth's tail (`Synth::tail_frames`, such as a sound of the sound-effect synth `sfx` that has not finished) ends. The end notice `Finished` comes when the tail has finished (`Notice::Finished` of `Player` comes at the end of the song). With synths that have no tail (the built-in chips), it ends at the end of the song as before.
 
 ```rust
 use pikopiko_runtime::notice::{JumpAt, NoticeMask, SeqNotice};
@@ -129,7 +130,31 @@ seq.render(&mut rack, &mut buf);
 - A binary without the table (a song with one synth) has `header().synths == 0`. Pass a single synth as before.
 - When synths with latency (the PC extension synths) are mixed in, pass a buffer of `Rack::delay_needed` frames with `Rack::set_delay_buffer`. The built-in microcontroller synths have no latency and do not need it.
 - Synth options (clock and so on) are not in the binary. Decide them when you create the synth.
-- Sound-effect interruption is not available yet for songs that combine synths.
+- Sound effects can interrupt songs that combine synths too. A sound effect borrows the tracks of one synth only: pass `Interrupt::set_scope(mask, first_track)` the bit mask of that synth's tracks (BGM track numbers) and the track that gets the synth-wide parameters back, and give `set_param_info` that synth's parameters. Pass the rack (`&mut rack`) to `Interrupt::render` and `start` ([Sound-effect interrupts (runtime)](#sound-effect-interrupts-runtime)).
+
+## Playing the sound-effect synth sfx
+
+Songs for `#synth sfx` ([Sound-effect synth sfx (retro)](07-sfx.md#sound-effect-synth-sfx-retro)) are played with `synth::sfx::SfxSynth` of `pikopiko-runtime` (the `sfx` feature, `no_std`, heap-free). Each track plays one sound of the synthesis engine, and the tracks are mixed with their pan (`%pan`) and volume (`%vol`, `v`).
+
+```rust
+use pikopiko_runtime::binary::Sequencer;
+use pikopiko_runtime::synth::sfx::SfxSynth;
+
+static SE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/se.bin"));
+
+let mut seq: Sequencer<'_, 2> = Sequencer::new(SE, 22_050).unwrap();
+// 2 = the number of tracks it can hold (this sets the size of the state). The channel count is the binary's track count
+let mut sfx: SfxSynth<2> = SfxSynth::new(22_050, usize::from(seq.header().tracks));
+seq.render(&mut sfx, &mut buf);
+```
+
+- The state takes about 4.6KB per track (it holds two sounds of the synthesis engine per track, to fade the previous sound out over 2 ms): about 4.6KB for 1 track, 9.2KB for 2, 18KB for 4 and 37KB for 8 (measured on a 64-bit PC). On microcontrollers with little RAM, use an `SfxSynth<N>` with only as many tracks as you use.
+- With the same byte string and sample rate, the sound is the same, sample for sample, as on the PC `Player` (as long as the PC's overall limiter does not engage; only the PC lowers sounds loud enough for it). The pan uses a table (17 steps) with the same values as the PC track mixer.
+- The PC `Player` drops a few milliseconds (the limiter's lookahead) just before returning in a loop, and after a seek or a sound-effect interrupt it sounds that much later. The microcontroller plays without that delay.
+- A sound effect that has not finished when the song ends (an explosion and so on) is played to the end as the tail before `Finished` (10 seconds at most).
+- The PC track mixer values (`comp`, `rev`, `fader`, `master` and so on) are not used in the binary. `build` reports them with W0122. Pan, volume and the synthesis engine's parameters, which work on microcontrollers too, are not reported.
+- It can be used with sound-effect interrupts ([Sound-effect interrupts (runtime)](#sound-effect-interrupts-runtime)) and in songs that combine it with other synths (`Rack`, [Playing songs that combine synths](#playing-songs-that-combine-synths)). Give `set_param_info` the default values of the `sfx` parameters (`pikopiko::synth::sfx::SFX` on the PC).
+- With the C interface (`pikopiko-runtime-ffi`), build it with the `sfx` feature and pass `PIKO_RT_SYNTH_SFX` as the `synth` of `piko_rt_init` (`PIKO_RT_SYNTH_AUTO` does not choose it). With it, the state (`piko_rt_state_size`) becomes about 39KB (measured on a 64-bit PC, including 8 tracks of `sfx`), so it is not in the default features.
 
 ## Output EQ (runtime)
 

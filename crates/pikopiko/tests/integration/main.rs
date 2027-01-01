@@ -15,8 +15,13 @@
 //! - ファイルの先頭の `#![cfg(feature = …)]` はそのまま効く。クレートのファイルを `include_str!` で
 //!   読むときは、このディレクトリから見た相対パス（`../../src/…`）で書く。
 //! - モジュールの名前は依存のクレートの名前と重ねない（`serde` のテストは `serde_support`）。
+//! - 音のハッシュは `tests/support/sound_hash.rs`（ほかの実行ファイルと共有）を `sound_hash` として読み込み、
+//!   `crate::sound_hash::hash` で使う。
 //!
 //! 1 つのモジュールだけを走らせるには `cargo test -p pikopiko --all-features --test integration <モジュール名>::`。
+
+#[path = "../support/sound_hash.rs"]
+mod sound_hash;
 
 mod analysis;
 mod apu2a03_sfx;
@@ -48,13 +53,17 @@ mod kira_sound;
 mod lang;
 mod language;
 mod localization;
+mod loop_for_bars;
 mod loop_point;
+mod loop_until;
+mod macro_args;
 mod markers;
 mod messages;
 mod meta;
 mod mixer;
 mod mixer_errors;
 mod multi_synth;
+mod ornament;
 mod param_ramp;
 mod parser;
 mod peak_warnings;
@@ -77,6 +86,7 @@ mod sfx_hd_user_guide;
 mod sfx_interrupt;
 mod sfx_library;
 mod sfx_param;
+mod sfx_runtime;
 mod sfx_user_guide;
 mod shot;
 mod spec_copy;
@@ -95,5 +105,6 @@ mod user_library;
 mod vgm;
 mod vocoder;
 mod voice;
+mod voice_synth;
 mod wave;
 mod wave_synths;

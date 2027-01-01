@@ -4,6 +4,161 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
+The grammar version is 0.25 (`docs/spec.md`). Changes that break code using the Rust API are marked "Breaking".
+
+- Breaking (Rust API, compared with 0.3.0): the syntax-tree node `compiler::ast::Node::Loop` gained the field `until`; `pikopiko_runtime::synth::pcm::SampleInfo` is now `#[non_exhaustive]`, so it can no longer be built with a struct literal; `voice::Consonant` has variants with values, so it can no longer be cast to a number with `as`; `report::tone::Category::target_loud_db` is now `target_lufs`.
+- Breaking: with `default-features = false`, `pikopiko` no longer includes the synths `basic`, `ay-3-8912` / `ym2149` and `buzzer`. Add the features `basic`, `ay` and `buzzer` if you use them.
+- Existing songs may sound different: the `va` tone library (loudness, written pitch and response to `v`), `%shimmer`, the built-in `pcm` drum kit, and some consonants of `voice`. The details are below.
+- `va`: the bore-and-jet tube (`@18`) now speaks at the written pitch over C3 to C6. Low and high notes used to flip to another register or turn into breath noise.
+- `va`: `%comb_track=1` now follows the note being played, as documented. It used to stay at `%comb_hz` unless the track also used `%grain`.
+- `va` tone library: every note of a chord is heard in `grain_buzz` and `grain_chop`, the octave below is no longer stronger than the written note in eleven basses, pads and stabs, and `comb_pluck` was rebuilt.
+- `pikopiko tone` and `measure_tone` report `lufs`, the heard loudness. The loudness guides and the suggested `%gain` use it instead of `loud_db`. `Category::target_loud_db` is now `Category::target_lufs`.
+- `va` tone library: loudness is matched by role. Every tone that plays melodies (leads, voices, strings, guitars, brass, winds, bells, keys) sounds about as loud at the same `v`, and plucks, pads and chords sit 3 dB behind.
+- `va`: `%tone_bright` (0 to 200) and `%tone_len` (10 to 400) change the brightness and the length of any tone under one name, whether it is made with a filter, FM, additive synthesis or a string model. They also reach the layers (`@layer2`, `@layer3`). At the default 100 the sound does not change.
+- **Breaking**: the minimum Rust version is now 1.85 (it was declared as 1.82, but the crates did not build with it). `kira` still needs 1.86 and `pikopiko-cli` 1.89 (1.88 without `mcp`).
+- `pikopiko-cli`: fixed a build error when dependencies are resolved without the lock file (`cargo install pikopiko-cli` on some Cargo versions, or using it as a library). `rmcp-macros` is now kept at the same version range as `rmcp`.
+- `va`: new `%vel_amp` sets how far `v` changes the loudness of a note (100 = 1.5 dB per step). The loudness at `v12` does not change.
+- `va` tone library: `v` now changes the loudness by about the same amount in every tone. Between `v12` and `v6` it is about 9 dB, including distorted and bowed tones that used to range from about 3 to 17 dB.
+- `pikopiko render --report` and the MCP tool `render_mml` now describe the mix of the whole song: loudness, true peak, stereo width, loudness between sections, thin tones that ring without a break, velocity variety and repeated bars, with hints on where to listen (`mix` in JSON).
+- New guide page "Finishing a song" (also the MCP resource `pikopiko://guide/finishing`; the `compose` prompt uses it) and a finished demo song, `demo_future_bass_finished.mml`.
+- Fixed: soloing a track that is sent to a bus was silent. `Command::SetSolo` now keeps the buses open, so stems and per-track numbers of songs with `#bus` are correct. Soloing a bus plays the tracks sent to it.
+- Stems and per-track measurements are rendered in parallel. Hidden layer tracks (`A:2`), whose stems were always silent, are no longer written.
+- `va`: fixed `%shimmer` making some notes ring on as a thin, piercing tone (it also shifted some notes out of tune). Songs that use `%shimmer` sound different; songs that do not are unchanged sample for sample.
+- Grammar 0.25: macros with arguments. `$hit(x) = ${x}4 r8 ${x}8` defines one and `$hit(c)` or `$hit('c e g')` calls it, the same as writing the body by hand with the argument filled in. Arguments can be notes, chords, numbers (`o$n`, `]$n`) and macro names. `$riff(e)d4` after a macro without parameters is still grace notes. New diagnostics E0237 and E0425.
+- Editors: coloring, completion, hover and go to definition for macro parameters.
+- `Diagnostic::call` tells where a macro with arguments was called when the error is inside its body (also in the message and the JSON).
+- Syntax tree: `MacroDef::params`, `Node::MacroCall` and `Ast::expansions`.
+- Grammar 0.25: `[ … ]:17` repeats until the start of bar 17. The number of passes follows from the length of the body, and not landing exactly on the bar is an error (E0426). Editors show it as one token, and hovering shows the computed number of passes.
+- **Breaking** (syntax tree): `compiler::ast::Node::Loop` has a new field `until: Option<UntilBar>`. When it is set, `count` is 0.
+- Grammar 0.25: `[ … ]:+8` repeats for 8 bars from where it starts, so a macro can use it anywhere in the song (`$sec(p, n) = [$p]:+$n`). Starting in the middle of a bar, or not filling the bars exactly, is an error (E0426).
+- Syntax tree: `compiler::ast::UntilBar::relative` is true for `]:+8`, and `bar` is then the number of bars.
+- `va`: `%vel_tone` (0-100) makes softer notes (`v` below 15) mellower, with the same meaning for FM, additive, string and filter-based tones. `v15` is unchanged.
+- `va` tone library: 22 tones (electric pianos, vibraphones, celestas, marimba, guitars, basses, synth brass, strings, `saw_lead`) now respond to `v` with brightness as well as loudness. Notes around the default `v12` sound nearly the same as before.
+- `va` tone library: every pitched tone now gets mellower when played softly, except the ones whose real instrument has no dynamics (organs, harpsichords, music boxes, bagpipes), sine tones and chip-style tones. Levels were re-measured where needed.
+- `va`: with `%poly=1` (the default), a ringing or pedaled note now keeps the volume it was played with. A softer note right after a loud one no longer cuts off the loud tail.
+- `va`: fixed a click at the start of plucked-string notes (`@17` with the finger or pick excitation). It was most audible on soft tones such as `ukulele`, `nylon_guitar`, `lute`, the harps and `upright_bass`.
+- `va` tone library: re-leveled 19 plucked-string tones after the fix.
+- New `va` demo song `demo_kaiju_battle_dread.mml`: a darker take on the kaiju battle at 152 BPM, with a growling low melody, a gliding theremin and a three-layer low end.
+- New `va` demo song `demo_kaiju_battle_dread_slow.mml`: a variant of the darker kaiju battle that opens slowly at 58 BPM with a heartbeat-like sub, a music box and a solo cello, then speeds up to 152 BPM.
+- `va`: fixed clicks when a note or chord starts while the previous one is still sounding (voice reuse with `poly`/`ens`, and envelope or modulation jumps on repeated notes).
+- `va`: chords with `ens` now always sound every note. When players × notes exceed `poly_voices`, fewer players sound per note.
+- `va`: `poly_voices` now goes up to 32 (the default is still 16).
+- `va` tone library: chords on organs, electric pianos and plucked tones no longer turn muddy (the drive is applied per note).
+- `va` synth: tracks that are resting are skipped while frames are rendered in blocks (bit-identical output; about 1.5x faster on songs with many tracks).
+- `va` tone library: 333 new tones (481 in total), grouped into 120 instruments with at least two variations each.
+- `pikopiko library --instrument <NAME>`, the `instrument` argument of the MCP tool `get_tones`, and `synth::tones::{by_instrument, instruments, reports}` find the variations of one instrument; library tones in JSON have an `instrument` key.
+- MCP `list_synths` leaves presets that are also in the tone library out of `presets` (read them with `get_tones`), so the reply stays small.
+- `measure_tone` and `pikopiko tone` compare against the tone library in parallel.
+- Evened out the loudness over the keyboard for 13 existing `va` tones (`oo_voice`, `ah_voice`, `choir_voice`, `vocal_lead`, `vocal_chop`, `mute_trumpet`, `plunger_trombone`, `phys_harp`, `phys_koto`, `lute`, `soft_pad`, `grain_chop`, `grain_buzz`).
+- New `va` demo song `demo_dulcimer_reel.mml`: a hammered dulcimer reel at 140 BPM where two dulcimers play the tune an octave apart and the rolls build up from plain notes to grace notes and `:roll` to thirty-second-note rolls.
+- `va` layers now follow the damper pedal: `%pedal` is copied to `@layer2`/`@layer3` like the other performance parameters, so `%pedal=0` on a track also stops the ring of its layers (for example every string of `phys_dulcimer`).
+- New `va` tone `@26`, a reed-driven pipe and free reed. `reed_mode` 0 (pipe and reed) lets the pressure difference between the mouth and the bore push a vibrating reed closed, with a conical (`reed_bore` 0) or cylindrical (1) bore; `reed_mode` 1 is a free reed for accordion and concertina. New parameters `reed_mode`, `reed_bore`, `reed_press`, `reed_stiff`, `reed_breath`, `reed_wobble` and `reed_dark`. Pressure and stiffness change the partials from note to note, and the pressure wobbles slowly.
+- `bagpipe`, `uilleann_pipes`, `pipe_drone`, `accordion` and `concertina` in `@va/wind` now use `@26`. `tin_whistle`, `low_whistle` and `recorder` have less breath noise.
+- New named ornaments: `d4.:cran` splits the note into 4 parts separated by cuts 7, 5 and 4 semitones above (A, G and F# on a low D), and `d4:slide` slides up from 2 semitones below over two grace notes and slurs into the main note.
+- Ornaments (grammar 0.24): grace notes `(e)d4` play the notes in the parentheses briefly and slur into the main note, taking their time from it; `d4:cut` and `d4:tap` add a grace note 2 semitones above or below; `d4.:roll` splits the note into a long roll (dotted lengths) or a short roll (other lengths) separated by a cut and a tap; `@grace` sets the length of one grace note (a 64th note by default). They expand into ordinary notes, so they play on every synth and in the binary. Malformed ornaments are the new E0236.
+- New `va` tone kind `wind` (`@va/wind`; `report::tone::Category::Wind`): `tin_whistle`, `low_whistle`, `recorder`, `uilleann_pipes`, `bagpipe`, `pipe_drone`, `accordion` and `concertina`.
+- New `va` tones for Celtic and fantasy music: `irish_fiddle` and `hurdy_gurdy` in `@va/strings`, `celtic_harp`, `bouzouki`, `mandolin` and `lute` in `@va/pluck`, and `bodhran` in `@va/perc`. `@va/celtic` includes the kinds that hold them.
+- Grammar 0.23: `#lyrics` can now sing voiced and p sounds (the ga, za, da, ba and pa rows), contracted sounds such as kya, sha and ja (one note each), the moraic nasal n (one note; it becomes m, n, ng or a nasalized vowel depending on the next syllable) and the small tsu (takes no note; it closes the end of the previous syllable and the next consonant bursts on the beat). Romaji is read like a Japanese input method (`si`, `shi`, `nn`, `n'`, doubled consonants). Sounds written with a small a, i, u, e or o kana and vu are still E0235.
+- `voice`: shi, chi, tsu and fu (and ji) are now sung with their proper sounds (sh, ch, ts, a bilabial f), so existing songs that use them sound different.
+- `voice`: new value `%high` (and `VoiceParams::high`, default 0 = unchanged) widens the formants with the pitch and keeps the first formant above it, so vowels sung high stay at a similar level. `voice::Consonant` has new variants (`D`, `Z`, `B`, `P`, `Sh`, `Ch`, `J`, `Ts`, `F`, `MoraicNasal`), `voice::Nasal` is new, and `Syllable` has `palatal` and `sokuon`; `parse_syllables` reads `kya`, `n` and a trailing `q`.
+- `pikopiko-visualizer`: `Analyzer` and `StereoSpectrum` updates are about 25–30% faster (a real-input FFT). Results now differ from earlier versions by rounding only (spectrum bins within −100 dB of the strongest bin; bar values by about 2e-6).
+- `va` tone library: `phys_harp` and `phys_pluck_bell` now use `poly_restrike`, so repeating the same note re-strikes the ringing string instead of stealing an older voice.
+- `Synth::next_block` and `Synth::next_block_with` (provided methods): make several frames at once; the result must be bit-identical to calling `next` (and `mix_input`) frame by frame. `Player` uses them for frames without events, and the `va` synth renders each track's frames together (same output, about 3-4% faster on heavy songs).
+- `pikopiko-runtime`: `synth::sfx::SfxSynth<N>` plays `#synth sfx` songs from the event-sequence binary on microcontrollers (`no_std`, heap-free, about 4.6KB per track), with the same sound as `Player` as long as the PC limiter does not engage.
+- `pikopiko-runtime`: `Sequencer` keeps playing the synth's tail (`Synth::tail_frames`) after the end of the song, and `SeqNotice::Finished` comes after the tail. This also affects synths with a tail such as `fm4`; the built-in chips are unchanged.
+- `pikopiko-runtime-ffi`: new `sfx` feature and `PIKO_RT_SYNTH_SFX` (not chosen by `AUTO`; the state grows to about 39KB).
+- W0122 now reports only the PC track mixer values for `#synth sfx`; `pan` and `vol`, which also work on microcontrollers, are not reported.
+- README and crate docs: describe pikopiko as a synth library that plays MML inside games, with built-in chiptune sound sources and extension synths beyond the retro style.
+- MCP `render_mml`: new `stems` argument writes one WAV per track (`<name>_<track>.wav` in the output folder, the same as `render --stems`) and returns `render.stems`; over HTTP it returns only the numbers.
+- MCP `render_mml`: `sections.tracks` gives the numbers of each track played alone, the same as `tracks` of `render --report --json`.
+- Completion no longer offers `off` after `@wave`, `@fm` or `@wavetable`; these have no `off` form (`@wave off` and `@fm off` are E0409).
+- E0409 for an undefined `@wave` or `@fm` name no longer suggests clearing it with `off`; it says a tone `@number` switches back to a built-in one.
+- Completion reads `#include` files and shared definitions (`CompileOptions::prelude`) for every kind of name, so names defined there appear after `@env`, `@vib`, `@duty`, `@wave`, `@fm` and the like, not only after `$` and `!`. `language::Analysis::complete` reuses the analysed syntax tree instead of parsing again.
+- `composer::complete::COMMANDS` now lists every `@` command (`env` `vib` `detune` `arp` `duty` `wave` `wavetable` `fm` `mark` `bar` `swing` `layer2` `layer3` `shot` `layer`); it used to stop at `wavetable`.
+- Completion item notes for the basic commands, directives and buses are now English text with a `detail_key` (they were Japanese without a key). New `Item::detail_in(lang, spec)` returns an item's note in a language.
+- `@duty` definition errors now name `@duty` and use the effect codes: a missing name, a missing `=` or a malformed step is E0223 (was E0220/E0221 with the `@env`/`~` text), `@duty off = …` is E0224, and an out-of-range value says "tone envelope". `@env = …` without a name now says `@env` instead of `~`.
+- C API (`pikopiko-ffi`): `piko_last_error` and `piko_seq_poll_notice` cut a string that does not fit at a UTF-8 character boundary instead of in the middle of a character.
+- `pikopiko-mcp`: `transpose_mml` now reads `#sample` and `#wavetable` recordings from `--sample-dir`, like the other tools (it used to report E0601).
+- `pikopiko-mcp`: a user tone library (`--tones`, `PIKOPIKO_TONES`) with the same name as a built-in one now gives a warning on standard error at startup, like `pikopiko` and `pikopiko-lsp`.
+- `pikopiko-cli` library: new `Texts::tr_parts`, `synthdefs::register_from_env`, `tones::load_from_env`, `tones::clashing`, the `options` module (argument ranges and `audition_options`), `finish::peak_warnings` and `finish::gzip`.
+- New `pikopiko transpose FILE --by N [--tracks A,B] [--write]`: transposes the whole song, or only the tracks you pick.
+- New MCP tool `transpose_mml` (`mml`, `semitones`, `tracks?`, `dialect?`, `includes?`), the same as the CLI.
+- `composer::edit::transpose_tracks` transposes only the named tracks (macro definitions stay; calls to them are reported).
+- `pikopiko-lsp`: document formatting (`textDocument/formatting`), the same as `pikopiko fmt`.
+- MCP `render_mml`: new `fade` and `lufs` arguments, the same finishing as `render --fade` / `--lufs`.
+- `composer::edit::set_note_pitch` changes only the key of one note; `pikopiko-wasm` `editNote` accepts `{"op":"pitch"}`.
+- Completion offers `#lyrics`, `#copyright`, `#artist` and `#comment`; hover explains `#lyrics`.
+- `PlayOptions::with_restart_name(name)` and `mixer::restart_key(name)`: a restart key from a name (64-bit FNV-1a of the UTF-8 bytes, fixed across versions and platforms).
+- `pikopiko play --device NAME` plays on a chosen output device (by id, name, or a unique part of the name); `--list-devices` lists the output devices; `--rate HZ` sets the playback sample rate.
+- `pikopiko::output::devices()` lists the output devices, `Output::open_device` opens one by name or id, and `OutputOptions::with_sample_rate` sets the playback rate. The default device and rate are unchanged.
+- Faster rendering with bit-identical output: `va` envelope, filter-envelope and sidechain coefficients are recomputed only when their parameters change, and the player skips event, marker and sound-effect checks on samples where nothing is due. The heavy `va` demo renders about 10% faster; light songs, where the player's per-sample checks weighed more, up to about 1.7 times faster.
+- `compiler::include::SampleFolder`: an `Include` wrapper that reads `#sample` / `#wavetable` recordings only from inside one folder.
+- `pikopiko-mcp --sample-dir DIR` (or `PIKOPIKO_MCP_SAMPLE_DIR`): songs checked or rendered through MCP can use `#sample` and `#wavetable` recordings from that folder (and its subfolders). Paths that lead outside it are refused with E0601. Without it, only the built-in recordings can be used, as before.
+- `info --json`, MCP `describe_mml` and the wasm summary now include `chords` (the chord estimated on each beat, merged while it stays the same) and `energy` (the energy curve per bar, 0–100). Existing keys are unchanged.
+- `va`: new parameter `poly_restrike` (0–1, with `poly` 1). When set to 1, striking the same key again reuses the note of that key that is still sounding; on the physical-model string the new strike is added to the ringing string. Long rolls with the pedal no longer use up the voices and cut off earlier notes. At 0 the sound is unchanged.
+- `va`: the `phys_dulcimer` tone in `@va/keys` uses `poly_restrike`.
+- `va`: new parameter `hum_time` (0–100, with `poly` 1) that delays each strike, including the first note of a chord, by up to 10 ms, so rolls and repeated notes no longer cancel partials heavily where the pitch and spacing clash. It is copied to layers. At 0 the sound is unchanged.
+- `va`: the `phys_dulcimer` tone in `@va/keys` uses `hum_time`.
+- New `va` tone `phys_dulcimer` in `@va/keys`: a hammered dulcimer on the physical-model string (`@17`). Hard hammers strike thin metal strings and three slightly detuned strings are layered; the strike sounds centred, the hall reverb spreads it left and right, and a short echo follows a sixteenth note later. The damper pedal stays down, so released notes ring on and overlap. Write `%pedal=0` to cut the ring.
+- New `pcm` tone library (`@pcm/kick`, `snare`, `hat`, `crash`, `tom`, `perc`, plus `drums` and `all`; 19 tones). It loads the built-in drum kit into fixed slots (kick 0 … rim 7) with the original pitch at `o1 a`.
+- An included file may now contain `#sample` lines that load built-in recordings (paths starting with `@`). A `#sample` in the song itself for the same slot wins, wherever it is written, so a song can swap a library's recording for its own. File recordings in an included file are still E0603.
+- The built-in `pcm` drum kit (`@pcm/kick` and the rest) now sounds punchier and clearer: each sound is gently saturated, and kick, snare and tom get a short attack click. Snare, hi-hat, tom and crash are louder relative to the kick. Songs that use the kit sound different.
+- The `pcm` library's timpani, gong and metal tones play without interpolation and closer to the original pitch, so they sound clearer. The `fm4` closed hi-hats ring a little longer and sound louder.
+- `pikopiko-visualizer`: `Analyzer` and `StereoSpectrum` updates are about 2.5–3 times faster. Results are unchanged.
+- Tone libraries: `basic`, AY / YM, `sn76489`, `2a03` and `dmg` gain `strings`, `brass`, `guitar`, `perc` and `fx` (3 tones each); `scc` gains `guitar`, `perc` and `fx` and more strings and brass.
+- Tone libraries: `@psg/tom` (pitched square-wave toms) and `@buzzer/fx` (siren, riser, alarm).
+- `fm4` tone library: every kind now has 3 tones, plus new `guitar`, `perc`, `fx`, `hat` and `crash` files (42 tones in all).
+- `va` tone library: 2 more tones each for kick, tom, crash, perc, fx and vocal (`punch_kick`, `dist_kick`, `syn_tom`, `room_tom`, `trash_crash`, `china_crash`, `steel_drum`, `marimba`, `saw_riser`, `impact_boom`, `oo_voice`, `choir_voice`).
+- `sfx` tone library: one more tone in each category (`heart`, `laser_rapid`, `explosion_far`, `powerdown`, `hit_soft`, `jump_double`, `error_buzz`); `sfx-hd`: `hd_levelup`.
+- `pikopiko-runtime`: the package description lists all built-in synths (SN76489, 2A03, SCC, Game Boy, 4-op FM and 8-bit PCM were missing).
+- Crate descriptions and READMEs on crates.io now list the current synths, features and commands.
+- `pikopiko::mixer::FrameRing`: a fixed-size stereo frame queue for single-threaded hosts such as the web. `top_up` fills it from a `Mixer` up to a target, and `pop_planar` / `pop_interleaved` take frames in any block size, filling the rest with silence. It allocates only when made.
+- `pikopiko-wasm`: the AudioWorklet example `js/pikopiko-worklet.js` now works (checked in Chrome). Worklets forbid dynamic `import()` and have no `TextDecoder`, so the example imports the glue statically after the new `js/pikopiko-text-shim.js`.
+- Docs: how to play from your own wasm through an AudioWorklet, with `postMessage` and with a `SharedArrayBuffer`.
+- `pikopiko-wasm`: the built-in synths `basic`, `ay` and `buzzer` are now features (on by default), so `--no-default-features` builds can leave them out.
+- `pikopiko tone --track <TRACK> --octave <N>` and the MCP `measure_tone` arguments `track` and `octave`: play the audition on another track (such as D for the noise channel of `sn76489`, `2a03` and `dmg`) or shift it by octaves (-4 to 4). A library tone given by name keeps its own track and octave unless overridden. New `synth::tones::audition_mml_for_with`, `AuditionOptions::track_from_name` and `AuditionOptions::OCTAVES`.
+- New `synth::player_with(synths, song, rate)` plays a song with the same synth list used to compile it, and `synth::missing_synths(synths, &song)` lists the song's synths that are not in the list.
+- Docs: a song without `#synth` uses `basic` if the compile settings' synth list has it, otherwise the first synth of the list.
+- `pikopiko-runtime`: new `SfxParams::from_values(&[u16])`.
+- `ToneInfo` has `params` (the parameter values a tone selects) and `ToneInfo::with_params`. The `sfx` tones carry their preset values, shown as `tones[].params` in the synth description JSON.
+- `language::Token`, `composer::edit::Timbre` and `TimbreTarget` can be serialized with the `serde` feature.
+- `pikopiko-wasm`: new `tokens(src)`, `timbres(src, options)` and `setTimbreParams(src, target, changes, options)`.
+- `Player::register_sfx` now works when the music combines synths (ranged `#synth`): the sound effect (a song for one of those synths) borrows only that synth's tracks. `SfxChannels::AUTO` picks that synth's last tracks. New `Player::register_sfx_on` chooses the synth when the music combines the same synth twice.
+- `pikopiko-runtime`: new `Interrupt::set_scope` limits the channels lent to sound effects and the channel used for synth-wide parameters (the default keeps the old behavior).
+- `va` reverse reverb: the swell is now computed over several frames instead of all at once when recording ends, so long `rrev_len` no longer causes a load spike. The look-ahead delay of songs with `rrev_lead` is now three times `rrev_lead` (was twice). The sound does not change.
+- New warning W0126: `%rrev` above 0 on `va` without `rrev_lead` in `#synth va` (the reverse reverb is silent). The sound does not change.
+- New `composer::edit::notes`, `set_note_length`, `delete_note` and `insert_note` for piano-roll editors: they rewrite only one note (or rest) of the text and never move the notes after it. Notes inside repeats, macros or included files are refused with a `NoteEditError` reason. `NoteInfo` can be serialized with the `serde` feature.
+- `pikopiko-wasm`: new `notes(src, options)` and `editNote(src, op, options)`.
+- `pikopiko::mixer`: voice groups for songs. `PlayOptions::with_group(GroupId, max)` stops the oldest song of the group when the limit is reached, `PlayOptions::with_restart(key)` stops a song with the same key before playing, and `PlayOptions::steal_fade` (default 5 ms, `DEFAULT_STEAL_FADE`) fades out what is stopped.
+- Docs: how to use the mixer without an output device (Wasm, the game loop, an AudioWorklet), and how to write code that works with and without a device through `&mut MixerHandle`.
+- `pikopiko`: the built-in synths `basic` (feature `basic`), `ay-3-8912` / `ym2149` (feature `ay`) and `buzzer` (feature `buzzer`) are now cargo features, on by default. With `default-features = false` they are left out of `synth::BUILTIN`, `synth::ALL` and translation, and `synth::BASIC` and the AY / buzzer types are not exported. The `vgm` feature turns on `ay`. If you set `default-features = false` and use these synths, add the features.
+- `pikopiko::synth::default_of`: the synth a song without `#synth` uses (`basic` if the list has it, otherwise the first of the list).
+- New singing synth `#synth voice` (feature `voice`, on by default in the CLI and MCP): a made-up singer built from general phonetic values sings the melody. Tones `@0` to `@2` are the built-in voices `plain`, `sweet` and `genki`; voice values can be overridden with `%name=value`. Track mixer values work as with the chip synths.
+- New directive `#lyrics track lyrics` (grammar 0.22): assigns syllables (hiragana, katakana or romaji) to the notes of a track in order. Notes joined with `&` keep the syllable. New diagnostics E0235 (malformed lyrics), E0508 (the synth cannot sing) and W0125 (syllable count does not match the notes).
+- `pcm`: `#synth pcm format=adpcm` stores recordings as 4-bit IMA ADPCM (about half the size, decoded to 16-bit precision). Banks without ADPCM recordings keep the same bytes.
+- `pcm`: a one-shot recording no longer ends one frame early in the `Player` when its last sample is not zero.
+- `pikopiko_runtime::synth::pcm::SampleInfo` is now `#[non_exhaustive]` and has the `adpcm`, `start_state` and `loop_state` fields.
+- `pikopiko-runtime`: new integer pitch helpers `pitch::hz_q16` (frequency of a note plus a pitch offset, in 1/65536 Hz), `pitch::ratio_q32` and `pitch::hz_to_q16`.
+- The chip synths (`ay-3-8912`, `ym2149`, `sn76489`, `2a03`, `scc`, `dmg`, `buzzer`, `pcm`, `fm4`) now turn notes and pitch changes (vibrato, detune, portamento) into register values with integer math only, so microcontrollers without an FPU no longer run 64-bit software floating point on every pitch change. The sound is unchanged except for `buzzer` and `pcm`, where some values during pitch changes move by the smallest step they can represent.
+- `fm4`: SSG-EG per operator (`%ssg1`–`%ssg4`, the usual 8 shapes) and per-operator pitch offsets in cents (`%sd1`–`%sd4`, replacing the FM channel 3 special mode on every channel).
+- Documentation: the crate overviews, the public modules of `pikopiko` and the main items (`compile`, `Player`, `Song`, `SynthSpec`, the mixer, `Sequencer`, `Synth` and others) now start with an English summary; the detailed text stays in Japanese.
+- `#bus` and `#out` now work in songs that combine synths with ranged `#synth` lines (when played on PC). Tracks of different synths can share a bus, and the bus values are written for the first synth.
+- Songs that combine synths now apply the limiter once, after the synths are added (only when one of them has a limiter: `va`, `sfx`, `sfx-hd`). Songs with only chip synths sound the same as before.
+- A numbered bus (`%bus=6`) that sends to a track of another synth is now error E0507.
+- New `EncodeError::SynthBus`: the event binary cannot hold buses or outputs of a song that combines synths.
+- New `Song::is_mix_track` and `MIX_TRACK` (the bus and output tracks of a song that combines synths).
+- `pikopiko-runtime`: new `Synth::route_bus` and `Synth::bus_sends` (with default implementations) to take a track's sound out before the overall volume.
+- Tone libraries for `sn76489` (`#include "@psg/…"`), `2a03` (`@apu/…`), `scc` (`@scc/…`) and `dmg` (`@gb/…`): leads, plucks, bells and basses, plus drums on the channels that can play them (noise drums on track D, triangle or wave-channel basses and toms on track C). Noise drum tones also set the noise parameters.
+- `ToneFile::track` / `octave` and `LibraryTone::track` / `octave`: the track a library file's tones play on and the octave shift for measuring them. `AuditionOptions::track` / `octave` and `report::tone::audition_mml_with` measure a tone on another track or octave, and `synth::tones::audition_options_for` picks them for a library tone called by name. `pikopiko tone` and MCP `measure_tone` use it, so `$psg_kick` alone is measured on track D.
+- `dmg`: notes now follow the `clock` setting (before, a non-default clock changed the speed of the sound but not the pitch).
+- `ym2149`: the note range check (warning W0501) now uses the YM2149 default clock instead of the AY-3-8912 one.
+- `2a03`: the highest notes of the pulse channels, which the chip cannot play (timer below 8), are now outside the note range.
+- `fm4`: fixed the note range used to fold transposed notes back into range, which was too narrow.
+- `voice` and `vocoder`: math functions now come from `libm`, so the sound is the same on every platform. The sound changes very slightly.
+- `pikopiko-runtime`: added `kit::m::log2` and `kit::m::sinh`.
+
 ## [0.3.0] - 2026-12-08
 
 The grammar version is 0.21 (`docs/spec.md`). Changes that break code using the Rust API are marked "Breaking".
@@ -162,7 +317,7 @@ The grammar version is 0.19 (`docs/spec.md`). Changes that break code using the 
 - `va`: tone `@19`, timpani played with resonators: the pitch does not fall, and striking again adds to the ringing head, so rolls keep ringing. New parameters `timp_mallet`, `timp_pos`, `timp_thump` and `timp_damp`. New tone library `@va/perc` (`timpani`, `timpani_hard`, `timpani_soft`) and the tone category `perc` (`report::tone::Category::Perc`).
 - `va`: brass articulation. `brass` (with `brass_curve` and `brass_lag`) makes high harmonics grow faster the harder a note is blown, with the brightness arriving just after the level; `fall` (with `fall_time`, `fall_curve` and `fall_fade`) bends the pitch down (fall) or up (doit) after release; `bmute` (with `bmute_open` and `bmute_amt`) adds straight, cup, harmon and plunger mutes; `flutter` (with `flutter_rate`) and `growl` add flutter tonguing and growl. All default to off. New tone library `@va/brass` (8 tones) and the tone category `brass`.
 - `va`: ensemble. `ens` (2–8) plays each note as that many players, each with its own envelopes and filter, and with the start (`ens_time`, the first player stays on time), pitch (`ens_pitch`, `ens_jitter`), vibrato (`ens_vib`), brightness (`ens_tone`) and position (`ens_spread`) a little different, so a single track sounds like a section. New tones `trumpet_section`, `horn_section`, `trombone_section` and `violin_section`.
-## [0.1.0]
+## [0.1.0] - 2026-11-23
 
 The first public release. The grammar version is 0.12 (`docs/spec.md`). The main features are as follows (for usage, see the user guide `docs/guide/`).
 

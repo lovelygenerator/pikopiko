@@ -36,9 +36,21 @@ pub fn ln(x: f32) -> f32 {
     libm::logf(x)
 }
 
+/// 2 を底とする対数。帯域の幅をオクターブで求めるのに使う（ボコーダー）。
+#[inline]
+pub fn log2(x: f32) -> f32 {
+    libm::log2f(x)
+}
+
 #[inline]
 pub fn log10(x: f32) -> f32 {
     libm::log10f(x)
+}
+
+/// 双曲線正弦。帯域通過フィルターの係数（幅をオクターブで決める形）に使う。
+#[inline]
+pub fn sinh(x: f32) -> f32 {
+    libm::sinhf(x)
 }
 
 #[inline]

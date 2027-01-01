@@ -1,0 +1,8 @@
+; DMG の音色集：ベース（#include "@gb/bass"）。トラック C の波形メモリ（音量は 4 段）。o2 前後で使う
+@env gb_bass = 15 * 15 / 8 3 0
+$gb_bass = @1 @env gb_bass @vib off @arp off @detune off
+@env gb_saw_bass = 15 14 12 * 11 / 6 2 0
+@arp gb_saw_bass = 12 0
+$gb_saw_bass = @2 @env gb_saw_bass @vib off @arp gb_saw_bass @detune off
+@env gb_soft_bass = 8 12 * 15 / 8 3 0
+$gb_soft_bass = @0 @env gb_soft_bass @vib off @arp off @detune off

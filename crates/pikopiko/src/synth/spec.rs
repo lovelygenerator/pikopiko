@@ -13,12 +13,23 @@ use crate::synth::Synth;
 #[non_exhaustive]
 pub struct ToneInfo {
     pub id: u8,
+    /// この音色を選んだときのパラメータの値（[`SynthSpec::params`] の先頭からの順。数は少なくてよい）。
+    /// 音色がパラメータの組（プリセット）で決まる音源（`sfx`）だけが持ち、ほかは空。
+    ///
+    /// 何のためにあるか：つまみの画面などが、音色ごとの既定値を音源の説明の JSON（`report`）から読めるようにするため
+    /// （使う側が値の表を手で持たずに済む）。
+    pub params: &'static [u16],
 }
 
 impl ToneInfo {
     /// 音色の番号（`@番号`）から作る。
     pub const fn new(id: u8) -> Self {
-        Self { id }
+        Self { id, params: &[] }
+    }
+
+    /// 音色を選んだときのパラメータの値（[`ToneInfo::params`]）を付けて作る。
+    pub const fn with_params(id: u8, params: &'static [u16]) -> Self {
+        Self { id, params }
     }
 }
 
@@ -161,6 +172,8 @@ pub type CheckSample = fn(&str, &[u8]) -> Result<(), crate::compiler::diagnostic
 pub type CheckWavetable =
     fn(&super::WavetableAsset) -> Result<usize, crate::compiler::diagnostic::Message>;
 
+/// The static description of a synth: its name, tracks, tones, parameters, options, and how to create it. The list of all synths is [`ALL`](crate::synth::ALL).
+///
 /// 音源の静的な説明。
 ///
 /// 使う側が独自の音源を足すときは [`SynthSpec::new`] から `with_…` でつないで作る（`const` で書ける）。
@@ -225,8 +238,37 @@ impl core::fmt::Debug for SynthSpec {
     }
 }
 
+/// 番号だけの音色 `@0`〜`@N-1` の並び（音色が番号で波形やスロットを選ぶだけの音源の [`SynthSpec::tones`] 用）。
+///
+/// 何のためにあるか：チップの音源の多くは音色が続き番号だけなので、`ToneInfo::new(0), ToneInfo::new(1), …` を
+/// 音源ごとに並べずに済むようにする。
+// 番号だけの音色を持つ音源をすべて機能で外したビルドでは使わない
+#[cfg_attr(
+    not(any(
+        feature = "basic",
+        feature = "ay",
+        feature = "buzzer",
+        feature = "apu2a03",
+        feature = "scc",
+        feature = "dmg",
+        feature = "fm4",
+        feature = "pcm",
+        feature = "voice"
+    )),
+    allow(dead_code)
+)]
+pub(crate) const fn numbered_tones<const N: usize>() -> [ToneInfo; N] {
+    let mut out = [ToneInfo::new(0); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = ToneInfo::new(i as u8);
+        i += 1;
+    }
+    out
+}
+
 /// [`SynthSpec::new`] の既定の音色の一覧（`@0` だけ）。
-const DEFAULT_TONES: &[ToneInfo] = &[ToneInfo { id: 0 }];
+const DEFAULT_TONES: &[ToneInfo] = &[ToneInfo::new(0)];
 
 /// [`SynthSpec::new`] の既定の音域（MIDI のノート番号の全部）。
 fn full_key_range(_: &SynthConfig) -> (u8, u8) {
@@ -403,7 +445,7 @@ impl SynthSpec {
     }
 
     /// [`SynthSpec::text`] の、トラックのミキサーの説明への引き直し。
-    #[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+    #[cfg(track_mixer)]
     fn mixer_text(&self, key: &str, lang: &str) -> &'static str {
         let Some(name) = key
             .strip_prefix(&text_key::param(self.name, ""))
@@ -414,7 +456,7 @@ impl SynthSpec {
         crate::mixer::param_text(name, lang)
     }
 
-    #[cfg(not(any(feature = "va", feature = "sfx", feature = "sfx-hd")))]
+    #[cfg(not(track_mixer))]
     fn mixer_text(&self, _key: &str, _lang: &str) -> &'static str {
         ""
     }
@@ -484,6 +526,11 @@ impl SynthSpec {
         self.text(&text_key::library(self.name, name), lang)
     }
 
+    /// 音色集の楽器 `name` の表示名（「ピアノ」など。[`ToneFile::instruments`]）。
+    pub fn instrument_label(&self, name: &str, lang: &str) -> &'static str {
+        self.text(&text_key::instrument(self.name, name), lang)
+    }
+
     /// 音色集を読むときの音源の名前（`#include "@ay/lead"` の `ay`）。正式名と別名のうち一番短いもの
     /// （同じ長さなら正式名）。`@ay-3-8912/lead` でも読めるが、一覧・補完・案内は短い名前で出す。
     pub fn library_prefix(&self) -> &'static str {
@@ -529,11 +576,11 @@ impl SynthSpec {
 
 /// `name`（`mix.` を外した名前）がトラックのミキサーの値か。ミキサーを組み込まないビルドでは偽。
 pub(crate) fn is_mixer_param(name: &str) -> bool {
-    #[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+    #[cfg(track_mixer)]
     {
         crate::mixer::param::INFO.iter().any(|p| p.name == name)
     }
-    #[cfg(not(any(feature = "va", feature = "sfx", feature = "sfx-hd")))]
+    #[cfg(not(track_mixer))]
     {
         let _ = name;
         false

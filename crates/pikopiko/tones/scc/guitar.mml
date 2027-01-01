@@ -1,0 +1,9 @@
+; SCC の音色集：ギター（#include "@scc/guitar"）。トラック A〜E の波形メモリ。o3 前後のリフで使う
+@env scc_guitar = 15 14 * 13 / 10:3 7:4 4:6 2:8 1:8
+@vib scc_guitar = 30 55 15
+$scc_guitar = @2 @env scc_guitar @vib scc_guitar @arp off @detune off
+@env scc_power_guitar = 15 * 14 / 10:3 6:4 3:6 1:8
+@arp scc_power_guitar = * 0 7 12
+$scc_power_guitar = @3 @env scc_power_guitar @vib off @arp scc_power_guitar @detune off
+@env scc_mute_guitar = 15 11 8 6 4 3 2 1 0
+$scc_mute_guitar = @7 @env scc_mute_guitar @vib off @arp off @detune off

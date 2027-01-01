@@ -1,7 +1,8 @@
 //! `va` の多オペレーター FM（`@15`）：アルゴリズム・本数・オペレーターごとの減衰・ユニゾン。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
+use super::util::SR;
+
 const HZ: f32 = 220.0; // o3 の a
 
 fn render(src: &str) -> Vec<f32> {

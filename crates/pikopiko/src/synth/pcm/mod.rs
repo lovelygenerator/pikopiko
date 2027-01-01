@@ -11,16 +11,16 @@
 pub mod kit;
 
 pub use pikopiko_runtime::synth::pcm::{
-    param, Bank, PcmSynth, SampleInfo, CHANNELS, DEFAULT_RATE, DEFAULT_ROOT, MAX_LEN, MAX_RATE,
-    MAX_RELEASE_MS, MIN_RATE, SLOTS,
+    adpcm, param, Bank, PcmSynth, SampleInfo, CHANNELS, DEFAULT_RATE, DEFAULT_ROOT, MAX_LEN,
+    MAX_RATE, MAX_RELEASE_MS, MIN_RATE, SLOTS,
 };
 
 use super::{
-    OptionInfo, OptionKind, ParamInfo, SampleAsset, Scope, SynthConfig, SynthSpec, ToneInfo,
+    numbered_tones, OptionInfo, OptionKind, ParamInfo, SampleAsset, Scope, SynthConfig, SynthSpec,
+    ToneInfo,
 };
 
 /// このモジュールの文の表（`locales/` の機能の部分。音源の説明）。機能を入れたときだけ入る。
-#[allow(dead_code)]
 pub(crate) mod text_table {
     use crate::text::{Catalog, Seg};
     include!(concat!(env!("OUT_DIR"), "/text-pcm.rs"));
@@ -58,25 +58,23 @@ const PARAMS: &[ParamInfo] = &[
     },
 ];
 
-const OPTIONS: &[OptionInfo] = &[OptionInfo {
-    name: "rate",
-    kind: OptionKind::Range {
-        min: MIN_RATE,
-        max: MAX_RATE,
+const OPTIONS: &[OptionInfo] = &[
+    OptionInfo {
+        name: "rate",
+        kind: OptionKind::Range {
+            min: MIN_RATE,
+            max: MAX_RATE,
+        },
+        default: "16000",
     },
-    default: "16000",
-}];
-
-const TONE_LIST: &[ToneInfo] = &[
-    ToneInfo { id: 0 },
-    ToneInfo { id: 1 },
-    ToneInfo { id: 2 },
-    ToneInfo { id: 3 },
-    ToneInfo { id: 4 },
-    ToneInfo { id: 5 },
-    ToneInfo { id: 6 },
-    ToneInfo { id: 7 },
+    OptionInfo {
+        name: "format",
+        kind: OptionKind::Choice(&["pcm8", "adpcm"]),
+        default: "pcm8",
+    },
 ];
+
+const TONE_LIST: &[ToneInfo] = &numbered_tones::<8>();
 
 pub const PCM: SynthSpec = SynthSpec {
     texts: text_table::CATALOGS,
@@ -94,12 +92,12 @@ pub const PCM: SynthSpec = SynthSpec {
     options: OPTIONS,
     presets: &[],
     knobs: &[],
-    tone_files: &[],
+    tone_files: super::tones::chip::PCM_FILES,
     check_sample: Some(super::wavfile::check),
     check_wavetable: None,
     key_range: |_| (0, 127),
     create: |cfg, sr, n| {
-        let bank = bank_bytes(&cfg.samples, rate(cfg));
+        let bank = bank_for(cfg);
         let synth = PcmSynth::new(bank, sr, n).expect("変換した録音の表は読める");
         chip_create!(Box::new(synth), PARAMS.len(), n, sr)
     },
@@ -112,17 +110,49 @@ pub fn rate(cfg: &SynthConfig) -> u32 {
         .clamp(MIN_RATE, MAX_RATE)
 }
 
+/// 録音の中身の持ち方（`#synth pcm format=`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum Encoding {
+    /// 8 ビットの PCM（既定）。
+    #[default]
+    Pcm8,
+    /// 4 ビットの ADPCM（IMA 方式）。大きさは約半分で、16 ビットの精度で戻す。
+    Adpcm,
+}
+
+/// `#synth pcm format=` の録音の持ち方。
+pub fn encoding(cfg: &SynthConfig) -> Encoding {
+    match cfg.get("format") {
+        Some("adpcm") => Encoding::Adpcm,
+        _ => Encoding::Pcm8,
+    }
+}
+
+/// 曲の `#synth pcm` の設定（`rate=`・`format=`・`#sample`）から録音の表のバイト列を作る。`Player` と
+/// イベント列バイナリはどちらもこれを使う（同じ表を鳴らす約束）。
+pub fn bank_for(cfg: &SynthConfig) -> Vec<u8> {
+    encode_bank(&cfg.samples, rate(cfg), encoding(cfg))
+}
+
+/// `#sample` で読み込んだ録音を、8 ビットの PCM の録音の表にする（[`encode_bank`] の [`Encoding::Pcm8`]）。
+pub fn bank_bytes(samples: &[SampleAsset], rate: u32) -> Vec<u8> {
+    encode_bank(samples, rate, Encoding::Pcm8)
+}
+
 /// `#sample` で読み込んだ録音を、録音の表のバイト列（`pikopiko_runtime::synth::pcm` の形）にする。
 ///
 /// 1 つの録音は、左右をまとめたモノラルにし、直流（平均）を除き、`rate` の速さへ直線で補って変換し、
 /// 8 ビット（-127〜127）に丸める（ディザーは掛けない。同じ WAV からはいつも同じバイト列）。
+/// [`Encoding::Adpcm`] では、8 ビットに丸めずに 16 ビット（8 ビットの PCM と同じ大きさになる
+/// ±32512）にして 4 ビットの ADPCM へ符号化し、ループの始まりの復号の状態を表に書く。
 /// [`MAX_LEN`] サンプルを超えた分は切り捨てる。ループ点（`#sample … loop=`、書かなければ WAV の
 /// `smpl` チャンク）は速さの比で変換後の位置に直す。読めない WAV・スロットが範囲の外のものは入れない
 /// （WAV が読めないことは翻訳のときに E0604 で知らせる）。同じスロットは後に書いたものを使う。
-pub fn bank_bytes(samples: &[SampleAsset], rate: u32) -> Vec<u8> {
+pub fn encode_bank(samples: &[SampleAsset], rate: u32, encoding: Encoding) -> Vec<u8> {
     let rate = rate.clamp(MIN_RATE, MAX_RATE);
-    // スロットごとに（元の高さ、ループの始まりと長さ、中身）
-    type Entry = (u8, (u16, u16), Vec<i8>);
+    // スロットごとに（元の高さ、ループの始まりと長さ、中身（-1〜1、直流を除いて変換した値））
+    type Entry = (u8, (u16, u16), Vec<f64>);
     let mut slots: [Option<Entry>; SLOTS] = Default::default();
     for a in samples {
         let Some(slot) = slots.get_mut(usize::from(a.slot)) else {
@@ -131,7 +161,7 @@ pub fn bank_bytes(samples: &[SampleAsset], rate: u32) -> Vec<u8> {
         let Ok((mono, src_rate)) = super::wavfile::decode(&a.data, None) else {
             continue;
         };
-        let data = convert(&mono, src_rate, rate);
+        let data = resample(&mono, src_rate, rate);
         if data.is_empty() {
             continue;
         }
@@ -143,12 +173,22 @@ pub fn bank_bytes(samples: &[SampleAsset], rate: u32) -> Vec<u8> {
     out.push(slots.iter().filter(|s| s.is_some()).count() as u8);
     for (i, s) in slots.iter().enumerate() {
         if let Some((root, (loop_start, loop_len), data)) = s {
-            out.push(i as u8);
+            let adpcm = encoding == Encoding::Adpcm;
+            out.push(i as u8 | if adpcm { 0x80 } else { 0 });
             out.push(*root);
             out.extend_from_slice(&(data.len() as u16).to_le_bytes());
             out.extend_from_slice(&loop_start.to_le_bytes());
             out.extend_from_slice(&loop_len.to_le_bytes());
-            out.extend(data.iter().map(|&v| v as u8));
+            if adpcm {
+                let (start, loop_state, body) = to_adpcm(data, usize::from(*loop_start));
+                out.extend_from_slice(&start.pred.to_le_bytes());
+                out.push(start.index);
+                out.extend_from_slice(&loop_state.pred.to_le_bytes());
+                out.push(loop_state.index);
+                out.extend_from_slice(&body);
+            } else {
+                out.extend(data.iter().map(|&v| to_i8(v) as u8));
+            }
         }
     }
     out
@@ -171,8 +211,41 @@ fn loop_points(a: &SampleAsset, src_len: usize, from: u32, to: u32, len: usize) 
     (s as u16, (e - s) as u16)
 }
 
+/// 変換した値（-1〜1）を 8 ビット（-127〜127）に丸める。
+fn to_i8(v: f64) -> i8 {
+    (v * 127.0).round().clamp(-127.0, 127.0) as i8
+}
+
+/// 変換した値（-1〜1）を 4 ビットの ADPCM にする。16 ビットの値は 8 ビットの PCM を 256 倍したのと同じ
+/// 大きさ（±32512）。返すのは、始まりの復号の状態（[`adpcm::pick_start`] で選ぶ）、ループの始まり
+/// （`loop_start` 番目を戻す前）の復号の状態、中身（1 バイトに下の 4 ビットから 2 つ）。
+fn to_adpcm(data: &[f64], loop_start: usize) -> (adpcm::State, adpcm::State, Vec<u8>) {
+    let xs: Vec<i16> = data
+        .iter()
+        .map(|&v| (v * 32_512.0).round().clamp(-32_512.0, 32_512.0) as i16)
+        .collect();
+    let start = adpcm::pick_start(&xs);
+    let mut st = start;
+    let mut loop_state = st;
+    let mut body = vec![0u8; xs.len().div_ceil(2)];
+    for (k, &x) in xs.iter().enumerate() {
+        if k == loop_start {
+            loop_state = st;
+        }
+        let n = adpcm::encode(&mut st, x);
+        body[k / 2] |= if k % 2 == 0 { n } else { n << 4 };
+    }
+    (start, loop_state, body)
+}
+
 /// モノラルの音（-1〜1、速さ `from`）を、直流を除いて速さ `to` の 8 ビットにする。
+#[cfg(test)]
 fn convert(mono: &[f32], from: u32, to: u32) -> Vec<i8> {
+    resample(mono, from, to).into_iter().map(to_i8).collect()
+}
+
+/// モノラルの音（-1〜1、速さ `from`）を、直流を除いて速さ `to` へ直線で補って変換する（丸める前の値）。
+fn resample(mono: &[f32], from: u32, to: u32) -> Vec<f64> {
     if mono.is_empty() || from == 0 {
         return Vec::new();
     }
@@ -185,8 +258,7 @@ fn convert(mono: &[f32], from: u32, to: u32) -> Vec<i8> {
             let x = n as f64 * step;
             let i = x as usize;
             let f = x - i as f64;
-            let v = at(i) + (at(i + 1) - at(i)) * f;
-            (v * 127.0).round().clamp(-127.0, 127.0) as i8
+            at(i) + (at(i + 1) - at(i)) * f
         })
         .collect()
 }
@@ -206,6 +278,7 @@ mod tests {
             assert_eq!(PARAMS[usize::from(id)].name, name);
         }
         assert_eq!(PCM.options[0].default, DEFAULT_RATE.to_string());
+        assert_eq!(PCM.options[1].name, "format");
         assert_eq!(PCM.tones.len(), SLOTS);
     }
 

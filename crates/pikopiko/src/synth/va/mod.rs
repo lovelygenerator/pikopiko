@@ -14,7 +14,6 @@
 //! ```
 
 /// このモジュールの文の表（`locales/` の機能の部分。音源の説明・エラーの文）。機能を入れたときだけ入る。
-#[allow(dead_code)]
 pub(crate) mod text_table {
     use crate::text::{Catalog, Seg};
     include!(concat!(env!("OUT_DIR"), "/text-va.rs"));

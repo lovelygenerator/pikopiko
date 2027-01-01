@@ -210,7 +210,7 @@ fn shot_render_does_not_allocate() {
 }
 
 /// チップの音源をトラックのミキサーに通す曲（バス・送り・ミキサーのパン）も、鳴らす間は確保しない。
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
+#[cfg(track_mixer)]
 #[test]
 fn chip_through_the_mixer_does_not_allocate() {
     let src = "#synth ay\n#bus glue %comp=60\nA t140 %bus=glue l16 [cdefgab>c<]4\nB %mix.pan=4 %rev=30 o2 l8 [c g]8\nC @1 %dly=20 l32 [c r]16";

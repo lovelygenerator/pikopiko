@@ -3,7 +3,7 @@
 [![crates.io](https://img.shields.io/crates/v/pikopiko-textgen.svg)](https://crates.io/crates/pikopiko-textgen)
 [![docs.rs](https://img.shields.io/docsrs/pikopiko-textgen)](https://docs.rs/pikopiko-textgen)
 [![License](https://img.shields.io/crates/l/pikopiko-textgen.svg)](https://github.com/lovelygenerator/pikopiko#ライセンス)
-[![MSRV](https://img.shields.io/badge/rustc-1.82%2B-orange.svg)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/rustc-1.85%2B-orange.svg)](https://www.rust-lang.org)
 
 > **English**: A build-time helper for pikopiko crates. It reads the crate's `locales/*.ftl` (Fluent) and writes static tables of messages, so that `no_std`, heap-free code can print them.
 
@@ -11,7 +11,7 @@ pikopiko の各クレートが `build.rs` から使う部品。クレートの `
 
 ```toml
 [build-dependencies]
-pikopiko-textgen = "0.3"
+pikopiko-textgen = "0.4"
 ```
 
 ```rust,ignore

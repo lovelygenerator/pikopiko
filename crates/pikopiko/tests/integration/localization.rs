@@ -139,7 +139,7 @@ fn every_error_key_has_an_english_translation() {
     let sources = [
         include_str!("../../../pikopiko-runtime/src/binary/mod.rs"),
         include_str!("../../../pikopiko-runtime/src/interrupt/channels.rs"),
-        include_str!("../../../pikopiko/src/export/binary.rs"),
+        include_str!("../../../pikopiko/src/export/binary/mod.rs"),
         include_str!("../../../pikopiko/src/export/vgm.rs"),
         include_str!("../../../pikopiko/src/player/kira.rs"),
         include_str!("../../../pikopiko/src/player/mod.rs"),
@@ -160,6 +160,7 @@ fn every_error_key_has_an_english_translation() {
         include_str!("../../../pikopiko/src/voice/mod.rs"),
         include_str!("../../../pikopiko/src/vocoder/config.rs"),
         include_str!("../../../pikopiko/src/synth/derived.rs"),
+        include_str!("../../../pikopiko/src/composer/edit/notes.rs"),
     ];
     // 文の表を持つクレートのエラーは、そのクレートの `locales/errors-en.ftl` にある
     let own = [
@@ -281,6 +282,7 @@ fn every_term_used_by_the_core_is_in_the_tables() {
         include_str!("../../../pikopiko/src/compiler/parser/item.rs"),
         include_str!("../../../pikopiko/src/compiler/parser/lexer.rs"),
         include_str!("../../../pikopiko/src/compiler/parser/lines.rs"),
+        include_str!("../../../pikopiko/src/compiler/parser/calls.rs"),
         include_str!("../../../pikopiko/src/compiler/parser/mod.rs"),
         include_str!("../../../pikopiko/src/compiler/parser/notes.rs"),
         include_str!("../../../pikopiko/src/compiler/parser/shot.rs"),
@@ -294,10 +296,13 @@ fn every_term_used_by_the_core_is_in_the_tables() {
         include_str!("../../../pikopiko/src/compiler/song/node.rs"),
         include_str!("../../../pikopiko/src/compiler/song/ramps.rs"),
         include_str!("../../../pikopiko/src/compiler/song/roll.rs"),
+        include_str!("../../../pikopiko/src/compiler/song/ornament.rs"),
         include_str!("../../../pikopiko/src/compiler/song/warnings.rs"),
         include_str!("../../../pikopiko/src/compiler/song/lanes.rs"),
         include_str!("../../../pikopiko/src/compiler/song/layers.rs"),
         include_str!("../../../pikopiko/src/compiler/song/buses.rs"),
+        include_str!("../../../pikopiko/src/compiler/song/lyrics.rs"),
+        include_str!("../../../pikopiko/src/compiler/song/until.rs"),
         include_str!("../../../pikopiko/src/compiler/song/wavetable.rs"),
         include_str!("../../../pikopiko/src/synth/va/engine/source/wtimport/mod.rs"),
     ];

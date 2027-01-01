@@ -2,3 +2,4 @@
 $laser = @1
 $laser_heavy = @1 %wave=1 %freq=92 %slide=58 %min_freq=30 %sustain=20 %decay=30 %flange=25 %flange_sweep=70
 $shot = @1 %freq=96 %slide=40 %duty=15 %sustain=4 %decay=10 %hpf=25
+$laser_rapid = @1 %freq=100 %slide=30 %duty=25 %sustain=2 %decay=6 %hpf=30

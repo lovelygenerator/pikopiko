@@ -1,7 +1,8 @@
 //! `va` のウェーブテーブル音色（`@13`）：`%wt`・`%wt_pos`・`%wt_warp` と LFO の行き先 9。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
+use super::util::SR;
+
 const HZ: f32 = 220.0; // o3 の a
 
 fn render(src: &str) -> Vec<f32> {

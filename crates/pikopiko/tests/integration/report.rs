@@ -153,3 +153,69 @@ fn synth_catalog_lists_knobs() {
         .collect();
     assert!(pos.windows(2).all(|w| w[0] < w[1]), "{text}");
 }
+
+/// `sfx` の音色（カテゴリ）は、選んだときのパラメータの値を持つ（ほかの音源の音色は `params` を出さない）。
+#[cfg(feature = "sfx")]
+#[test]
+fn sfx_tones_carry_their_preset_values() {
+    use pikopiko::synth::sfx::{id, Category};
+    let cat = synth_catalog(&[&pikopiko::synth::sfx::SFX]);
+    let v = serde_json::to_value(&cat[0]).unwrap();
+    let laser = &v["tones"][1]["params"];
+    let want = Category::Laser.preset();
+    assert_eq!(laser.as_object().unwrap().len(), id::COUNT);
+    assert_eq!(laser["wave"], want.get(id::WAVE));
+    assert_eq!(laser["freq"], want.get(id::FREQ));
+    let ay = serde_json::to_value(&synth_catalog(BUILTIN)[1]).unwrap();
+    assert!(ay["tones"][0].get("params").is_none());
+}
+
+/// トラックごとの数値（`render --report --json` の `tracks`、MCP `render_mml` の `sections.tracks` と
+/// `stems[].level`）のキーの名前と順序。CLI と MCP が同じ形を返す約束を見張る。
+#[test]
+fn track_level_shape() {
+    use pikopiko::report::song::{analyze, track_level};
+    let song = pikopiko::compile("A t240 v15 o4 c4").unwrap();
+    let samples = pikopiko::render_to_vec(&song, 8_000);
+    let level = serde_json::to_value(track_level("A", &samples, 8_000)).unwrap();
+    let keys: Vec<&str> = level
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys, ["metrics", "name", "rms_db"]);
+    assert_eq!(level["name"], "A");
+    let metrics: Vec<&str> = level["metrics"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        metrics,
+        ["high", "loud_db", "low", "mono_loss_db", "peak_db", "width"]
+    );
+    // `tracks` は使う側が入れたときだけ出る（空なら今までと同じキー）
+    let mut report = analyze(&song, &samples, 8_000);
+    let without = serde_json::to_value(&report).unwrap();
+    let keys: Vec<&str> = without
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys, ["max_loud_jump_db", "notes", "sections", "total"]);
+    report.tracks.push(track_level("A", &samples, 8_000));
+    let with = serde_json::to_value(&report).unwrap();
+    let keys: Vec<&str> = with
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        ["max_loud_jump_db", "notes", "sections", "total", "tracks"]
+    );
+}

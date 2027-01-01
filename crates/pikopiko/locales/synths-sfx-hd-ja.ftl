@@ -88,6 +88,7 @@ synth-sfx-hd-library-hd_dash = ダッシュ。短く鋭い風切り音
 synth-sfx-hd-library-hd_swipe = 短く素早く切る風切り
 synth-sfx-hd-library-hd_charge = チャージ（音色 @8 のまま）
 synth-sfx-hd-library-hd_boost = ブースト（音色 @8 の短め）。短く立ち上がる
+synth-sfx-hd-library-hd_levelup = レベルアップ。3 つの音が順に上がり、最後の音が響く
 synth-sfx-hd-library-hd_zap = 電撃（音色 @9 のまま）
 
 # 音色集のファイルのコメントの行（get_tones が表示の言語で本文を見せるときに差し替える）。キーは synth-<音源>-tonefile-<ファイル>-<何番目のコメントか>

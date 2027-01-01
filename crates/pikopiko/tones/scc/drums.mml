@@ -1,0 +1,3 @@
+; SCC の音色集：ドラムをまとめて読む（#include "@scc/drums"）
+#include "@scc/kick"
+#include "@scc/tom"

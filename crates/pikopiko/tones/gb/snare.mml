@@ -1,0 +1,7 @@
+; DMG の音色集：スネア（#include "@gb/snare"）。トラック D のノイズ。ノイズの種類と速さも決める
+@env gb_snare = 15 13 11 9 7 5 4 3 2 1 0
+$gb_snare = @0 %noise_width=0 %noise_shift=3 %noise_div=2 @env gb_snare @vib off @arp off @detune off
+@env gb_short_snare = 15 9 4 1 0
+$gb_short_snare = @0 %noise_width=0 %noise_shift=1 %noise_div=1 @env gb_short_snare @vib off @arp off @detune off
+@env gb_low_snare = 15 14 12 10 8 6 4 2 1 0
+$gb_low_snare = @0 %noise_width=0 %noise_shift=5 %noise_div=3 @env gb_low_snare @vib off @arp off @detune off

@@ -1,5 +1,11 @@
 //! # pikopiko-textgen
 //!
+//! ## Overview (English)
+//!
+//! A build-script helper for the pikopiko crates: it reads a crate's `locales/<kind>-<lang>.ftl`
+//! files (a small subset of Fluent) and writes static, `no_std`-friendly tables of keys and texts to
+//! `OUT_DIR`. The documentation below is written in Japanese.
+//!
 //! pikopiko の各クレートの `build.rs` から使う部品。クレートの `locales/<種類>-<言語>.ftl` を読み、
 //! キーと文の静的な表（`pikopiko_runtime::text::Catalog` の並び `CATALOGS`）を Rust のコードにして
 //! `OUT_DIR` に書き出す。表は `no_std`・ヒープなしのコードでもそのまま使える。
@@ -44,10 +50,7 @@ pub fn generate(dir: &str, out: &str) {
 /// [`generate`] で、`<kind>-<言語>.ftl` だけを読む（`kind` が空なら全部）。同じフォルダーに
 /// この部品で読めない書き方の `.ftl`（画面の文言など）があるときに使う。
 pub fn generate_kind(dir: &str, kind: &str, out: &str) {
-    let prefix = format!("{kind}-");
-    generate_where(dir, out, &|stem| {
-        kind.is_empty() || stem.starts_with(&prefix)
-    });
+    generate_where(dir, out, &of_kind(kind));
 }
 
 /// [`generate`] で、種類（ファイル名から `-<言語>` を除いた部分。`synths-va-en.ftl` なら
@@ -82,8 +85,14 @@ fn generate_where(dir: &str, out: &str, keep: &dyn Fn(&str) -> bool) {
 }
 
 fn ftl_files(dir: &Path, kind: &str) -> Vec<PathBuf> {
+    ftl_files_where(dir, &of_kind(kind))
+}
+
+/// ファイル名（拡張子なし）が `<kind>-…` か（`kind` が空なら全部）。[`generate_kind`] と
+/// [`read_kind`] が同じ選び方をするように 1 つにしてある。
+fn of_kind(kind: &str) -> impl Fn(&str) -> bool + '_ {
     let prefix = format!("{kind}-");
-    ftl_files_where(dir, &|stem| kind.is_empty() || stem.starts_with(&prefix))
+    move |stem| kind.is_empty() || stem.starts_with(&prefix)
 }
 
 /// `dir` の `*.ftl` のうち、ファイル名（拡張子なし）が `keep` に合うもの（名前の順）。

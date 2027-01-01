@@ -353,7 +353,21 @@ impl FxChain {
         y
     }
 
-    /// すべてのエフェクトを作ったときの状態に戻す。
+    /// 値の世代が `gen` のまま揺れがなければ、どのエフェクトもかからない（入力をそのまま返し、状態も
+    /// 変わらない）か。
+    ///
+    /// 何のためにあるか：ミキサーが、音のないトラックを飛ばしてよいかを決める
+    /// （[`TrackMixer::can_sleep`](crate::mixer::TrackMixer::can_sleep)）。エフェクトは一度かけると量を 0 に
+    /// 戻しても通し続ける（[`Effect::update`]）ので、余韻や位相を持つものが 1 つでもあれば `false` になる。
+    /// まだ [`FxChain::process`] を呼んでいない・値が変わったあとも `false`（`update` を飛ばさないため）。
+    pub(crate) fn is_bypassed(&self, gen: u32, sample_rate: f32) -> bool {
+        self.run_n == 0
+            && self
+                .last_key
+                .as_ref()
+                .is_some_and(|k| k.is_steady(gen, sample_rate))
+    }
+
     /// 鳴らす前に、このトラックでパラメータ `param` が `value` になることを全部の枠へ知らせる
     /// （[`Effect::prepare`]。大きなバッファを使う枠だけが作る）。確保するので、音を作る途中では呼ばない。
     pub(crate) fn prepare(&mut self, param: usize, value: u32, sample_rate: u32) {
@@ -380,6 +394,7 @@ impl FxChain {
             .sum()
     }
 
+    /// すべてのエフェクトを作ったときの状態に戻す。
     pub(crate) fn clear(&mut self) {
         for fx in self.slots.iter_mut().flatten() {
             fx.clear();

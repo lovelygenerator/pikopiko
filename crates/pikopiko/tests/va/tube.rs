@@ -3,11 +3,7 @@
 //! `engine/source/tube.rs` の単体テスト。
 #![cfg(feature = "va")]
 
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), 48_000, 0)
-}
+use super::util::render;
 
 fn peak(pcm: &[[f32; 2]]) -> f32 {
     pcm.iter().flatten().fold(0.0f32, |a, v| a.max(v.abs()))

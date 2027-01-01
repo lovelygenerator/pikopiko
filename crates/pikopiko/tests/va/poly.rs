@@ -3,13 +3,7 @@
 //! 大きさ・プチノイズ・既定値で音を変えないことを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{render, SR};
 
 /// `from`〜`to` 秒の左チャンネルの、`hz` の成分の大きさ（Goertzel）。
 fn tone_at(pcm: &[[f32; 2]], from: f32, to: f32, hz: f32) -> f32 {
@@ -106,6 +100,77 @@ fn humanize_spreads_the_chord() {
     // 鳴りそろった後の大きさは同じくらい
     let db = 20.0 * (rms(&a, 0.5, 3.0) / rms(&tight, 0.5, 3.0)).log10();
     assert!(db.abs() < 1.5, "{db}dB");
+}
+
+/// `hum_time` は続けて打つ音の鳴り始めを音ごとに 0〜10ms 遅らせる（和音の 1 音目も遅らせる）。
+/// 乱数はシード固定で毎回同じ音、0 なら書かないときと同じ音（`humanize` の乱数の並びも変えない）。
+#[test]
+fn hum_time_delays_each_strike() {
+    let notes = "o4 l16 c c c c c c c c";
+    let plain = render(&format!(
+        "#synth va\nA t120 @0 %poly=1 %humanize=40 {notes}"
+    ));
+    let zero = render(&format!(
+        "#synth va\nA t120 @0 %poly=1 %humanize=40 %hum_time=0 {notes}"
+    ));
+    assert_eq!(plain, zero);
+    let src = format!("#synth va\nA t120 @0 %poly=1 %humanize=40 %hum_time=100 {notes}");
+    let a = render(&src);
+    assert_eq!(a, render(&src));
+    assert_ne!(a, plain);
+    // 鳴り始めの時刻：最初に -40dB を超えるサンプル（遅れは 10ms まで）
+    let onset = |pcm: &[[f32; 2]], from: f32| {
+        let i0 = (from * SR as f32) as usize;
+        pcm[i0..]
+            .iter()
+            .position(|f| f[0].abs() > 0.01)
+            .map(|i| i as f32 / SR as f32)
+            .unwrap()
+    };
+    let mut delays = Vec::new();
+    for k in 0..4 {
+        let t = k as f32 * 0.125;
+        let d = onset(&a, t) - onset(&plain, t);
+        assert!((-0.0005..0.0105).contains(&d), "{k}: {d}");
+        delays.push(d);
+    }
+    // 毎回同じ遅れではない（同じ間隔の打鍵をばらす）
+    let spread = delays.iter().cloned().fold(f32::MIN, f32::max)
+        - delays.iter().cloned().fold(f32::MAX, f32::min);
+    assert!(spread > 0.001, "{delays:?}");
+}
+
+/// `poly_restrike` 1 では、同じ鍵盤を打ち直すと鳴っている同じ鍵盤の音（弦）を使い回すので、ロールで
+/// 同時発音数を使い切らず、先に鳴らした別の音が途中で止まらない。0 なら書かないときと同じ音。
+#[test]
+fn poly_restrike_reuses_the_ringing_string() {
+    // 先に C を鳴らしてペダルで残し、G を 16 回続けて打つ（同時発音数 8 を超える）
+    let notes = "o4 c16 l32 g g g g g g g g g g g g g g g g r2";
+    let base = "#synth va\nA t120 @17 %poly=1 %pedal=1 %poly_voices=8 %str_decay=200";
+    let plain = render(&format!("{base} {notes}"));
+    let off = render(&format!("{base} %poly_restrike=0 {notes}"));
+    assert_eq!(plain, off);
+    let on = render(&format!("{base} %poly_restrike=1 {notes}"));
+    assert_ne!(on, plain);
+    // 打ち終わった後：使い回さないと C は 9 打目で止められている。使い回せば残っている
+    let (from, to) = (0.7, 1.1);
+    let c_plain = tone_at(&plain, from, to, C4);
+    let c_on = tone_at(&on, from, to, C4);
+    assert!(c_on > c_plain * 4.0, "{c_plain} {c_on}");
+    // 打ち直した G もちゃんと鳴っている
+    assert!(tone_at(&on, from, to, G4) > c_on, "{c_on}");
+    // 打ち直してもプチノイズを足さない（隣のサンプルとの差の最大が、使い回さないときと同じくらい）
+    let jump = |pcm: &[[f32; 2]]| {
+        pcm.windows(2)
+            .map(|w| (w[1][0] - w[0][0]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    assert!(
+        jump(&on) < jump(&plain) * 1.5,
+        "{} {}",
+        jump(&on),
+        jump(&plain)
+    );
 }
 
 /// つないだ音（`&`）は高さだけを変え、エンベロープを始め直さない（単音の形と同じ）。

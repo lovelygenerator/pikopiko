@@ -135,8 +135,12 @@ impl Player {
                 if let Some(m) = self.muted.get_mut(track as usize) {
                     *m = muted;
                 }
+                self.refresh_audible();
             }
-            Command::SetSolo(s) => self.solo = s,
+            Command::SetSolo(s) => {
+                self.solo = s;
+                self.refresh_audible();
+            }
             Command::SetTranspose(s) => {
                 self.transpose = s.clamp(-24, 24);
                 self.fold_reported = false;
@@ -196,7 +200,21 @@ impl Player {
     }
 
     /// 進んだ位置までのマーカー・拍・小節を知らせる。
+    #[inline]
     pub(super) fn pass_points(&mut self) {
+        // ほとんどのサンプルでは、次のマーカーも次の拍もまだ先。そのときは何もしない（結果は同じ）
+        let marker_due = self
+            .song
+            .markers
+            .get(self.next_marker)
+            .is_some_and(|m| m.tick <= self.tick);
+        if marker_due || self.next_beat <= self.tick {
+            self.pass_due_points();
+        }
+    }
+
+    /// 今の位置までに通ったマーカー・小節・拍を知らせる（[`Player::pass_points`] の本体）。
+    fn pass_due_points(&mut self) {
         while let Some(m) = self.song.markers.get(self.next_marker) {
             if m.tick > self.tick {
                 break;
@@ -231,10 +249,9 @@ impl Player {
     pub(super) fn seek(&mut self, target: u64) {
         let target = target.min(self.song.length_ticks);
         // 効果音が鳴っていれば、音源全体はリセットせず BGM のチャンネルだけを初めに戻す
-        match self.synth.ints.as_deref_mut() {
-            Some(ints) if self.sfx_playing.iter().any(Option::is_some) => {
-                ints.reset_bgm(&mut *self.synth.inner)
-            }
+        let sfx_playing = self.sfx_playing.iter().any(Option::is_some);
+        match self.synth.parts() {
+            (inner, Some(ints)) if sfx_playing => ints.reset_bgm(inner),
             _ => self.synth.reset(),
         }
         self.tempo_sent = None;

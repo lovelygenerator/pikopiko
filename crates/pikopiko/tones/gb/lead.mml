@@ -1,0 +1,11 @@
+; DMG の音色集：リード（#include "@gb/lead"）。トラック A・B のパルス（A はスイープを使わないとき）。o5 前後の旋律で使う。音量は曲の v で決める
+@env gb_lead = 15:2 14:2 13:4 * 12 / 10:4 8:6 6:8 4:8 2:8 1:8
+@vib gb_lead = 18 50 25
+$gb_lead = @1 @env gb_lead @vib gb_lead @arp off @detune off
+@env gb_soft_lead = 6:2 9:2 11:2 13:2 * 13 / 11:4 9:6 7:8 5:8 3:8 1:10
+@vib gb_soft_lead = 30 40 35
+@detune gb_soft_lead = * 5:4 -5:4
+$gb_soft_lead = @2 @env gb_soft_lead @vib gb_soft_lead @arp off @detune gb_soft_lead
+@env gb_echo_lead = 15 14 13 * 12 / 8:3 6:4 4:6 3:6 2:8 1:10
+@arp gb_echo_lead = * 0:6 12:1
+$gb_echo_lead = @0 @env gb_echo_lead @vib off @arp gb_echo_lead @detune off

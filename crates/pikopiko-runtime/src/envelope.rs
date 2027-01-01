@@ -95,18 +95,159 @@ impl<'a> Envelope<'a> {
     }
 }
 
+/// 段の並びを進めている段階。音量エンベロープ（[`EnvChannel`]）・音色エンベロープ
+/// （[`DutyChannel`](crate::duty::DutyChannel)）・デチューンとアルペジオ（[`PitchChannel`](crate::pitch::PitchChannel)）が共有する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    /// エンベロープを動かしていない（エンベロープなしの音、または無音）。
+pub(crate) enum Phase {
+    /// 動かしていない（並びなしの音、無音、または終わった）。
     Off,
     /// 持続部を進めている。
     Sustain,
-    /// 持続部の最後の段で止まっている（`*` なし）。
+    /// 持続部の最後の段で止まっている（`*` なし）。デチューン・アルペジオは余韻の最後の段でもここで止まる。
     Hold,
     /// 余韻を進めている（音はもう離した）。
     Release,
 }
 
+/// 段の並び（`*` から持続部の終わりまでを音を離すまで繰り返し、`/` から後ろが余韻）の読み位置：段階・段の番号・
+/// 今の段の残りのフレーム数。
+///
+/// 何のためにあるか：音量エンベロープ・音色エンベロープ・デチューンとアルペジオは、段の値の意味（音量・音色・
+/// セント）が違うだけで、段の進め方（繰り返し・持続部の終わりで止まる・余韻）は同じ。進め方をここ 1 か所に書き、
+/// 値の読み方と、値が替わったときに音源へ渡す処理だけをそれぞれに残す。整数だけで、確保しない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StepCursor {
+    pub(crate) phase: Phase,
+    pos: u16,
+    left: u8,
+}
+
+/// [`StepCursor::advance`] で 1 フレーム進めた結果。
+pub(crate) enum Advance {
+    /// 今の段のフレームがまだ残っている。
+    Wait,
+    /// 段 `n` へ進んだ（呼ぶ側が段の値を読む）。
+    To(usize),
+    /// 進められない：止まっている（`Off`・`Hold`）か、持続部の終わり（`*` なし）で `Hold` になった。
+    Stop,
+    /// 余韻の最後の段が終わった（段階は [`StepCursor::advance`] に渡した `end` になる）。
+    End,
+}
+
+impl StepCursor {
+    /// 動かしていない読み位置。
+    pub(crate) const OFF: StepCursor = StepCursor {
+        phase: Phase::Off,
+        pos: 0,
+        left: 0,
+    };
+
+    /// 段 `pos`（長さ `frames` フレーム）から、段階 `phase` で読み始める。
+    pub(crate) fn load(&mut self, phase: Phase, pos: u16, frames: u8) {
+        self.phase = phase;
+        self.pos = pos;
+        self.left = frames;
+    }
+
+    /// 進めている最中（持続部か余韻）か。
+    pub(crate) fn is_running(&self) -> bool {
+        matches!(self.phase, Phase::Sustain | Phase::Release)
+    }
+
+    /// 1 フレーム進める。`sustain_len`・`len` は持続部と全体の段数、`loop_at` は繰り返しの始まり（`*`）、
+    /// `end` は余韻を終えた後の段階（音を止める並びは `Off`、最後の値を保つ並びは `Hold`）、`frames(n)` は段 `n` の
+    /// フレーム数。
+    pub(crate) fn advance(
+        &mut self,
+        sustain_len: usize,
+        len: usize,
+        loop_at: Option<u16>,
+        end: Phase,
+        frames: impl Fn(usize) -> u8,
+    ) -> Advance {
+        if matches!(self.phase, Phase::Off | Phase::Hold) {
+            return Advance::Stop;
+        }
+        self.left = self.left.saturating_sub(1);
+        if self.left > 0 {
+            return Advance::Wait;
+        }
+        let mut next = self.pos as usize + 1;
+        match self.phase {
+            Phase::Sustain => {
+                if next >= sustain_len {
+                    match loop_at {
+                        Some(l) => next = l as usize,
+                        None => {
+                            self.phase = Phase::Hold;
+                            return Advance::Stop;
+                        }
+                    }
+                }
+            }
+            Phase::Release => {
+                if next >= len {
+                    self.phase = end;
+                    return Advance::End;
+                }
+            }
+            Phase::Off | Phase::Hold => return Advance::Stop,
+        }
+        self.pos = next as u16;
+        self.left = frames(next);
+        Advance::To(next)
+    }
+}
+
+/// フレームの速さ（1 秒あたりのフレーム数）と、サンプルを数えてフレームの境目を見つける端数。
+///
+/// 段の並びはテンポによらずフレームの速さで進む。3 つのチャンネル（音量・音色・音程）が同じ数え方をするので、
+/// 速さの選び方（[`FRAME_RATES`] の外は [`FRAME_HZ`]）と端数の数え方をここに置く。整数だけ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FrameClock {
+    acc: u32,
+    hz: u8,
+}
+
+impl FrameClock {
+    /// フレームの速さ `frame_hz`（[`FRAME_RATES`] の外の値は [`FRAME_HZ`]）で、端数 0 から数える。
+    pub(crate) const fn new(frame_hz: u8) -> Self {
+        let hz = if frame_hz == FRAME_RATES[0] || frame_hz == FRAME_RATES[1] {
+            frame_hz
+        } else {
+            FRAME_HZ as u8
+        };
+        FrameClock { acc: 0, hz }
+    }
+
+    /// フレームの速さ（1 秒あたりのフレーム数）。
+    pub(crate) const fn hz(&self) -> u8 {
+        self.hz
+    }
+
+    /// 端数を 0 に戻す（並びを頭から始めるとき）。
+    pub(crate) fn restart(&mut self) {
+        self.acc = 0;
+    }
+
+    /// 1 サンプル分の時間を足す。続けて [`FrameClock::frame`] が真を返すたびに 1 フレーム進める。
+    pub(crate) fn add_sample(&mut self) {
+        self.acc += self.hz as u32;
+    }
+
+    /// フレームの境目が来ていれば、その分を差し引いて真（`sr` はサンプルレート、1 以上）。
+    pub(crate) fn frame(&mut self, sr: u32) -> bool {
+        if self.acc >= sr {
+            self.acc -= sr;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// The volume envelope (`@env`) state of one channel. Route `note_on` / `note_off` through it and call `tick` every sample; it calls [`Synth::set_volume`]. No allocation.
+///
 /// 1チャンネル分の、音の状態とエンベロープの進み具合。
 ///
 /// `note_on` と `note_off` をこれ経由で呼び、毎フレーム（サンプル）`tick` を呼ぶと、
@@ -116,14 +257,11 @@ enum Phase {
 pub struct EnvChannel {
     /// 音を鳴らしている（まだ離していない）。
     gate: bool,
-    phase: Phase,
-    pos: u16,
-    left: u8,
-    acc: u32,
+    cur: StepCursor,
     value: u8,
     vel: u8,
-    /// 1秒あたりのフレーム数（50 か 60）。`reset` では変えない。
-    frame_hz: u8,
+    /// フレームの速さ（50 か 60）と端数。`reset` では速さを変えない。
+    clock: FrameClock,
 }
 
 impl Default for EnvChannel {
@@ -136,37 +274,29 @@ impl EnvChannel {
     /// 無音の状態。
     pub const NEW: EnvChannel = EnvChannel {
         gate: false,
-        phase: Phase::Off,
-        pos: 0,
-        left: 0,
-        acc: 0,
+        cur: StepCursor::OFF,
         value: MAX_VALUE,
         vel: 0,
-        frame_hz: FRAME_HZ as u8,
+        clock: FrameClock::new(FRAME_HZ as u8),
     };
 
     /// フレームの速さ（1 秒あたりのフレーム数）を指定した無音の状態。
     /// [`FRAME_RATES`] の外の値は既定の [`FRAME_HZ`] にする。
     pub const fn with_frame_hz(frame_hz: u8) -> Self {
-        let frame_hz = if frame_hz == FRAME_RATES[0] || frame_hz == FRAME_RATES[1] {
-            frame_hz
-        } else {
-            FRAME_HZ as u8
-        };
         EnvChannel {
-            frame_hz,
+            clock: FrameClock::new(frame_hz),
             ..Self::NEW
         }
     }
 
     /// フレームの速さ（1 秒あたりのフレーム数）。
     pub fn frame_hz(&self) -> u8 {
-        self.frame_hz
+        self.clock.hz()
     }
 
     /// 無音の状態に戻す（音源の `reset` と一緒に呼ぶ）。フレームの速さは変えない。
     pub fn reset(&mut self) {
-        *self = Self::with_frame_hz(self.frame_hz);
+        *self = Self::with_frame_hz(self.clock.hz());
     }
 
     /// 音を鳴らしている（離していない）か。次の `note_on` がレガートになるかどうかに使う。
@@ -176,19 +306,19 @@ impl EnvChannel {
 
     /// エンベロープが進んでいる（`tick` で何かが起こりうる）か。
     pub fn is_running(&self) -> bool {
-        matches!(self.phase, Phase::Sustain | Phase::Release)
+        self.cur.is_running()
     }
 
     /// 余韻を鳴らしているか。
     pub fn is_releasing(&self) -> bool {
-        self.phase == Phase::Release
+        self.cur.phase == Phase::Release
     }
 
     /// いま音源に渡している音量（0〜15）。音を離していて余韻もないときは 0。
     /// 音量（`v`）とエンベロープを掛けた値で、メーターや発音の表示に使う（音源の中のフィルターや
     /// エフェクトは含まない）。
     pub fn volume(&self) -> u8 {
-        match self.phase {
+        match self.cur.phase {
             Phase::Off if self.gate => self.vel.min(MAX_VALUE),
             Phase::Off => 0,
             Phase::Sustain | Phase::Hold | Phase::Release => scale(self.vel, self.value),
@@ -207,7 +337,7 @@ impl EnvChannel {
     ) {
         self.vel = vel;
         if self.gate {
-            let v = if self.phase == Phase::Off {
+            let v = if self.cur.phase == Phase::Off {
                 vel
             } else {
                 scale(vel, self.value)
@@ -215,7 +345,7 @@ impl EnvChannel {
             synth.note_on(ch, key, v);
             return;
         }
-        if self.phase == Phase::Release {
+        if self.cur.phase == Phase::Release {
             // 余韻の途中で次の音が来たら、余韻を打ち切って新しい音として鳴らす
             synth.note_off(ch);
         }
@@ -226,7 +356,7 @@ impl EnvChannel {
                 synth.note_on(ch, key, scale(vel, self.value));
             }
             _ => {
-                self.phase = Phase::Off;
+                self.cur.phase = Phase::Off;
                 synth.note_on(ch, key, vel);
             }
         }
@@ -244,7 +374,7 @@ impl EnvChannel {
         env: Option<Envelope<'_>>,
     ) {
         self.vel = vel;
-        if self.phase == Phase::Release && !legato {
+        if self.cur.phase == Phase::Release && !legato {
             // 余韻の途中で次の音が来たら、余韻を打ち切って新しい音として鳴らす（note_on と同じ）
             synth.note_off(ch);
         }
@@ -255,7 +385,7 @@ impl EnvChannel {
                 synth.chord_on(ch, keys, scale(vel, self.value), legato);
             }
             _ => {
-                self.phase = Phase::Off;
+                self.cur.phase = Phase::Off;
                 synth.chord_on(ch, keys, vel, legato);
             }
         }
@@ -270,7 +400,7 @@ impl EnvChannel {
     ) {
         let held = self.gate;
         self.gate = false;
-        let release = match (self.phase, env) {
+        let release = match (self.cur.phase, env) {
             (Phase::Sustain | Phase::Hold, Some(e)) if held && e.is_valid() => e.release_at,
             _ => None,
         };
@@ -280,7 +410,7 @@ impl EnvChannel {
                 synth.set_volume(ch, scale(self.vel, self.value));
             }
             _ => {
-                self.phase = Phase::Off;
+                self.cur.phase = Phase::Off;
                 synth.note_off(ch);
             }
         }
@@ -299,13 +429,12 @@ impl EnvChannel {
             return;
         }
         let Some(e) = env.filter(|e| e.is_valid()) else {
-            self.phase = Phase::Off;
+            self.cur.phase = Phase::Off;
             return;
         };
         let sr = sample_rate.max(1);
-        self.acc += self.frame_hz as u32;
-        while self.acc >= sr {
-            self.acc -= sr;
+        self.clock.add_sample();
+        while self.clock.frame(sr) {
             if !self.advance(synth, ch, e) {
                 break;
             }
@@ -315,50 +444,36 @@ impl EnvChannel {
     /// 段 `pos` から始める。
     fn load(&mut self, e: Envelope<'_>, pos: u16, phase: Phase) {
         let s = e.steps[pos as usize];
-        self.phase = phase;
-        self.pos = pos;
-        self.left = step_frames(s);
-        self.acc = 0;
+        self.cur.load(phase, pos, step_frames(s));
+        self.clock.restart();
         self.value = step_value(s);
     }
 
-    /// 1フレーム進める。続けて進めてよければ `true`。
+    /// 1フレーム進める。続けて進めてよければ `true`。余韻が終わったら音を止める。
     fn advance<C: Synth + ?Sized>(&mut self, synth: &mut C, ch: usize, e: Envelope<'_>) -> bool {
-        self.left = self.left.saturating_sub(1);
-        if self.left > 0 {
-            return true;
-        }
-        let mut next = self.pos as usize + 1;
-        match self.phase {
-            Phase::Sustain => {
-                if next >= e.sustain_len() {
-                    match e.loop_at {
-                        Some(l) => next = l as usize,
-                        None => {
-                            self.phase = Phase::Hold;
-                            return false;
-                        }
-                    }
-                }
+        let frames = |n: usize| step_frames(e.steps[n]);
+        match self.cur.advance(
+            e.sustain_len(),
+            e.steps.len(),
+            e.loop_at,
+            Phase::Off,
+            frames,
+        ) {
+            Advance::Wait => true,
+            Advance::Stop => false,
+            Advance::End => {
+                synth.note_off(ch);
+                false
             }
-            Phase::Release => {
-                if next >= e.steps.len() {
-                    self.phase = Phase::Off;
-                    synth.note_off(ch);
-                    return false;
+            Advance::To(next) => {
+                let v = step_value(e.steps[next]);
+                if v != self.value {
+                    self.value = v;
+                    synth.set_volume(ch, scale(self.vel, v));
                 }
+                true
             }
-            Phase::Off | Phase::Hold => return false,
         }
-        let s = e.steps[next];
-        self.pos = next as u16;
-        self.left = step_frames(s);
-        let v = step_value(s);
-        if v != self.value {
-            self.value = v;
-            synth.set_volume(ch, scale(self.vel, v));
-        }
-        true
     }
 }
 

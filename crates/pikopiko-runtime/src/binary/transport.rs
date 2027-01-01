@@ -21,6 +21,7 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
         self.finished = self.length_ticks() == 0;
         self.x.pending_jump = None;
         self.x.pending_seek = None;
+        self.x.tail_left = 0;
         self.reset_points(0);
         if self.x.range_start > 0 {
             // 再生範囲があれば、その頭から（`pikopiko::Player` の `Stop` と同じ）
@@ -108,8 +109,12 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
         if marker >= self.header.markers {
             return false;
         }
-        // 終わった曲では、すぐに移ってそこから鳴らす
-        let at = if self.finished { JumpAt::Now } else { at };
+        // 終わった曲（余韻を鳴らしている間も）では、すぐに移ってそこから鳴らす
+        let at = if self.finished || self.x.tail_left > 0 {
+            JumpAt::Now
+        } else {
+            at
+        };
         self.finished = false;
         let due = self.boundary_after(self.tick, at);
         self.x.pending_jump = Some((marker, at, due));
@@ -216,6 +221,7 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
         self.started = true;
         self.tempo = TEMPO_MILLI;
         self.x.tempo_sent = None;
+        self.x.tail_left = 0;
         for c in self.cursors.iter_mut().take(self.header.tracks as usize) {
             c.rewind();
         }
@@ -244,8 +250,9 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
         self.x.notices.push(SeqNotice::Jumped { marker });
     }
 
-    /// 止める（以降は無音）。[`Sequencer::seek`] か [`Sequencer::restart`] で再び鳴らせる。
+    /// 止める（以降は無音。音源の余韻も鳴らさない）。[`Sequencer::seek`] か [`Sequencer::restart`] で再び鳴らせる。
     pub fn stop(&mut self) {
         self.finished = true;
+        self.x.tail_left = 0;
     }
 }

@@ -55,8 +55,8 @@
 //! メモリ確保・ロック・I/O をせず、`no_std`・ヒープなしで動く。
 
 use crate::kit::Blep;
-use crate::pitch::pitch_ratio;
-use crate::{key_to_hz, round_u32, DcBlocker, Synth};
+use crate::pitch::hz_q16;
+use crate::{DcBlocker, Synth};
 
 /// チャンネル（トラック）の数の上限。多いほど 1 本が鳴る間隔が空くので、4 本までにする。
 pub const MAX_CHANNELS: usize = 4;
@@ -185,10 +185,14 @@ impl Channel {
     };
 
     fn update_freq(&mut self) {
-        self.freq_mhz = round_u32(key_to_hz(self.key) * pitch_ratio(self.pitch_q8) * 1000.0);
+        // Q16.16 の周波数をミリヘルツにする（四捨五入）。整数だけで計算する
+        let mhz = (hz_q16(self.key, self.pitch_q8).saturating_mul(1000) + (1 << 15)) >> 16;
+        self.freq_mhz = mhz.min(u64::from(u32::MAX)) as u32;
     }
 }
 
+/// The `buzzer` synth for piezo buzzers: outputs a frequency and duty cycle instead of a waveform.
+///
 /// 圧電ブザーの音源。
 #[derive(Debug, Clone)]
 pub struct BuzzerSynth {

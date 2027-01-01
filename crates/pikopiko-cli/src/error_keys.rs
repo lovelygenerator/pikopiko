@@ -1,9 +1,13 @@
 //! ライブラリの誤りの種類が、どれも実行ファイルの文（`.ftl` のキー）を持つことを確かめるテスト。
 //!
-//! 何のためにあるか：誤りの型は `#[non_exhaustive]` なので、実行ファイル（`pikopiko`・`pikopiko-mcp`・
-//! `pikopiko-lsp`。ライブラリとは別のクレート）は種類で `match` せず、型の `parts`・`key` が返すキーに
-//! 前置きを付けて文を引く。種類を足したときは `parts` の `match` がコンパイルで知らせるが、文の書き忘れは
-//! 知らせないので、ここで全部の種類のキーが全部の言語の `.ftl` にあるかを見る。
+//! 何のためにあるか：誤りの型は `#[non_exhaustive]` なので、実行ファイル（`pikopiko`・`pikopiko-lsp`。
+//! ライブラリとは別のクレート）は種類で `match` せず、型の `parts`・`key` が返すキーに前置きを付けて文を引く。
+//! MCP サーバー（ライブラリの中の `mcp`）も同じ形で引く（`mcp-tool-`・`mcp-tool-ref-`・`mcp-tool-bad-`・`mcp-err-` の
+//! 前置き）。
+//! 例外は `render_mml` の EQ の誤りで、キーの名前が型の返すキーと合わない（`mcp-tool-bad-eq`）ので種類で
+//! 選ぶ（同じクレートの中の `match` なので、種類を足せばコンパイルで知らせる）。種類を足したときは `parts` の
+//! `match` がコンパイルで知らせるが、文の書き忘れは知らせないので、ここで全部の種類のキーが全部の言語の
+//! `.ftl` にあるかを見る。
 //!
 //! 種類の一覧（`*_samples`）は、同じクレートの中の網羅した `match`（`witness`）で守る：種類を足すと
 //! `witness` がコンパイルで止まり、一覧に足すことを思い出させる。
@@ -103,6 +107,22 @@ fn reference_samples() -> Vec<crate::reference::ReferenceError> {
     v
 }
 
+#[cfg(any(feature = "cli", feature = "mcp"))]
+fn audition_samples() -> Vec<crate::options::AuditionOptionError> {
+    use crate::options::AuditionOptionError;
+    fn witness(e: &AuditionOptionError) {
+        match e {
+            AuditionOptionError::Track(_) | AuditionOptionError::Octave(_) => {}
+        }
+    }
+    let v = vec![
+        AuditionOptionError::Track("x".into()),
+        AuditionOptionError::Octave("x".into()),
+    ];
+    v.iter().for_each(witness);
+    v
+}
+
 #[test]
 fn cli_only_errors_have_texts() {
     let mut keys = Vec::new();
@@ -114,6 +134,28 @@ fn cli_only_errors_have_texts() {
     }
     for e in reference_samples() {
         keys.push((Bin::Cli, format!("cli-err-ref-{}", e.parts().0)));
+    }
+    #[cfg(any(feature = "cli", feature = "mcp"))]
+    for e in audition_samples() {
+        keys.push((Bin::Cli, format!("cli-err-tone-{}", e.parts().0)));
+    }
+    check(keys);
+}
+
+/// MCP の `measure_tone` の書き出し（`mcp-tool-` + `key`）・参照音（`mcp-tool-ref-` + `parts` のキー）・
+/// 試聴の設定（`mcp-tool-bad-` + `parts` のキー）の誤り。
+#[test]
+fn mcp_tool_errors_have_texts() {
+    let mut keys = Vec::new();
+    for e in encode_samples() {
+        keys.push((Bin::Mcp, format!("mcp-tool-{}", e.key())));
+    }
+    for e in reference_samples() {
+        keys.push((Bin::Mcp, format!("mcp-tool-ref-{}", e.parts().0)));
+    }
+    #[cfg(any(feature = "cli", feature = "mcp"))]
+    for e in audition_samples() {
+        keys.push((Bin::Mcp, format!("mcp-tool-bad-{}", e.parts().0)));
     }
     check(keys);
 }

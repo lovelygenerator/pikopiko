@@ -31,7 +31,11 @@ fn guide_copy(src: &str) -> String {
 #[test]
 fn guide_copies_match_the_docs() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for (doc, copy) in [("04-mml.md", "mml.md"), ("10-ai.md", "ai.md")] {
+    for (doc, copy) in [
+        ("04-mml.md", "mml.md"),
+        ("10-ai.md", "ai.md"),
+        ("13-finishing.md", "finishing.md"),
+    ] {
         let Ok(want) = std::fs::read_to_string(root.join("../../docs/guide").join(doc)) else {
             // crates.io から取ったパッケージにはリポジトリの文書がない
             return;
@@ -48,7 +52,7 @@ fn guide_copies_match_the_docs() {
 fn copies_have_no_relative_links() {
     // 写しの中で切れる相対リンクが残っていない（ページ内の `#…` と URL だけ）
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for copy in ["mml.md", "ai.md"] {
+    for copy in ["mml.md", "ai.md", "finishing.md"] {
         let text = std::fs::read_to_string(root.join("guide").join(copy)).unwrap();
         for (i, _) in text.match_indices("](") {
             let target = &text[i + 2..];

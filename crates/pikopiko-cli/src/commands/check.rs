@@ -9,9 +9,7 @@ pub(crate) fn check(src: &str, path: &str, o: &Opts) -> ExitCode {
     // `--peak`：書き出して、最大値が音割れの手前を超える区間を警告にする（W0124）
     if o.peak {
         if let Some(song) = &song {
-            const RATE: u32 = 44_100;
-            let samples = pikopiko::render_to_vec_with(song, RATE, super::create_synth(song, RATE));
-            diags.extend(pikopiko::report::song::peak_warnings(song, &samples, RATE));
+            diags.extend(pikopiko_cli::finish::peak_warnings(song));
         }
     }
     let (errors, warnings) = counts(&diags);

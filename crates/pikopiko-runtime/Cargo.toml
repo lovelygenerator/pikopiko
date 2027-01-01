@@ -1,6 +1,6 @@
 [package]
 name = "pikopiko-runtime"
-description = "no_std, heap-free runtime for pikopiko: synth trait, event-binary sequencer, effects and built-in synths (AY-3-8912, buzzer, sfx)."
+description = "no_std, heap-free runtime for pikopiko: synth trait, event-binary sequencer, effects and built-in synths (AY-3-8912, buzzer, SN76489, 2A03, SCC, Game Boy, 4-op FM, 8-bit PCM, sfx)."
 documentation = "https://docs.rs/pikopiko-runtime"
 readme = "README.md"
 keywords = ["chiptune", "synth", "no-std", "embedded", "audio"]
@@ -34,7 +34,7 @@ fm4 = []
 pcm = []
 # ゲームボーイ（synth::dmg。パルス 2・波形メモリ・ノイズ）
 dmg = []
-# 効果音音源 sfx の合成エンジン（synth::sfx。整数だけ、ヒープなし）
+# 効果音音源 sfx の合成エンジンと音源 SfxSynth（synth::sfx。整数だけ、ヒープなし）
 sfx = []
 # Vec・String を返す便利な関数（synth::sfx の render_vec・SfxParams::to_text）
 alloc = []

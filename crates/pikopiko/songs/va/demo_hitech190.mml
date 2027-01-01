@@ -8,7 +8,7 @@
 
 ; ---- 音色 ----
 $psy_kick = @5 %decay=25 %gain=115
-$psy_bass = @0 %cutoff=50 %res=20 %fenv=45 %fdecay=5 %decay=7 %sustain=20 %release=2 %drive=30 %sub=70 %duck=90 %gain=95
+$song_psy_bass = @0 %cutoff=50 %res=20 %fenv=45 %fdecay=5 %decay=7 %sustain=20 %release=2 %drive=30 %sub=70 %duck=90 %gain=95
 $psy_hat = @7 %decay=3 %pan=10
 $psy_ohat = @7 %decay=14 %pan=6
 $psy_clap = @6 %decay=14 %rev=20
@@ -21,7 +21,7 @@ $zap = @12 %fm_ratio=200 %fm_index=30 %fm_env=60 %fm_decay=5 %penv=96 %pdecay=4 
 ; グリッチ：バンドパスのノイズを 32 分で刻む
 $glitch = @4 %ftype=2 %cutoff=85 %res=50 %decay=3 %sustain=0 %release=1 %pan=12 %dly=30 %gain=60
 $psy_lead = @2 %pw=30 %cutoff=95 %fenv=30 %fdecay=8 %res=20 %decay=12 %sustain=40 %release=8 %osc2=1 %osc2_fine=56 %osc2_mix=40 %dly=35 %rev=35 %duck=40 %gain=75
-$dark_pad = @1 %voices=11 %detune=55 %width=100 %hpf=30 %cutoff=70 %attack=80 %release=120 %lfo_dest=1 %lfo_depth=20 %lfo_sync=32 %rev=50 %duck=70 %gain=55
+$song_dark_pad = @1 %voices=11 %detune=55 %width=100 %hpf=30 %cutoff=70 %attack=80 %release=120 %lfo_dest=1 %lfo_depth=20 %lfo_sync=32 %rev=50 %duck=70 %gain=55
 $psy_riser = @4 %ftype=2 %res=40 %rev=40 %gain=70
 
 ; ---- フレーズ ----
@@ -45,7 +45,7 @@ $lead4 = o5 l16 f+ > c+ < a > d < f+ > c+ < a > e < f+ > c+ < a > d c+ < a g a f
 A t190 $psy_kick v15 %bass_boost=4 %sat=20 %master=85 %duck_release=8 o1 l4 [f+]32 * [f+]32 [r1]8 [f+]64 [f+]32
 
 ; ローリングベース（ビルドアップでは抜く）
-B $psy_bass v14 q8 [$bass4]2 [$bass4]2 [r1]8 [$bass4]4 [$bass4]2
+B $song_psy_bass v14 q8 [$bass4]2 [$bass4]2 [r1]8 [$bass4]4 [$bass4]2
 
 ; ハイハット（16 分のクローズドと裏拍のオープン）
 C $psy_hat v9 o5 [[c16]16]16 [r1]4 [[c16]16]28
@@ -72,7 +72,7 @@ K $psy_lead v13 %pan=7 q6 [r1]24 [$lead4]4 [r1]8
 L $psy_lead v10 %pan=9 %pw=45 q6 [r1]24 k-12 [$lead4]4 [r1]8
 
 ; 暗いパッド（ビルドアップとドロップ）
-M $dark_pad v11 q8 [r1]16 o4 ['f+ > c+ f+ <'1]4 ['g > d g <'1]2 ['f+ > c+ f+ <'1]2 [['f+ > c+ f+ <'1]3 'g > d g <'1]4 [r1]8
+M $song_dark_pad v11 q8 [r1]16 o4 ['f+ > c+ f+ <'1]4 ['g > d g <'1]2 ['f+ > c+ f+ <'1]2 [['f+ > c+ f+ <'1]3 'g > d g <'1]4 [r1]8
 
 ; ライザー（ビルドアップの後半 4 小節）
 N $psy_riser v11 o4 [r1]20 %cutoff=20 %cutoff=120,%7680 c1^1^1^1 [r1]24

@@ -1,0 +1,9 @@
+; pcm の音色集：キック（#include "@pcm/kick"）。組み込みのキックをスロット 0 に読み、o1 a で録音どおりの速さで鳴る
+#sample 0 "@pcm/kick" 33
+@env pcm_kick = 15
+$pcm_kick = @0 %oneshot=1 %interp=0 %release=0 @env pcm_kick @vib off @arp off @detune off
+@env pcm_tight_kick = 15:3 12 8 4 0
+$pcm_tight_kick = @0 %oneshot=1 %interp=0 %release=0 @env pcm_tight_kick @vib off @arp off @detune off
+@env pcm_low_kick = 15
+@detune pcm_low_kick = -500
+$pcm_low_kick = @0 %oneshot=1 %interp=1 %release=0 @env pcm_low_kick @vib off @arp off @detune pcm_low_kick

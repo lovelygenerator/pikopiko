@@ -1,5 +1,6 @@
 //! 2 次の IIR フィルター（RBJ の双二次）。ボコーダーの帯域分割・高域抜き出し用。
 
+use pikopiko_runtime::kit::m;
 use std::f32::consts::PI;
 
 /// 係数（`a0` で割った後）。
@@ -26,8 +27,8 @@ impl Coef {
     /// 帯域通過（中心でのゲインが 1）。`hz` は中心周波数、`q` は鋭さ。
     pub(crate) fn band_pass(sample_rate: f32, hz: f32, q: f32) -> Self {
         let w = 2.0 * PI * hz / sample_rate;
-        let alpha = w.sin() / (2.0 * q);
-        let c = w.cos();
+        let alpha = m::sin(w) / (2.0 * q);
+        let c = m::cos(w);
         Self::normalized(alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * c, 1.0 - alpha)
     }
 
@@ -36,16 +37,16 @@ impl Coef {
     /// 対数で等間隔に並べた帯域の重なりが周波数によって変わらない。
     pub(crate) fn band_pass_octaves(sample_rate: f32, hz: f32, octaves: f32) -> Self {
         let w = 2.0 * PI * hz / sample_rate;
-        let alpha = w.sin() * (std::f32::consts::LN_2 / 2.0 * octaves * w / w.sin()).sinh();
-        let c = w.cos();
+        let alpha = m::sin(w) * m::sinh(std::f32::consts::LN_2 / 2.0 * octaves * w / m::sin(w));
+        let c = m::cos(w);
         Self::normalized(alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * c, 1.0 - alpha)
     }
 
     /// 高域通過。`hz` はカットオフ。
     pub(crate) fn high_pass(sample_rate: f32, hz: f32, q: f32) -> Self {
         let w = 2.0 * PI * hz / sample_rate;
-        let alpha = w.sin() / (2.0 * q);
-        let c = w.cos();
+        let alpha = m::sin(w) / (2.0 * q);
+        let c = m::cos(w);
         Self::normalized(
             (1.0 + c) / 2.0,
             -(1.0 + c),

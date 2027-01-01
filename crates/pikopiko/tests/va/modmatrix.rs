@@ -3,7 +3,7 @@
 //! 範囲外の値を診断で弾くことを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
+use super::util::{max_diff, SR};
 
 fn compile(src: &str) -> (Option<pikopiko::Song>, Vec<pikopiko::Diagnostic>) {
     pikopiko::synth::compile(src)
@@ -23,13 +23,6 @@ fn rms(pcm: &[[f32; 2]], from: f32, to: f32) -> f32 {
     }
     let sum: f32 = pcm[a..b].iter().map(|f| f[0] * f[0] + f[1] * f[1]).sum();
     (sum / (2 * (b - a)) as f32).sqrt()
-}
-
-fn max_diff(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
-    a.iter()
-        .zip(b)
-        .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
-        .fold(0.0, f32::max)
 }
 
 fn all_finite(pcm: &[[f32; 2]]) -> bool {

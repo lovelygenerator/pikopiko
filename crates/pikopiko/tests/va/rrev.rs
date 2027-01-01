@@ -2,12 +2,12 @@
 //!
 //! 見張るもの：(1) 先読みを入れても `%rrev` を使わなければ音の位置も中身も変わらない、
 //! (2) 使うと音の頭の手前だけに膨らみが足され、頭に向かって大きくなる、(3) 先読みを入れない曲は
-//! 何も変わらない（`%rrev` は何もしない）、(4) 決定的。
+//! 何も変わらない（`%rrev` は何もしない。代わりに W0126 で知らせる）、(4) 決定的。
 #![cfg(feature = "va")]
 
+use super::util::SR;
 use pikopiko::synth;
 
-const SR: u32 = 48_000;
 /// 音の頭の位置（t120 で 2 分音符 1 つ休んだあと = 1 秒）。
 const ONSET: usize = 48_000;
 
@@ -40,6 +40,19 @@ fn rrev_without_lead_does_nothing() {
     let plain = render(&song("#synth va", ""));
     let ignored = render(&song("#synth va", "%rrev=100 %rrev_len=300"));
     assert_eq!(plain, ignored);
+}
+
+/// 先読みなしで `%rrev` を 0 より大きくすると W0126 を 1 つだけ出す。先読みがある・`%rrev=0` なら出さない。
+#[test]
+fn rrev_without_lead_warns_once() {
+    let w0126 = |src: &str| {
+        let (_, diags) = synth::compile(src);
+        diags.iter().filter(|d| d.code == "W0126").count()
+    };
+    assert_eq!(w0126(&song("#synth va", "%rrev=100 %rrev=50")), 1);
+    assert_eq!(w0126(&song("#synth va rrev_lead=300", "%rrev=100")), 0);
+    assert_eq!(w0126(&song("#synth va", "%rrev=0")), 0);
+    assert_eq!(w0126(&song("#synth va rrev_lead=0", "%rrev=100")), 1);
 }
 
 #[test]

@@ -301,3 +301,159 @@ fn pan_written_only_by_the_sfx_goes_back_to_the_synth_option() {
     assert!(tail.iter().any(|f| f[1] != 0.0));
     assert!(tail.iter().all(|f| f[0] == 0.0), "パンが元に戻っていない");
 }
+
+/// 音源を束ねた BGM（範囲つきの `#synth`）：効果音はその音源のトラックだけを借り、後ろのトラックが休んでいれば、
+/// 同じトラックを曲に書いたときと同じ音になる。ほかの音源のトラックは借りられない。
+#[cfg(all(feature = "fm4", feature = "sn76489"))]
+#[test]
+fn sfx_borrows_only_its_synth_in_a_combined_song() {
+    let opts = synth::options();
+    let c = |src: &str| pikopiko::compile_with(src, &opts).0.unwrap();
+    let head = "#synth fm4 A-C\n#synth sn76489 D-E\n";
+    let bgm = format!(
+        "{head}A t120 o4 l4 c d e f\nB t120 o3 l2 c g\nC t120 r1\nD t120 o5 l4 g e c e\nE t120 r1"
+    );
+    let fx = "t120 o5 l8 c e g >c";
+    let mut p = synth::player(Arc::new(c(&bgm)), SR);
+    let id = p.register_sfx(&c(&format!("#synth fm4\nA {fx}"))).unwrap();
+    // 番号で選ぶときは BGM のトラックの番号。ほかの音源（D = 3）は借りられない
+    assert_eq!(
+        p.play_sfx(id, SfxChannels::new(&[3]), 0, false),
+        Err(SfxError::BadChannels)
+    );
+    let _ = notices(&mut p);
+    play(&mut p, id, 0).unwrap();
+    let got = render(&mut p, SR as usize * 2 + 500);
+    let together = format!(
+        "{head}A t120 o4 l4 c d e f\nB t120 o3 l2 c g\nC {fx}\nD t120 o5 l4 g e c e\nE t120 r1"
+    );
+    let mut q = synth::player(Arc::new(c(&together)), SR);
+    let want = render(&mut q, SR as usize * 2 + 500);
+    let worst = got
+        .iter()
+        .zip(&want)
+        .map(|(a, b)| (a[0] - b[0]).abs().max((a[1] - b[1]).abs()))
+        .fold(0.0f32, f32::max);
+    assert!(
+        worst < 1e-6,
+        "束ねた曲の効果音が、同じトラックを曲に書いたときと違う（差 {worst}）"
+    );
+    assert!(got.iter().any(|f| f[0].abs() > 0.01));
+    // 1 つの Player の効果音は同じ音源だけ。束にない音源・音源を束ねた効果音も断る
+    assert_eq!(
+        p.register_sfx(&c("#synth sn76489\nA c")),
+        Err(SfxError::SynthMismatch)
+    );
+    assert_eq!(
+        p.register_sfx(&c("#synth ay\nA c")),
+        Err(SfxError::SynthMismatch)
+    );
+    assert_eq!(
+        p.register_sfx_on(&c("#synth fm4\nA c"), 1),
+        Err(SfxError::SynthMismatch)
+    );
+    let mut q = synth::player(Arc::new(c(&bgm)), SR);
+    assert_eq!(
+        q.register_sfx(&c("#synth fm4 A\n#synth sn76489 B\nA c\nB c")),
+        Err(SfxError::SynthMismatch)
+    );
+    // 2 つ目の音源の効果音は、その音源の後ろのトラック（E）を借りる
+    let sn = q
+        .register_sfx(&c(&format!("#synth sn76489\nA {fx}")))
+        .unwrap();
+    play(&mut q, sn, 0).unwrap();
+    let got = render(&mut q, SR as usize * 2 + 500);
+    let together = format!(
+        "{head}A t120 o4 l4 c d e f\nB t120 o3 l2 c g\nC t120 r1\nD t120 o5 l4 g e c e\nE {fx}"
+    );
+    let mut r = synth::player(Arc::new(c(&together)), SR);
+    assert!(got == render(&mut r, SR as usize * 2 + 500));
+}
+
+/// 束ねた BGM の、本文の例（fm4 と sn76489 の BGM に fm4 の効果音）。
+#[cfg(all(feature = "fm4", feature = "sn76489"))]
+#[test]
+fn combined_bgm_accepts_sfx_of_one_of_its_synths() {
+    let opts = synth::options();
+    let (bgm, _) = pikopiko::compile_with(
+        "#synth fm4 A-F\n#synth sn76489 G-I\nA o4 c1\nG o5 c1",
+        &opts,
+    );
+    let (jump, _) = pikopiko::compile_with("#synth fm4\nA o5 c16 e16 g16", &opts);
+    let mut player = synth::player(Arc::new(bgm.unwrap()), 48_000);
+    assert!(player.register_sfx(&jump.unwrap()).is_ok());
+}
+
+/// 音源を束ねた BGM でも、ランタイム層だけ（`Rack` ＋ `Interrupt::set_scope`）で `Player` と同じ割り込みができる。
+/// 効果音の音源のトラックだけを範囲にし、音源全体のパラメータはその音源の最初のトラックへ書き戻す。
+#[test]
+fn runtime_interrupt_matches_player_in_a_combined_song() {
+    use pikopiko_runtime::rack::Rack;
+    let bgm_src = "#synth ay A-C\n#synth basic D-E\nA t140 l8 c e g >c< d f a b\nB o3 l4 c g c g\nC @1 %noise=8 l8 c4 e g c2\nD o4 l8 [c g]4\nE o3 l2 c e";
+    let cases = [
+        // 1 つ目の音源（ay、A〜C）の効果音
+        (
+            "#synth ay\nA t180 @1 %noise=3 %env=1 %env_shape=9 %env_period=400 o5 l16 c c r c",
+            "ay",
+            0usize,
+        ),
+        // 2 つ目の音源（basic、D〜E）の効果音
+        ("#synth basic\nA t180 o6 l16 c e g >c", "basic", 1usize),
+    ];
+    for (fx_src, name, synth_index) in cases {
+        let bgm = compile(bgm_src).unwrap();
+        let fx = compile(fx_src).unwrap();
+        let frames = SR as usize * 2;
+
+        let mut p = synth::player(Arc::new(bgm.clone()), SR);
+        let id = p.register_sfx(&fx).unwrap();
+        let mut want = render(&mut p, 2000);
+        play(&mut p, id, 0).unwrap();
+        want.extend(render(&mut p, 2000 + frames));
+
+        // 同じことをランタイム層だけで：割り当て表のとおりに束を組む
+        let bgm_bin = encode(&bgm).unwrap();
+        let fx_bin = encode(&fx).unwrap();
+        let mut seq = Sequencer::<5>::new(&bgm_bin, SR).unwrap();
+        let mut rack: Rack<Box<dyn Synth>, Vec<[f32; 2]>> = Rack::new();
+        for i in 0..seq.header().synths {
+            let config = bgm
+                .synths
+                .iter()
+                .find(|c| Some(c.name.as_str()) == seq.synth_name(i))
+                .unwrap();
+            rack.push(synth::create(
+                synth::all(),
+                config,
+                SR,
+                seq.synth_channels(i),
+            ))
+            .unwrap();
+        }
+        seq.route_rack(&mut rack).unwrap();
+        let mut fx_seq = Sequencer::<1>::new(&fx_bin, SR).unwrap();
+        let mut ints = Interrupt::<5, 8>::new();
+        let spec = synth::find(synth::BUILTIN, name).unwrap();
+        for (i, prm) in spec.params.iter().enumerate() {
+            ints.set_param_info(i as u8, prm.default, prm.scope == synth::Scope::Synth);
+        }
+        // 効果音の音源のトラック（BGM の番号）だけを貸す。音源全体のパラメータはその最初のトラックへ
+        let tracks = bgm.synth_tracks(synth_index);
+        let mask = tracks.iter().fold(0u32, |m, &t| m | 1 << t);
+        ints.set_scope(mask, tracks[0] as u8);
+        ints.set_default_tone(bgm.default_tone);
+        let mut got = vec![[0.0f32; 2]; 2000];
+        ints.render(&mut rack, &mut seq, &mut [&mut fx_seq], &mut got);
+        ints.start(&mut rack, 0, 1, SfxChannels::AUTO, 0, fx.default_tone)
+            .unwrap();
+        let mut rest = vec![[0.0f32; 2]; 2000 + frames];
+        for chunk in rest.chunks_mut(256) {
+            ints.render(&mut rack, &mut seq, &mut [&mut fx_seq], chunk);
+        }
+        got.extend(rest);
+        assert_eq!(got.len(), want.len());
+        let first = got.iter().zip(&want).position(|(a, b)| a != b);
+        assert_eq!(first, None, "{name} の効果音：ずれ始め");
+        assert!(want.iter().any(|f| f[0].abs() > 0.01));
+    }
+}

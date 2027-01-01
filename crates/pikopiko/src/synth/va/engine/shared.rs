@@ -17,6 +17,7 @@ impl ReadsParams for AmpEnv {
         id8(param::DECAY),
         id8(param::SUSTAIN),
         id8(param::RELEASE),
+        id16(param::TONE_LEN),
         id8(param::MUTE),
         id8(param::MUTE_VEL),
         id16(param::ACURVE),
@@ -25,21 +26,110 @@ impl ReadsParams for AmpEnv {
     ];
 }
 
+/// 鳴らした音が消えるまでの長さ（`tone_len`）の倍率。どの作り方でも、減衰と余韻の時間に掛ける。
+pub(super) fn tone_len(pv: ParamView<'_>) -> f32 {
+    pv.raw(param::TONE_LEN) as f32 / 100.0
+}
+
 /// 音量エンベロープの減衰・余韻の速さの係数（`decay`・`release` の `id`）。ブリッジミュートの
 /// 強さに応じて時間を縮める（物理モデルの弦 `string` では、ミュートは弦の減衰で作るので縮めない）。
-pub(super) fn env_coef(pv: ParamView<'_>, id: u8, vel: u8, string: bool, sr: f32) -> f32 {
+/// `cache` は同じ `id` の前の値の覚え書き（引数が同じなら `exp` を計算し直さない。値は変わらない）。
+pub(super) fn env_coef(
+    pv: ParamView<'_>,
+    id: u8,
+    vel: u8,
+    string: bool,
+    sr: f32,
+    cache: &mut CoefCache,
+) -> f32 {
     let mute = if string { 0.0 } else { mute_amount(pv, vel) };
-    dsp::coef(
-        pv.raw(id) as f32 * 0.01 / 4.0 * (1.0 - MUTE_SHORTEN * mute),
+    cache.get(
+        pv.raw(id) as f32 * 0.01 / 4.0 * (1.0 - MUTE_SHORTEN * mute) * tone_len(pv),
         sr,
     )
+}
+
+pub(super) use crate::mixer::dsp::CoefCache;
+
+/// 2 つの引数から求める値の覚え書き。引数（ビット列）が前と同じなら、求め直さずに前の値を返す
+/// （同じ引数から同じ式で求めた値なので、毎回求めるのと値は変わらない）。
+#[derive(Clone, Copy)]
+pub(super) struct Memo2 {
+    key: Option<(u32, u32)>,
+    value: f32,
+}
+
+impl Memo2 {
+    pub(super) const NEW: Self = Memo2 {
+        key: None,
+        value: 0.0,
+    };
+
+    /// `f(a, b)`。引数が前と違うときだけ `f` を呼ぶ。`f` はいつも同じ式にする。
+    #[inline(always)]
+    pub(super) fn get(&mut self, a: f32, b: f32, f: impl FnOnce(f32, f32) -> f32) -> f32 {
+        let key = (a.to_bits(), b.to_bits());
+        if self.key != Some(key) {
+            self.value = f(a, b);
+            self.key = Some(key);
+        }
+        self.value
+    }
+}
+
+/// 音量のエンベロープの減衰・余韻の係数（[`env_coef`]）の覚え書き。
+#[derive(Clone, Copy)]
+pub(super) struct AmpCoefs {
+    pub(super) decay: CoefCache,
+    pub(super) release: CoefCache,
+}
+
+impl AmpCoefs {
+    pub(super) const NEW: Self = AmpCoefs {
+        decay: CoefCache::NEW,
+        release: CoefCache::NEW,
+    };
+}
+
+/// トラックで毎サンプル使う係数の覚え書き。時間のパラメータはめったに変わらないので、変わったときだけ
+/// `exp` を計算し直す。覚えた値は同じ引数から同じ式で求めたものなので、毎サンプル求めていたときと
+/// 音は 1 ビットも変わらない。状態ではないので、鳴らし直しなどで消す必要はない。
+#[derive(Clone, Copy)]
+pub(super) struct CoefMemo {
+    /// 音量のエンベロープ（単音・和音・ポリフォニックの音で共有。音ごとに違うのは段と値だけ）。
+    pub(super) amp: AmpCoefs,
+    /// 音程のエンベロープ（`pdecay`）と FM のエンベロープ（`fm_decay`）の減衰。
+    pub(super) penv: CoefCache,
+    pub(super) fm: CoefCache,
+    /// フィルターのエンベロープと、汎用のエンベロープ 2 本。
+    pub(super) fenv: EnvRatesCache,
+    pub(super) menv: [EnvRatesCache; 2],
+    /// ポリフォニックの大きさをそろえる係数を動かす速さ（[`POLY_NORM_SECS`]）と、そろえる先の値
+    /// （重ねた数と `poly_norm` から求める）。
+    pub(super) norm: CoefCache,
+    pub(super) norm_target: Memo2,
+    /// ドラムのチョーク（`CHOKE_SECS`）。
+    pub(super) choke: CoefCache,
+}
+
+impl CoefMemo {
+    pub(super) const NEW: Self = CoefMemo {
+        amp: AmpCoefs::NEW,
+        penv: CoefCache::NEW,
+        fm: CoefCache::NEW,
+        fenv: EnvRatesCache::NEW,
+        menv: [EnvRatesCache::NEW; 2],
+        norm: CoefCache::NEW,
+        norm_target: Memo2::NEW,
+        choke: CoefCache::NEW,
+    };
 }
 
 /// 曲がり具合のある段（[`Curve`]）の長さ（秒）：時間のパラメータ `id` × 10ms を、ブリッジミュートの分だけ
 /// 短くしたもの（[`env_coef`] と同じ短縮。曲がり具合が既定のときは使わない）。
 pub(super) fn env_secs(pv: ParamView<'_>, id: u8, vel: u8, string: bool) -> f32 {
     let mute = if string { 0.0 } else { mute_amount(pv, vel) };
-    pv.raw(id) as f32 * 0.01 * (1.0 - MUTE_SHORTEN * mute)
+    pv.raw(id) as f32 * 0.01 * (1.0 - MUTE_SHORTEN * mute) * tone_len(pv)
 }
 
 /// 減衰の行き先（`sustain` の高さ。ブリッジミュートが強いほど下がる。物理モデルの弦 `string` では
@@ -73,8 +163,64 @@ pub(super) fn lfo_pitch_k(md: &Mods) -> f32 {
     }
 }
 
-/// 強さ `v`（0〜15）の音量。v15 = 0dB、1 段ごとに -1.5dB。`v0` は無音。
-pub(super) fn vel_gain(vel: u8) -> f32 {
+/// 強弱の幅（`vel_amp`）を変えても音量の変わらない強さ。曲で `v` を書かないときの強さと同じにして、音色の幅を
+/// 直しても、ふつうの強さで書いた曲の釣り合いが動かないようにする。
+const VEL_AMP_PIVOT: i32 = 12;
+
+/// 強さ `vel`（0〜15）の音量。`v15` = 0dB、1 段ごとに -1.5dB。`v0` は無音。
+///
+/// `amp`（`vel_amp`、%）は幅を変える：100 で 1 段 1.5dB、[`VEL_AMP_PIVOT`] の音量は変えずに、50 で 1 段 0.75dB、
+/// 200 で 1 段 3dB。歪みやコンプで強弱の縮む音色は広げ、弱い音でフィルターが閉じて余分に小さくなる音色は狭めて、
+/// どの音色も同じ `v` で同じだけ音量が変わるようにする。
+///
+/// 毎サンプル呼ぶので、べき乗は表から作る（100 のときの値は式のまま）。
+pub(super) fn vel_gain(vel: u8, amp: u32) -> f32 {
+    static TABLE: std::sync::OnceLock<[f32; 16]> = std::sync::OnceLock::new();
+    let base = match TABLE
+        .get_or_init(|| core::array::from_fn(|v| vel_gain_of(v as u8)))
+        .get(vel as usize)
+    {
+        Some(&g) => g,
+        None => vel_gain_of(vel),
+    };
+    if amp == 100 {
+        base
+    } else {
+        base * vel_amp_gain((i32::from(vel) - VEL_AMP_PIVOT) * (amp as i32 - 100))
+    }
+}
+
+/// `vel_amp` で足す音量。`steps` は 1 段（1.5dB）の 1/100 を 1 とした量。
+///
+/// 値の組み合わせが多いので、上の桁と下の桁の 2 つの小さな表の積にする。
+fn vel_amp_gain(steps: i32) -> f32 {
+    const FINE: i32 = 64;
+    const COARSE: i32 = 96;
+    static TABLE: std::sync::OnceLock<([f32; COARSE as usize], [f32; FINE as usize])> =
+        std::sync::OnceLock::new();
+    let db = |steps: i32| m::powf(10.0, steps as f32 * 0.015 / 20.0);
+    let (coarse, fine) = TABLE.get_or_init(|| {
+        (
+            core::array::from_fn(|i| db((i as i32 - COARSE / 2) * FINE)),
+            core::array::from_fn(|i| db(i as i32)),
+        )
+    });
+    let hi = (steps.div_euclid(FINE) + COARSE / 2).clamp(0, COARSE - 1);
+    coarse[hi as usize] * fine[steps.rem_euclid(FINE) as usize]
+}
+
+/// 強さ `own` の音を、トラックの強さ `track` の音量の中で元の大きさに保つ倍率（`amp` は `vel_amp`）。`track` が 0
+/// （無音）なら 1（トラックごと無音になる）。
+pub(super) fn vel_ratio(own: u8, track: u8, amp: u32) -> f32 {
+    if own == track || track == 0 {
+        1.0
+    } else {
+        vel_gain(own, amp) / vel_gain(track, amp)
+    }
+}
+
+/// [`vel_gain`] の、幅を変えないときの式。
+fn vel_gain_of(vel: u8) -> f32 {
     if vel == 0 {
         0.0
     } else {

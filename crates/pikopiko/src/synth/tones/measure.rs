@@ -20,6 +20,7 @@
 //! ```
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::catalog::{find, includes_for, tones, LibraryTone};
@@ -29,9 +30,14 @@ use crate::Diagnostic;
 
 /// 音色集の音色を、その種類の試聴フレーズ（[`tone::audition_mml`]）で鳴らす曲の MML。
 /// 曲では `#include` で読み込んで `$名前` で呼ぶ（使う人が書くのと同じ形で鳴らす）。
-/// 種類が [`Category`] にないときは `None`。
+/// 種類が [`Category`] にないときは `None`。トラックと高さは音色の設定（[`LibraryTone::audition_options`]）。
 pub fn audition_mml(t: &LibraryTone) -> Option<String> {
-    let mml = tone::audition_mml(t.category()?, t.synth, &format!("${}", t.name));
+    let mml = tone::audition_mml_with(
+        t.category()?,
+        t.synth,
+        &format!("${}", t.name),
+        &t.audition_options(),
+    );
     // 1 行目の `#synth` の後ろに読み込みの行を入れる
     let (head, rest) = mml.split_once('\n')?;
     Some(format!("{head}\n{}\n{rest}", t.include_line()))
@@ -39,14 +45,42 @@ pub fn audition_mml(t: &LibraryTone) -> Option<String> {
 
 /// 音色 `timbre` を試聴フレーズで鳴らす曲（[`tone::audition_mml`]）。`timbre` が呼ぶ音色集の音色
 /// （[`includes_for`]）は読み込みの行を先に足す。`timbre` が `$kawaii_pluck` だけでも、音色集の
-/// その音色を鳴らせる。
+/// その音色を鳴らせる。鳴らすトラックと高さは [`audition_options_for`]。
 pub fn audition_mml_for(spec: &SynthSpec, category: Category, timbre: &str) -> String {
+    audition_mml_for_with(spec, category, timbre, &audition_options_for(spec, timbre))
+}
+
+/// [`audition_mml_for`] と同じ曲を、決めた設定（鳴らすトラックと高さ。[`tone::AuditionOptions`]）で作る。
+/// 音色集にない音色をトラック D のノイズで測るときなど、使う側がトラックや高さを選ぶため
+/// （`pikopiko tone --track`・MCP の `measure_tone` の `track`）。
+pub fn audition_mml_for_with(
+    spec: &SynthSpec,
+    category: Category,
+    timbre: &str,
+    options: &tone::AuditionOptions,
+) -> String {
     let includes = includes_for(spec, timbre);
     if includes.is_empty() {
-        return tone::audition_mml(category, spec.name, timbre);
+        return tone::audition_mml_with(category, spec.name, timbre, options);
     }
     let text = format!("{}\n{timbre}", includes.join("\n"));
-    tone::audition_mml(category, spec.name, &text)
+    tone::audition_mml_with(category, spec.name, &text, options)
+}
+
+/// 音色 `timbre` を測るときの設定。最後の行が音色集の音色の呼び出し（`$psg_kick` だけ）なら、
+/// その音色のトラックと高さ（[`LibraryTone::audition_options`]。`sn76489` のドラムはトラック D）、
+/// そうでなければ既定（トラック A）。音色集の音色を名前だけで測ったとき、音色集の検査と同じ曲で
+/// 鳴らすため。
+pub fn audition_options_for(spec: &SynthSpec, timbre: &str) -> tone::AuditionOptions {
+    let last = timbre.lines().map(str::trim).rfind(|l| !l.is_empty());
+    last.and_then(|l| l.strip_prefix('$'))
+        .filter(|name| name.chars().all(|c| c.is_alphanumeric() || c == '_'))
+        .filter(|name| {
+            !timbre.contains(&format!("${name} =")) && !timbre.contains(&format!("${name}="))
+        })
+        .and_then(|name| find(spec, name))
+        .map(|t| t.audition_options())
+        .unwrap_or_default()
 }
 
 /// 音色集の音色を試聴フレーズで鳴らして測る（[`tone::report`]）。種類が [`Category`] にないときは `None`。
@@ -55,9 +89,51 @@ pub fn report(t: &LibraryTone, sample_rate: u32) -> Option<Result<ToneReport, Ve
     let mml = audition_mml(t)?;
     let (song, diags) = crate::synth::compile(&mml);
     Some(match song {
-        Some(song) => Ok(tone::report(category, &song, mml, sample_rate)),
+        Some(song) => Ok(tone::report_with(
+            category,
+            &song,
+            mml,
+            sample_rate,
+            t.audition_options(),
+        )),
         None => Err(diags),
     })
+}
+
+/// [`report`] for many tones at once, spread over the CPU cores (results keep the input order).
+///
+/// たくさんの音色をまとめて測る（[`report`] と同じ結果を、渡した順に返す）。
+///
+/// 測るには試聴フレーズを鳴らすので 1 音色に時間がかかる。音色どうしは関係がないため、CPU の数だけの
+/// スレッドに分ける。結果はスレッドの数によらない。スレッドの使えない環境（`wasm32`）ではその場で順に測る。
+pub fn reports(
+    tones: &[LibraryTone],
+    sample_rate: u32,
+) -> Vec<Option<Result<ToneReport, Vec<Diagnostic>>>> {
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(tones.len());
+    if threads <= 1 {
+        return tones.iter().map(|t| report(t, sample_rate)).collect();
+    }
+    // 音色ごとに重さが違うので、まとめて割り振らず、手の空いたスレッドが次の 1 つを取る
+    let next = AtomicUsize::new(0);
+    let work = || {
+        std::iter::from_fn(|| {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            tones.get(i).map(|t| (i, report(t, sample_rate)))
+        })
+        .collect::<Vec<_>>()
+    };
+    let mut all: Vec<_> = std::thread::scope(|s| {
+        let running: Vec<_> = (0..threads).map(|_| s.spawn(work)).collect();
+        running
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+            .collect()
+    });
+    all.sort_by_key(|(i, _)| *i);
+    all.into_iter().map(|(_, r)| r).collect()
 }
 
 /// プリセットを測る種類。プリセットの種類（`SynthPreset::kind`）が測る種類にあればそれ、
@@ -92,11 +168,10 @@ pub fn references(
         return v;
     }
     let mut out = Vec::new();
-    for t in tones(spec)
-        .iter()
-        .filter(|t| t.category() == Some(category))
-    {
-        if let Some(Ok(r)) = report(t, sample_rate) {
+    let mut same = tones(spec);
+    same.retain(|t| t.category() == Some(category));
+    for (t, r) in same.iter().zip(reports(&same, sample_rate)) {
+        if let Some(Ok(r)) = r {
             out.push((t.name.to_string(), r.metrics));
         }
     }

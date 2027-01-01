@@ -5,9 +5,8 @@
 //! （音量・範囲・音程・遅れ）が効くこと、親にそろえること（`humanize`）、診断を確かめる。
 #![cfg(feature = "va")]
 
+use super::util::SR;
 use pikopiko::EventKind;
-
-const SR: u32 = 48_000;
 
 fn compile(src: &str) -> pikopiko::Song {
     let (song, diags) = pikopiko::synth::compile(src);
@@ -163,6 +162,27 @@ fn same_timbre_layer_doubles_the_parent_with_the_same_humanize() {
     );
 }
 
+/// `hum_time` の遅れも親と同じになり、同じ音色の層は親の 2 倍の音になる。
+#[test]
+fn same_timbre_layer_follows_the_parent_hum_time() {
+    let timbre = "@1 %voices=5 %cutoff=100 %humanize=30 %hum_time=100";
+    let one = render(&va(&format!(
+        "A t120 %master=50 {timbre} o4 l16 c c c c e e e e"
+    )));
+    let two = render(&va(&format!(
+        "@layer same = {timbre}\nA t120 %master=50 {timbre} @layer2 same o4 l16 c c c c e e e e"
+    )));
+    let doubled: Vec<[f32; 2]> = one.iter().map(|f| [f[0] * 2.0, f[1] * 2.0]).collect();
+    let peak = one.iter().map(|f| f[0].abs()).fold(0.0, f32::max);
+    assert!(peak > 0.01);
+    assert!(
+        max_diff(&doubled, &two) < peak * 0.02,
+        "差 {} / 最大 {}",
+        max_diff(&doubled, &two),
+        peak
+    );
+}
+
 /// `lay_semi` は 1 オクターブ上で鳴らす：層だけを鳴らした音の高さが 2 倍。
 #[test]
 fn lay_semi_shifts_the_layer() {
@@ -259,4 +279,32 @@ fn poly_voices_limits_the_voices() {
     assert_eq!(max_diff(&default, &render(&src("%poly_voices=16"))), 0.0);
     assert!(max_diff(&default, &render(&src("%poly_voices=20"))) > 1e-4);
     assert!(max_diff(&default, &render(&src("%poly_voices=8"))) > 1e-4);
+}
+
+/// ダンパーペダル `pedal` は演奏のパラメータとして層にも写す：層の定義が `%pedal=1` でも、
+/// 親に `%pedal=0` と書いた所で層の響きも止まる（弦を層で重ねた音色のダンパー）。
+#[test]
+fn parent_pedal_release_stops_the_layers() {
+    let timbre = "@17 %poly=1 %pedal=1 %str_decay=200 %decay=80 %sustain=90 %release=20";
+    // 0.5 秒鳴らして離し、ペダルを踏んだまま 1 秒待ってから（`cut` のときだけ）ペダルを離す
+    let song = |cut: &str| {
+        render(&va(&format!(
+            "@layer string = {timbre}\nA t120 {timbre} @layer2 string o4 l4 e r2 {cut} r1 r1"
+        )))
+    };
+    let layered_keep = song("");
+    let layered_cut = song("%pedal=0");
+    // ペダルを離した 0.5 秒後からの 1 秒
+    let tail = |pcm: &[[f32; 2]]| rms(&pcm[SR as usize * 2..SR as usize * 3]);
+    assert!(
+        tail(&layered_keep) > 0.001,
+        "踏んだままなら響く: {}",
+        tail(&layered_keep)
+    );
+    assert!(
+        tail(&layered_cut) < tail(&layered_keep) * 0.05,
+        "親のペダルで層も止まる: {} / {}",
+        tail(&layered_cut),
+        tail(&layered_keep)
+    );
 }

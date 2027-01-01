@@ -13,8 +13,8 @@
 #![forbid(unsafe_code)]
 
 use crate::kit::Blep;
-use crate::pitch::pitch_ratio;
-use crate::{key_to_hz, round_u32, DcBlocker, Synth};
+use crate::pitch::{clock_div, clock_div_fits, hz_q16, hz_to_q16, key_range_where};
+use crate::{DcBlocker, Synth};
 
 /// 既定のクロック（Hz）。ZX Spectrum 128 と同じ。
 pub const DEFAULT_CLOCK_HZ: u32 = 1_773_400;
@@ -204,6 +204,8 @@ struct Channel {
     blep: Blep,
 }
 
+/// The AY-3-8910 / YM2149 synth (three square-wave channels, noise and the hardware envelope).
+///
 /// AY-3-8910 系の実体。
 #[derive(Debug, Clone)]
 pub struct AySynth {
@@ -311,10 +313,13 @@ impl AySynth {
 
     /// 周波数（Hz）からトーン周期レジスタの値（1〜4095）を求める。
     pub fn tone_period_for(&self, hz: f64) -> u16 {
-        if hz <= 0.0 {
-            return 4095;
-        }
-        round_u32(self.clock as f64 / (16.0 * hz)).clamp(1, 4095) as u16
+        self.tone_period_q16(hz_to_q16(hz))
+    }
+
+    /// Q16.16 の周波数（[`crate::pitch::hz_q16`]）からトーン周期を求める。`クロック ÷ (16 × 周波数)` を四捨五入し、
+    /// 1〜4095 に収める（周波数 0 は 4095）。整数だけで計算する（ビブラートで毎フレーム呼ばれるため）。
+    fn tone_period_q16(&self, hz_q16: u64) -> u16 {
+        clock_div(self.clock, 16, hz_q16).clamp(1, 4095) as u16
     }
 
     fn tone_period(&self, ch: usize) -> u64 {
@@ -514,13 +519,8 @@ impl Synth for AySynth {
 
     fn key_range(&self, _ch: usize) -> (u8, u8) {
         // 周期レジスタ（12 ビット、1〜4095）に収まる音の高さ
-        let fits = |key: u8| {
-            let p = self.clock as f64 / (16.0 * key_to_hz(key));
-            (1.0..=4095.0).contains(&p)
-        };
-        let lo = (0..=127u8).find(|&k| fits(k)).unwrap_or(0);
-        let hi = (0..=127u8).rev().find(|&k| fits(k)).unwrap_or(127);
-        (lo, hi.max(lo))
+        let fits = |key: u8| clock_div_fits(self.clock, 16, hz_q16(key, 0), 1, 4095);
+        key_range_where(fits)
     }
 
     fn set_tone(&mut self, ch: usize, tone: u8) {
@@ -590,7 +590,7 @@ impl Synth for AySynth {
             return;
         }
         self.ch[ch].key = key;
-        let p = self.tone_period_for(key_to_hz(key) * pitch_ratio(self.ch[ch].pitch_q8));
+        let p = self.tone_period_q16(hz_q16(key, self.ch[ch].pitch_q8));
         self.set_tone_period(ch, p);
         let c = &mut self.ch[ch];
         let legato = c.on;
@@ -616,7 +616,7 @@ impl Synth for AySynth {
         self.ch[ch].pitch_q8 = cents_q8;
         // 鳴っている音には今すぐ効かせる。周期レジスタは整数なので、高い音ほど刻みが粗い
         if self.ch[ch].on {
-            let p = self.tone_period_for(key_to_hz(self.ch[ch].key) * pitch_ratio(cents_q8));
+            let p = self.tone_period_q16(hz_q16(self.ch[ch].key, cents_q8));
             self.set_tone_period(ch, p);
         }
     }

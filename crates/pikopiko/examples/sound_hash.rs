@@ -23,23 +23,14 @@ use pikopiko::synth::va::{presets::PRESETS, VA};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
+// テストと同じハッシュ（`tests/support/sound_hash.rs`）。前に保存した値と比べられるよう、式を写さない
+#[path = "../tests/support/sound_hash.rs"]
+mod fnv;
+use fnv::hash;
+
 /// 鳴らすフレーズ：旋律（8 分）と和音 2 つと全音符。単音・和音・つなぎ・音の終わりを通る。
 const PHRASE: &str = "o4 l8 c e g > c < b g e c 'c e g'4 'd f a'4 c2";
 const GROUPS: &[&str] = &["tones", "lib", "forms", "arts", "osc2", "songs"];
-
-/// 書き出した音のハッシュ（FNV-1a、左右のサンプルのビット列）。
-fn hash(pcm: &[[f32; 2]]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for frame in pcm {
-        for s in frame {
-            for b in s.to_bits().to_le_bytes() {
-                h ^= b as u64;
-                h = h.wrapping_mul(0x100_0000_01b3);
-            }
-        }
-    }
-    h
-}
 
 /// 1 つの曲を翻訳して書き出し、出す行を返す。
 fn line(name: &str, src: &str) -> String {

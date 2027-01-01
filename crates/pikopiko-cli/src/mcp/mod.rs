@@ -10,8 +10,10 @@
 //! | `check_mml` | 検査して診断（コード、位置、メッセージ、修正候補）を返す |
 //! | `describe_mml` | 演奏時間、テンポ、推定した調、トラックごとの音数・音域・音色・エンベロープを数値で返す |
 //! | `build_mml` | イベント列バイナリ（マイコン・Wasm 用）に変換し、大きさの内訳を返す |
-//! | `render_mml` | WAV に書き出し、波形の統計（最大振幅、無音、割れ）を返す（`format` で VGM・VGZ も） |
+//! | `render_mml` | WAV に書き出し、波形の統計（最大振幅、無音、割れ）とトラックごとの数値を返す（`stems` でトラックごとの WAV も、`format` で VGM・VGZ も） |
 //! | `format_mml` | MML を整形する（空白と折り返し。`normalize` で省略記法を `@` の形に）。整形の前後で曲の中身は同じ（`pikopiko fmt` と同じ） |
+//! | `transpose_mml` | 音符を半音単位で移調する（全トラック、または `tracks` で選んだトラック）。書いた後の曲が読めることを確かめる（`pikopiko transpose` と同じ） |
+//! | `edit_timbre` | 曲の音色の置き場所を一覧するか、音色の差し替え・つまみ（大まかな物差し）・パラメータで書き換えた MML を検査の報告と一緒に返す |
 //! | `get_tones` | 組み込みの音色集の 1 ファイルの本文と、中の音色（名前・種類・中身・説明） |
 //! | `measure_tone` | 音色を種類ごとの試聴フレーズで鳴らして測り、目安から外れた項目と音量の倍率を返す（試聴の WAV も書く）。参照音（WAV、`--ref-dir` の直下）とも比べられる |
 //!
@@ -32,6 +34,7 @@
 //! | --- | --- |
 //! | `common` | ツールに共通の部品（検査・ツールのエラー・報告の JSON・base64 などの小さな関数） |
 //! | `tools` | ツールの処理の本体（`do_check`・`do_edit_timbre` など。同期の関数でテストしやすくしてある） |
+//! | `render` | `render_mml` の本体（`do_render`。WAV・ステム・VGM の書き出しと数値。音の作り方は CLI と共有の [`crate::finish`]） |
 //! | `resources` | resources（仕様・音源・音色集）と prompts（`compose` など） |
 //! | `router` | MCP の口（`#[tool_router]` のツールの宣言、言語に合わせた説明の差し替え、`ServerHandler`） |
 //! | `tests` | 単体テスト |
@@ -57,6 +60,7 @@ use serde_json::{json, Map, Value};
 mod common;
 #[cfg(feature = "mcp-http")]
 pub mod http;
+mod render;
 mod resources;
 mod router;
 mod tools;
@@ -72,6 +76,16 @@ pub const SAMPLE_RATE_RANGE: std::ops::RangeInclusive<u32> = 8_000..=48_000;
 
 /// `render_mml` の `loops` の上限。
 pub const MAX_LOOPS: u32 = 8;
+
+/// `render_mml` の `fade`（秒）の範囲。コマンドラインの `--fade` と同じ値（[`crate::options`] の出し直し）。
+pub use crate::options::FADE_RANGE;
+
+/// `render_mml` の `lufs`（目標の統合ラウドネス）の範囲。コマンドラインの `--lufs` と同じ値
+/// （[`crate::options`] の出し直し）。
+pub use crate::options::LUFS_RANGE;
+
+/// `transpose_mml` の `semitones` に渡せる範囲。CLI の `transpose --by` と同じ値（[`crate::options`] の出し直し）。
+pub use crate::options::TRANSPOSE_RANGE;
 
 /// `render_mml` で `include_audio` のとき、WAV を返事に埋め込める大きさ（バイト）。
 pub const AUDIO_EMBED_LIMIT: usize = 1024 * 1024;
@@ -100,6 +114,10 @@ pub struct Config {
     /// `PIKOPIKO_MCP_REF_DIR`）。この直下のファイルだけを読む（生成AI が任意のファイルを読む口に
     /// しないため。試聴の書き出し先 `out_dir` とも分ける）。`None` なら `reference` はエラー。
     pub ref_dir: Option<PathBuf>,
+    /// `#sample`・`#wavetable` の録音（WAV）を読むフォルダー（`--sample-dir`・`PIKOPIKO_MCP_SAMPLE_DIR`）。
+    /// 曲に書いたパスはこのフォルダーからの相対で、中のサブフォルダーまでは読める（`..`・絶対パス・
+    /// フォルダーの外へ出るリンクは拒否）。`None` なら `#sample` は読めない（E0601）。
+    pub sample_dir: Option<PathBuf>,
     /// `render_mml` がファイルを書くか。`false`（HTTP のとき）なら何も書かず、音（WAV）は
     /// 結果に埋めて返す（大きすぎればツールのエラー）。VGM も埋め込み（Base64）で返す。
     pub write_files: bool,
@@ -112,6 +130,7 @@ pikopiko::runtime::with_setters!(impl Config {
     with_max_inline => max_inline: usize,
     with_tones => tones: Vec<pikopiko::synth::tones::user::UserLibrary>,
     with_ref_dir => ref_dir: Option<PathBuf>,
+    with_sample_dir => sample_dir: Option<PathBuf>,
     with_write_files => write_files: bool,
 });
 
@@ -124,6 +143,7 @@ impl Default for Config {
             max_inline: INLINE_LIMIT,
             tones: Vec::new(),
             ref_dir: None,
+            sample_dir: None,
             write_files: true,
         }
     }
@@ -199,6 +219,25 @@ pub struct FormatArgs {
     pub normalize: Option<bool>,
 }
 
+/// `transpose_mml` の入力。
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[non_exhaustive]
+pub struct TransposeArgs {
+    /// 移調する MML の全文。
+    pub mml: String,
+    /// 移調する半音の数（-48〜48、負は下げる）。
+    pub semitones: i32,
+    /// 移調するトラック名（`["A", "B"]` など）。省略すると全トラックとマクロの定義。
+    #[serde(default)]
+    pub tracks: Option<Vec<String>>,
+    /// 既定の方言（`pikopiko` / `classic` / `classic-reversed`）。省略すると `pikopiko`（厳密）。
+    #[serde(default)]
+    pub dialect: Option<String>,
+    /// `#include "名前"` で読ませる共有の定義（名前 → MML の本文）。
+    #[serde(default)]
+    pub includes: Option<std::collections::BTreeMap<String, String>>,
+}
+
 /// `build_mml` の入力。
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[non_exhaustive]
@@ -252,11 +291,26 @@ pub struct RenderArgs {
     /// 省略すると補正なし。
     #[serde(default)]
     pub eq: Option<String>,
+    /// 最後の何秒をフェードアウトして無音で終えるか（0.1〜60）。`loops` で回した BGM の終わり方を
+    /// 確かめるため。省略するとフェードなし。
+    #[serde(default)]
+    pub fade: Option<f64>,
+    /// 書き出す音の統合ラウドネスをこの値（LUFS、-40〜-5）に合わせる。最大値が -1 dBFS を超えるなら
+    /// そこで止める（返事の `lufs` に測った値と掛けた倍率を載せる）。EQ・フェードの後にかける。
+    /// 省略すると合わせない。
+    #[serde(default)]
+    pub lufs: Option<f64>,
     /// 書き出すファイルの形式。`wav`（既定）、`vgm`、`vgz`（gzip した VGM）。VGM は AY-3-8912 / YM2149
     /// の曲だけ（レジスタの書き込みの記録なので、音を作らず `stats` と `sections` は返さない。
-    /// `sample_rate`・`loops`・`eq`・`include_audio` は使わない）。
+    /// `sample_rate`・`loops`・`eq`・`fade`・`lufs`・`include_audio` は使わない）。
     #[serde(default)]
     pub format: Option<String>,
+    /// `true` なら、トラックごとの WAV（ステム。そのトラックだけを鳴らし、曲全体と同じマスターの処理・
+    /// EQ・フェード・ラウドネスの倍率を通した音）も書き、`render.stems` に 1 トラックずつ返す。
+    /// 書き出し先は曲全体と同じフォルダーの `<name>_<トラック名>.wav`（コマンドラインの `render --stems` と
+    /// 同じ名前の付け方）。パスは受け取らない。省略すると `false`。`format` が `vgm`・`vgz` なら使えない。
+    #[serde(default)]
+    pub stems: Option<bool>,
 }
 
 /// `get_tones` の入力。
@@ -269,6 +323,11 @@ pub struct RenderArgs {
 pub struct GetTonesArgs {
     /// 音色集の名前（`@va/bass` など。`list_synths` の `library` の `file`）。
     pub file: String,
+    /// この楽器の音色だけを返す（`piano`・「ピアノ」など。`list_synths` の `library` の `instrument`）。
+    /// `@va/all` と合わせると、音色集の全部からその楽器のバリエーションを探せる。返事を小さくするため、
+    /// 本文（`text`）は返さない。
+    #[serde(default)]
+    pub instrument: Option<String>,
 }
 
 /// `list_synths` の入力。
@@ -309,6 +368,13 @@ pub struct MeasureToneArgs {
     /// `true` なら折り返し雑音（`alias_db`・`rate_diff`）も測る（試聴を 4 倍のレートでも鳴らすので重い）。
     #[serde(default)]
     pub alias: Option<bool>,
+    /// 試聴を鳴らすトラック（`A`・`D` など、英字 1 文字）。省略すると `A`（音色集の音色を名前だけで
+    /// 測るときはその音色のトラック）。チップの音源のノイズはトラック D でしか鳴らないため。
+    #[serde(default)]
+    pub track: Option<String>,
+    /// 試聴フレーズをずらすオクターブ（-4〜4）。省略すると 0（音色集の音色を名前だけで測るときはその値）。
+    #[serde(default)]
+    pub octave: Option<i8>,
     /// 比べる参照音（WAV）のファイル名。サーバーの起動時に指定した参照音のフォルダー
     /// （[`Config::ref_dir`]）の直下の名前だけを受け付ける（区切り文字・`..`・絶対パスは拒否）。
     #[serde(default)]

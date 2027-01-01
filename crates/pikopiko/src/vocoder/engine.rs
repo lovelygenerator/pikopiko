@@ -2,6 +2,7 @@
 
 use super::biquad::{Biquad, Coef};
 use super::config::{VocoderConfig, VocoderError, GATE_OFF_DB};
+use pikopiko_runtime::kit::m;
 
 /// 1 つの帯域。分析側（モジュレーター）と合成側（キャリア）のフィルターを、それぞれ 2 段重ねて切れ味を上げる。
 /// 合成側の中心周波数は `formant` の半音だけずらす（0 なら分析側と同じ）。
@@ -85,7 +86,7 @@ fn soft_clip(x: f32) -> f32 {
         x
     } else {
         let room = 1.0 - SOFT_KNEE;
-        (SOFT_KNEE + room * ((a - SOFT_KNEE) / room).tanh()).copysign(x)
+        (SOFT_KNEE + room * m::tanh((a - SOFT_KNEE) / room)).copysign(x)
     }
 }
 
@@ -131,11 +132,11 @@ fn hiss_cutoff(cfg: &VocoderConfig) -> f32 {
 
 /// 周波数（Hz）で決める 1 次の平滑化の係数。
 fn smoothing(hz: f32, sample_rate: f32) -> f32 {
-    1.0 - (-2.0 * std::f32::consts::PI * hz / sample_rate).exp()
+    1.0 - m::exp(-2.0 * std::f32::consts::PI * hz / sample_rate)
 }
 
 fn one_pole(ms: f32, sample_rate: f32) -> f32 {
-    1.0 - (-1.0 / (ms * 0.001 * sample_rate)).exp()
+    1.0 - m::exp(-1.0 / (ms * 0.001 * sample_rate))
 }
 
 impl Vocoder {
@@ -143,18 +144,18 @@ impl Vocoder {
     pub fn new(cfg: VocoderConfig) -> Result<Self, VocoderError> {
         cfg.validate()?;
         let n = cfg.bands;
-        let ratio = (cfg.freq_high / cfg.freq_low).powf(1.0 / (n as f32 - 1.0));
+        let ratio = m::powf(cfg.freq_high / cfg.freq_low, 1.0 / (n as f32 - 1.0));
         let shift = cfg.formant_ratio();
         let design = |hz: f32| {
             if cfg.q == 0.0 {
-                Coef::band_pass_octaves(cfg.sample_rate, hz, AUTO_WIDTH * ratio.log2())
+                Coef::band_pass_octaves(cfg.sample_rate, hz, AUTO_WIDTH * m::log2(ratio))
             } else {
                 Coef::band_pass(cfg.sample_rate, hz, cfg.q)
             }
         };
         let bands = (0..n)
             .map(|i| {
-                let hz = cfg.freq_low * ratio.powi(i as i32);
+                let hz = cfg.freq_low * m::powf(ratio, i as f32);
                 let syn_hz = hz * shift;
                 let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
                 Band {
@@ -167,7 +168,7 @@ impl Vocoder {
                     env: 0.0,
                     car: [0.0; 2],
                     gain: sign
-                        * 10f32.powf(cfg.emphasis * (syn_hz / 1000.0).log2() / 20.0)
+                        * m::powf(10.0, cfg.emphasis * m::log2(syn_hz / 1000.0) / 20.0)
                         * if cfg.taper_hz > 0.0 && syn_hz > cfg.taper_hz {
                             cfg.taper_hz / syn_hz
                         } else {
@@ -184,7 +185,7 @@ impl Vocoder {
             hi_env: 0.0,
             lo_lp: 0.0,
             lo_env: 0.0,
-            lo_k: 1.0 - (-2.0 * std::f32::consts::PI * 1200.0 / cfg.sample_rate).exp(),
+            lo_k: 1.0 - m::exp(-2.0 * std::f32::consts::PI * 1200.0 / cfg.sample_rate),
             noise: 0x9E37_79B9,
             sm: smoothing(cfg.smooth_hz, cfg.sample_rate),
             atk: one_pole(cfg.attack_ms, cfg.sample_rate),
@@ -197,7 +198,7 @@ impl Vocoder {
             level_k: one_pole(LEVEL_MS, cfg.sample_rate),
             match_k: one_pole(MATCH_MS, cfg.sample_rate),
             gate_thr2: if cfg.gate_db > GATE_OFF_DB {
-                10f32.powf(cfg.gate_db / 10.0)
+                m::powf(10.0, cfg.gate_db / 10.0)
             } else {
                 0.0
             },

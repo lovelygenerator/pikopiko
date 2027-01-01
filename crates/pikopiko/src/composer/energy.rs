@@ -20,7 +20,7 @@
 //!
 //! 重みと範囲は仮置きで、実際の曲を見て詰める。変えると曲線の形が変わる。
 
-use crate::compiler::song::{ChordKeys, EventKind, Song};
+use crate::compiler::song::Song;
 use crate::synth::SynthSpec;
 
 /// 音域の下端（C2）と上端（C7）の MIDI ノート番号。
@@ -99,52 +99,24 @@ struct Hit {
     key: Option<u32>,
 }
 
-/// 曲を「音」の並びにする。和音は 1 つ（音の高さは構成音の平均）。
+/// 曲を「音」の並びにする。和音は 1 つ（音の高さは構成音の平均）。長さが 0 の音は除く。
 fn hits(song: &Song, spec: Option<&SynthSpec>) -> Vec<Hit> {
-    type Open = Option<(ChordKeys, u64, u8, u8)>;
-    let mut open: Vec<Open> = vec![None; 256];
-    let mut tone = vec![song.default_tone; 256];
-    let mut out = Vec::new();
-    let close = |out: &mut Vec<Hit>, track: u8, slot: Open, end: u64| {
-        if let Some((keys, start, vel, tone)) = slot {
-            let keys = keys.as_slice();
-            let pitched = !spec.is_some_and(|s| s.is_unpitched(tone)) && !keys.is_empty();
+    super::analysis::note_runs(song)
+        .filter(|r| r.end > r.start)
+        .map(|r| {
+            let keys = r.keys.as_slice();
+            let pitched = !spec.is_some_and(|s| s.is_unpitched(r.tone)) && !keys.is_empty();
             let key = pitched
                 .then(|| keys.iter().map(|&k| u32::from(k)).sum::<u32>() / keys.len() as u32);
-            if end > start {
-                out.push(Hit {
-                    track,
-                    start,
-                    end,
-                    vel,
-                    key,
-                });
+            Hit {
+                track: r.track,
+                start: r.start,
+                end: r.end,
+                vel: r.vel,
+                key,
             }
-        }
-    };
-    for e in &song.events {
-        let t = e.track as usize;
-        match e.kind {
-            EventKind::NoteOn { key, vel } => {
-                close(&mut out, e.track, open[t].take(), e.tick);
-                open[t] = ChordKeys::new(&[key]).map(|k| (k, e.tick, vel, tone[t]));
-            }
-            EventKind::Chord { keys, vel, .. } => {
-                close(&mut out, e.track, open[t].take(), e.tick);
-                open[t] = Some((keys, e.tick, vel, tone[t]));
-            }
-            EventKind::NoteOff => close(&mut out, e.track, open[t].take(), e.tick),
-            EventKind::Tone(v) => tone[t] = v,
-            _ => {}
-        }
-    }
-    for (t, slot) in open.iter_mut().enumerate() {
-        if slot.is_some() {
-            let end = song.length_ticks;
-            close(&mut out, t as u8, slot.take(), end);
-        }
-    }
-    out
+        })
+        .collect()
 }
 
 /// 曲のエネルギー曲線を、`step_beats` 拍ごとに求める（1 拍の長さは曲の拍子 `#meter`。`step_beats` が 0 なら 1 拍。

@@ -86,11 +86,11 @@ pub(in crate::synth::va::engine) fn vel_cutoff_offset(
 /// ブリッジミュート（`mute`）の強さ（0〜1）。`mute_vel` が大きいほど、強く弾いた音（`v` が大きい音）は
 /// ミュートが弱まる（刻みの中でアクセントの音だけを開ける）。`mute` 0（既定）では 0 を返す。
 pub(in crate::synth::va::engine) fn mute_amount(pv: ParamView<'_>, vel: u8) -> f32 {
-    let mute = pv.raw(param::MUTE).min(100) as f32 / 100.0;
+    let mute = pv.unit(param::MUTE);
     if mute <= 0.0 {
         return 0.0;
     }
-    let open = pv.raw(param::MUTE_VEL).min(100) as f32 / 100.0 * vel.min(15) as f32 / 15.0;
+    let open = pv.unit(param::MUTE_VEL) * vel.min(15) as f32 / 15.0;
     mute * (1.0 - open)
 }
 
@@ -160,9 +160,11 @@ pub(in crate::synth::va::engine) struct VoiceFilter {
     pub(in crate::synth::va::engine) filt2: [Svf; 2],
     /// フィルターの前の、低音を削るハイパス(左右)。
     pub(in crate::synth::va::engine) hpf: [Svf; 2],
-    /// 強弱で閉じている（`vel_cutoff` が 0 でなく、`v` が 15 より小さい）。開ききったフィルターを
+    /// 強弱で閉じている（`vel_cutoff`・`vel_tone` が 0 でなく、`v` が 15 より小さい）。開ききったフィルターを
     /// 通さずに済ませる判定に使う（`v15` の音を `vel_cutoff` を足す前と同じにするため）。
     pub(in crate::synth::va::engine) vel_closed: bool,
+    /// 音色全体の明るさ（`tone_bright`）。
+    bright: BrightShelf,
     /// ハーモニクス用の帯域のフィルター（`harm`。左右）と、元の音との混ぜ具合。
     harm: [Svf; 2],
     harm_on: bool,
@@ -194,6 +196,8 @@ impl ReadsParams for VoiceFilter {
         id8(param::FSLOPE),
         id8(param::HPF),
         id8(param::VEL_CUTOFF),
+        id16(param::VEL_TONE),
+        id16(param::TONE_BRIGHT),
         id8(param::EXPR),
         id8(param::MUTE),
         id8(param::MUTE_VEL),
@@ -222,6 +226,61 @@ pub(in crate::synth::va::engine) struct NoteClock {
     /// 物理モデルの弦（`@17`）の音か。ミュート・ハーモニクス・フィードバックは弦の中で作るので、
     /// フィルターの近似（閉じる・帯域で残す・帯域を育てる）は掛けない。
     pub(in crate::synth::va::engine) string: bool,
+    /// 弱い音の柔らかさを音の元で作るか（FM・加算合成。`vel_tone` でフィルターを閉じない）。
+    pub(in crate::synth::va::engine) soft_source: bool,
+    /// ドラムの音か（音符の高さを音に使わないので、明るさの境を決まった高さにする）。
+    pub(in crate::synth::va::engine) drum: bool,
+}
+
+/// 音色全体の明るさ（`tone_bright`）：高い倍音だけを上げ下げする棚。
+///
+/// フィルターの開きや FM の深さを動かす形にしないのは、音色によって効きが違うため（開ききったフィルターはそれ以上
+/// 開けず、FM は深くしても明るくなるとは限らない）。音の元がどう作られていても後から同じだけ変えれば、どの音色でも
+/// 同じ意味になる。境は鳴らす高さに合わせるので、低い音でも高い音でも同じ倍音から上が変わる。
+#[derive(Clone, Copy, Default)]
+struct BrightShelf {
+    /// 高い成分に掛ける倍率から 1 を引いた値（0 なら通さない）。
+    lift: f32,
+    /// 境の 1 次のローパスの係数と、その出力（左右）。
+    k: f32,
+    low: [f32; 2],
+}
+
+impl BrightShelf {
+    /// `tone_bright` が 200（0）のとき、高い成分を何倍（何分の 1）にするか：2 の何乗か（2 = 12dB）。
+    const OCTAVES: f32 = 2.0;
+    /// 境：鳴らす高さの何倍か。基音は残し、2〜3 倍音から上を動かす。
+    const HARMONIC: f32 = 2.5;
+    /// ドラムの境（Hz）。胴の音は残し、皮・金物の高い音を動かす（ドラムは音符の高さを音に使わない）。
+    const DRUM_HZ: f32 = 2000.0;
+
+    fn update(&mut self, pv: ParamView<'_>, note: &NoteClock, sr: f32) {
+        let amount = pv.raw(param::TONE_BRIGHT).min(200);
+        if amount == 100 {
+            self.lift = 0.0;
+            return;
+        }
+        self.lift = m::exp2((amount as f32 / 100.0 - 1.0) * Self::OCTAVES) - 1.0;
+        let hz = if note.drum {
+            Self::DRUM_HZ
+        } else {
+            note.freq * Self::HARMONIC
+        };
+        self.k = 1.0 - m::exp(-core::f32::consts::TAU * hz.min(sr * 0.2) / sr);
+    }
+
+    #[inline(always)]
+    fn process(&mut self, l: f32, r: f32) -> (f32, f32) {
+        if self.lift == 0.0 {
+            return (l, r);
+        }
+        self.low[0] += (l - self.low[0]) * self.k;
+        self.low[1] += (r - self.low[1]) * self.k;
+        (
+            l + (l - self.low[0]) * self.lift,
+            r + (r - self.low[1]) * self.lift,
+        )
+    }
 }
 
 /// ハーモニクスの帯域の鋭さ（`Svf` の `q_k`。小さいほど細い）と、通した音の補正（`q_k` を掛けて山を 1 にし、
@@ -252,9 +311,17 @@ impl VoiceFilter {
         let offset = vel_cutoff_offset(pv, vel, note.string);
         self.vel_closed = offset > 0.0;
         cut = (cut - offset).max(0.0);
+        if !note.soft_source && (1..15).contains(&vel) {
+            let soft = softness(pv.raw(param::VEL_TONE), vel as f32 / 15.0);
+            if soft > 0.0 {
+                self.vel_closed = true;
+                cut = close_filter(cut, soft, note.freq);
+            }
+        }
         if md.has(LFO_CUTOFF) {
             cut = (cut + md.sum[LFO_CUTOFF] * 64.0).clamp(0.0, 127.0);
         }
+        self.bright.update(pv, &note, sr);
         let hz = cutoff_hz(cut);
         let mut res = pv.get(param::RES);
         if md.has(LFO_RES) {
@@ -280,7 +347,9 @@ impl VoiceFilter {
             self.filt2[0].set(hz, SQRT_2, sr);
             self.filt2[1].set(hz, SQRT_2, sr);
         }
-        let NoteClock { freq, age, string } = note;
+        let NoteClock {
+            freq, age, string, ..
+        } = note;
         let harm = pv.raw(param::NHARM);
         self.harm_on = harm > 0 && !string;
         if self.harm_on {
@@ -377,6 +446,7 @@ impl VoiceFilter {
                 }
             }
         }
+        (l, r) = self.bright.process(l, r);
         if self.harm_on {
             // 指定の倍音の周りだけを残し、元の音と混ぜる
             let (bl, br) = (
@@ -412,5 +482,6 @@ impl VoiceFilter {
         for l in &mut self.ladder {
             l.clear();
         }
+        self.bright.low = [0.0; 2];
     }
 }

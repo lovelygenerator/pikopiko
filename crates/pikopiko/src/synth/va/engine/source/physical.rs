@@ -1,11 +1,11 @@
-//! 物理モデルの音色（弦 `@17`・管 `@18`）の状態をまとめて持つ口（[`Physical`]）。
+//! 物理モデルの音色（弦 `@17`・管 `@18`・リード `@26`）の状態をまとめて持つ口（[`Physical`]）。
 //!
 //! 何のためにあるか：物理モデルの音色は、遅延線や共振器という大きな状態を音ごと（枠ごと）に持ち、
 //! 単音・パラフォニックの和音・ポリフォニックのどの道でも「鳴らし始める（励振）」「1 サンプル進める」を
 //! 呼ぶ。これを音色ごとに各道へ書くと、新しい物理モデルを足すたびに 10 か所ほどを同じように直すことに
 //! なる。ここでは、
 //!
-//! - 中身の部品（`waveguide.rs` の [`StringBank`]・`tube.rs` の [`TubeBank`]）に共通のトレイト
+//! - 中身の部品（`waveguide.rs` の [`StringBank`]・`tube.rs` の [`TubeBank`]・`reed.rs` の [`ReedBank`]）に共通のトレイト
 //!   [`Resonator`] を実装し、
 //! - トラック（`Channel`）は [`Physical`] を 1 つだけ持ち、確保・止める・励振・1 サンプルをその口から呼ぶ。
 //!
@@ -83,6 +83,22 @@ impl Resonator for StringBank {
     }
 }
 
+impl Resonator for ReedBank {
+    fn new(sr: f32) -> Self {
+        ReedBank::new(sr)
+    }
+    fn reset(&mut self) {
+        ReedBank::reset(self);
+    }
+    fn excite(&mut self, slot: usize, e: &Excite, pv: ParamView<'_>, _sr: f32) {
+        self.start(slot, e, pv);
+    }
+    #[inline(always)]
+    fn sample(&mut self, slot: usize, freq: f32, gate: bool, pv: ParamView<'_>, sr: f32) -> f32 {
+        ReedBank::sample(self, slot, freq, gate, pv, sr)
+    }
+}
+
 impl Resonator for TubeBank {
     fn new(sr: f32) -> Self {
         TubeBank::new(sr)
@@ -106,6 +122,8 @@ pub(in crate::synth::va::engine) struct Physical {
     strings: Option<Box<StringBank>>,
     /// ノイズで鳴らす管（`@18`）。
     tubes: Option<Box<TubeBank>>,
+    /// リードで鳴らす管と自由リード（`@26`）。
+    reeds: Option<Box<ReedBank>>,
 }
 
 /// まだなければ部品を確保する。
@@ -157,6 +175,7 @@ impl Physical {
         match class {
             ToneClass::String => ensure(&mut self.strings, sr),
             ToneClass::Tube => ensure(&mut self.tubes, sr),
+            ToneClass::Reed => ensure(&mut self.reeds, sr),
             _ => {}
         }
     }
@@ -165,6 +184,7 @@ impl Physical {
     pub(in crate::synth::va::engine) fn reset(&mut self) {
         reset_in(&mut self.strings);
         reset_in(&mut self.tubes);
+        reset_in(&mut self.reeds);
     }
 
     /// 音色 `class` の枠 `slot` を鳴らし始める（確保していない・物理モデルでなければ何もしない）。
@@ -179,6 +199,7 @@ impl Physical {
         match class {
             ToneClass::String => excite_in(&mut self.strings, slot, e, params, sr),
             ToneClass::Tube => excite_in(&mut self.tubes, slot, e, params, sr),
+            ToneClass::Reed => excite_in(&mut self.reeds, slot, e, params, sr),
             _ => {}
         }
     }
@@ -197,6 +218,7 @@ impl Physical {
         match class {
             ToneClass::String => sample_in(&mut self.strings, slot, freq, gate, params, sr),
             ToneClass::Tube => sample_in(&mut self.tubes, slot, freq, gate, params, sr),
+            ToneClass::Reed => sample_in(&mut self.reeds, slot, freq, gate, params, sr),
             _ => 0.0,
         }
     }

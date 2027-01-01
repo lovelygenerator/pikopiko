@@ -12,6 +12,9 @@
 //! - プリセット（[`crate::synth::va::presets::PRESETS`]）は音色集の音色をそのまま並べたもの（ビルドのとき作る）。
 //!   音色の正本はこのファイルだけで、プリセットと音色集で同じ名前の中身が違うことはない。
 //! - 音色の説明は `locales/synths-va-*.ftl` の `synth-va-library-<名前>`。
+//! - どの音色も、ちょうど 1 つの楽器に入る（`tones/va/instruments.txt`。`build.rs` が確かめる）。どの楽器にも
+//!   2 つ以上の音色を置き、楽器の名前で選び比べられるようにする（`pikopiko::synth::tones::by_instrument`）。
+//!   楽器の表示名は `synth-va-instrument-<楽器>`。
 //! - 中身は音の約束になる：変えるとその音色を使う曲の音が変わる。
 //! - 似た音色が共有する値は、土台（`tones/va/base/*.mml` の `$base_名前`）に書き、音色は
 //!   `$名前 = $base_土台 違う値…` と差分だけを書ける。土台はビルドのときに `build.rs` が差し込み、ここに
@@ -26,7 +29,14 @@
 use super::ToneFile;
 
 const fn file(name: &'static str, kind: Option<&'static str>, text: &'static str) -> ToneFile {
-    ToneFile { name, kind, text }
+    ToneFile {
+        name,
+        kind,
+        text,
+        track: 'A',
+        octave: 0,
+        instruments: &[],
+    }
 }
 
 /// `va` の音色集のファイル（一覧に出す順）。一覧はビルドのとき `build.rs` が `tones/va/` から作る

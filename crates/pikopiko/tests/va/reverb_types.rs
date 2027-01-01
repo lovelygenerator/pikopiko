@@ -3,20 +3,7 @@
 //! 既定値では音が変わらないこと、それぞれの種類の特徴が出ることを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
-
-fn max_diff(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
-    a.iter()
-        .zip(b)
-        .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
-        .fold(0.0, f32::max)
-}
+use super::util::{max_diff, render, SR};
 
 fn energy(pcm: &[[f32; 2]], from: f32, to: f32) -> f32 {
     let a = (from * SR as f32) as usize;

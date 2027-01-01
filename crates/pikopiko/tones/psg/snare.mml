@@ -1,0 +1,7 @@
+; SN76489 の音色集：スネア（#include "@psg/snare"）。トラック D のノイズ。ノイズの種類と速さも決める
+@env psg_snare = 15 13 11 9 7 5 4 3 2 1 0
+$psg_snare = @0 %noise_mode=1 %noise_rate=1 @env psg_snare @vib off @arp off @detune off
+@env psg_short_snare = 15 9 4 1 0
+$psg_short_snare = @0 %noise_mode=1 %noise_rate=0 @env psg_short_snare @vib off @arp off @detune off
+@env psg_low_snare = 15 14 12 10 8 6 4 2 1 0
+$psg_low_snare = @0 %noise_mode=1 %noise_rate=2 @env psg_low_snare @vib off @arp off @detune off

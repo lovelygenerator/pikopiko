@@ -1,0 +1,6 @@
+; DMG の音色集：ドラムをまとめて読む（#include "@gb/drums"）
+#include "@gb/kick"
+#include "@gb/snare"
+#include "@gb/hat"
+#include "@gb/crash"
+#include "@gb/tom"

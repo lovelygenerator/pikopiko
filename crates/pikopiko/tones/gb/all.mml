@@ -1,0 +1,11 @@
+; DMG の音色集をまとめて読む（#include "@gb/all"）
+#include "@gb/lead"
+#include "@gb/pluck"
+#include "@gb/bell"
+#include "@gb/bass"
+#include "@gb/strings"
+#include "@gb/brass"
+#include "@gb/guitar"
+#include "@gb/perc"
+#include "@gb/fx"
+#include "@gb/drums"

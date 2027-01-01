@@ -1,12 +1,23 @@
 ; va の音色集：和音（#include "@va/chord"）。和音のリズムで使う
 ; future bass 向け（kawaii future bass の見本は songs/va/demo_future_bass.mml）
-$fb_chord = @1 %voices=9 %detune=40 %width=95 %hpf=30 %cutoff=100 %release=25 %lfo_dest=2 %lfo_depth=55 %lfo_sync=2 %lfo2_dest=1 %lfo2_depth=30 %lfo2_sync=2 %duck=85 %cho=30 %rev=30 %gain=178
-$fb_stab = @1 %voices=9 %detune=45 %width=100 %hpf=30 %cutoff=110 %penv=50 %pdecay=3 %decay=40 %sustain=60 %release=20 %duck=90 %cho=30 %rev=25 %gain=191
+$fb_chord = @1 %voices=9 %detune=40 %width=95 %hpf=30 %cutoff=100 %release=25 %lfo_dest=2 %lfo_depth=55 %lfo_sync=2 %lfo2_dest=1 %lfo2_depth=30 %lfo2_sync=2 %duck=85 %cho=30 %rev=30 %vel_tone=50 %gain=178
+$fb_stab = @1 %voices=9 %detune=45 %width=100 %hpf=30 %cutoff=110 %penv=50 %pdecay=3 %decay=40 %sustain=60 %release=20 %duck=90 %cho=30 %rev=25 %vel_tone=50 %gain=191
 ; グラニュラー：colour bass の刻んだコード（粒を鳴らしている音の高さに合わせて並べる）
-$grain_chop = @0 %osc2=1 %osc2_fine=60 %grain=100 %gr_track=1 %gr_align=1 %gr_size=6 %gr_pitch=31 %gr_spread=0 %gr_width=30 %release=10 %gain=80
-$grain_buzz = @0 %osc2=1 %osc2_fine=60 %grain=100 %gr_track=1 %gr_align=1 %gr_size=5 %gr_pitch=38 %gr_spread=0 %gr_width=40 %tdrive=55 %cutoff=110 %release=10 %gain=38
-$saw_stab = @0 %osc2=1 %osc2_fine=57 %osc2_mix=70 %cutoff=85 %fenv=30 %fdecay=12 %decay=30 %sustain=40 %release=20 %width=60 %rev=25 %cho=25 %gain=111
+$grain_chop = @0 %osc2=1 %osc2_fine=60 %grain=55 %gr_track=1 %gr_align=1 %gr_size=8 %gr_pitch=31 %gr_spread=0 %gr_width=30 %release=10 %mod1_src=6 %mod1_dst=2 %mod1_amt=29 %vel_tone=70 %gain=109
+$grain_buzz = @0 %osc2=1 %osc2_fine=60 %grain=55 %gr_track=1 %gr_align=1 %gr_size=5 %gr_pitch=38 %gr_spread=0 %gr_width=40 %tdrive=55 %cutoff=110 %release=10 %mod1_src=6 %mod1_dst=2 %mod1_amt=18 %vel_tone=100 %vel_amp=115 %gain=44
+$saw_stab = @0 %osc2=1 %osc2_fine=57 %osc2_mix=70 %cutoff=85 %fenv=30 %fdecay=12 %decay=30 %sustain=40 %release=20 %width=60 %rev=25 %cho=25 %vel_tone=30 %gain=115
 ; trance_gate は 16 分音符で音量を刻むゲートのパッド（和音を伸ばして使う）
-$trance_gate = @1 %voices=9 %detune=40 %width=90 %cutoff=95 %lfo_dest=2 %lfo_depth=100 %lfo_wave=3 %lfo_sync=1 %rev=30 %gain=215
+$trance_gate = @1 %voices=9 %detune=40 %width=90 %cutoff=95 %lfo_dest=2 %lfo_depth=100 %lfo_wave=3 %lfo_sync=1 %rev=30 %vel_tone=30 %gain=223
 ; グラニュラー：拍に合わせた粒のアルペジオ（1 音か和音を伸ばして使う）
-$grain_arp = @3 %grain=100 %gr_chord=3 %gr_crange=8 %gr_strum=1 %gr_sync=2 %gr_size=90 %gr_atk=2 %gr_dcy=70 %gr_pos=0 %gr_spread=0 %release=40 %dly=30 %gain=66
+$grain_arp = @3 %grain=100 %gr_chord=3 %gr_crange=8 %gr_strum=1 %gr_sync=2 %gr_size=90 %gr_atk=2 %gr_dcy=70 %gr_pos=0 %gr_spread=0 %release=40 %dly=30 %vel_tone=70 %gain=66
+$house_stab = @0 %osc2=2 %osc2_fine=55 %osc2_mix=70 %cutoff=62 %fenv=45 %fdecay=10 %res=15 %decay=20 %sustain=15 %release=12 %cho=20 %rev=25 %mod1_src=6 %mod1_dst=2 %mod1_amt=176 %vel_tone=50 %vel_amp=90 %gain=105
+$rave_stab = @1 %voices=7 %detune=55 %width=80 %osc2=2 %osc2_oct=1 %osc2_mix=50 %cutoff=105 %fenv=20 %fdecay=8 %decay=22 %sustain=30 %release=8 %tdrive=35 %crush_bits=10 %rev=25 %vel_tone=50 %vel_amp=110 %gain=99
+$dub_stab = @0 %osc2=1 %osc2_fine=56 %osc2_mix=70 %ftype=2 %cutoff=66 %res=35 %fenv=25 %fdecay=9 %decay=16 %sustain=0 %release=20 %dly=55 %dly_fb=48 %dly_mode=2 %rev=45 %mod1_src=6 %mod1_dst=2 %mod1_amt=0 %mod2_src=6 %mod2_dst=2 %mod2_amt=53 %fader=150 %vel_tone=30 %vel_amp=110 %gain=293
+$orchestra_hit = @0 %ens=8 %poly_voices=32 %ens_time=8 %ens_pitch=16 %ens_spread=95 %osc2=1 %osc2_oct=1 %osc2_mix=90 %noise=18 %penv=49 %pdecay=5 %brass=60 %body=40 %cutoff=100 %fenv=20 %fdecay=12 %attack=0 %decay=22 %sustain=10 %release=25 %drive=30 %rev=45 %rev_type=4 %vel_tone=70 %gain=127
+$lofi_orchestra_hit = @1 %voices=9 %detune=50 %width=60 %osc2=1 %osc2_oct=1 %osc2_mix=48 %noise=22 %penv=50 %pdecay=4 %decay=18 %sustain=0 %release=10 %crush_bits=8 %crush_rate=110 %drive=40 %rev=20 %vel_tone=50 %gain=198
+$piano_stab = @16 %add_n=30 %add_tilt=6 %add_inh=6 %add_hammer=8 %attack=0 %decay=30 %sustain=0 %release=8 %poly=1 %add_strike=50 %add_even=8 %add_click=30 %hpf=35 %rev=25 %drive=30 %fader=150 %vel_tone=70 %gain=72
+$organ_stab = @15 %poly=1 %fmx_ops=4 %fmx_algo=7 %fmx1_ratio=100 %fmx1_level=100 %fmx2_ratio=200 %fmx2_level=70 %fmx3_ratio=300 %fmx3_level=0 %fmx3_env=90 %fmx3_decay=8 %fmx4_ratio=600 %fmx4_level=20 %decay=14 %sustain=0 %release=6 %drive=20 %rev=20 %gain=197
+$super_chord = @1 %voices=13 %detune=42 %width=100 %hpf=35 %cutoff=118 %attack=0 %release=16 %osc2=1 %osc2_oct=3 %osc2_mix=30 %mbc=40 %duck=70 %rev=30 %fader=150 %vel_tone=30 %vel_amp=170 %gain=137
+$soft_chord = @1 %voices=7 %detune=25 %width=85 %cutoff=66 %fenv=15 %fdecay=30 %attack=2 %decay=70 %sustain=60 %release=30 %cho=40 %duck=40 %rev=40 %mod4_src=6 %mod4_dst=1 %mod4_amt=185 %vel_tone=30 %vel_amp=85 %gain=260
+$chip_chord = @2 %pw=25 %cutoff=127 %decay=25 %sustain=35 %release=5 %dly=15 %gain=110
+$soft_chip_chord = @2 %pw=50 %cutoff=84 %decay=60 %sustain=70 %release=25 %dly=15 %attack=4 %rev=30 %gain=69

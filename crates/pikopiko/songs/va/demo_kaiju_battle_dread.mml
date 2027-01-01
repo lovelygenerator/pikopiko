@@ -1,0 +1,322 @@
+; デモ曲：怪獣との戦闘「迎撃戦・凶」（`demo_kaiju_battle.mml` を、うなる低い旋律と重低音で書き直した版）
+; ハ短調（最後のサビは半音上）、152 BPM、96 小節 ≒ 2 分 32 秒
+; 構成：気配 1-8（怪獣の主題・警報の打撃）→ 出撃 9-16（低音のリフ）→ 主題 17-32（前半は低いうなり、後半は 1 オクターブ上）
+;       → 亡霊 33-40（テルミンと声、低音が半音ずつ下がる）→ サビ 41-56 → 怪獣 57-64（半分の速さ）
+;       → 静けさ 65-72 → 最後のサビ 73-88（半音上）→ 決め 89-96
+; 旋律の作り：主題は 5 度の跳躍と、すすり泣くような半音（ラ♭→ソ、ファ#→ソ）。サビは順次進行で始め、54〜55 小節で最高音へ
+; 低音の作り：サブ（サイン波、43〜69Hz）・歪ませた中低域・低弦の 3 段。キックが鳴るたびにサブとベースを沈めて場所を空ける
+; 書き出し: cargo run -p pikopiko-cli --features va -- render crates/pikopiko/songs/va/demo_kaiju_battle_dread.mml -o kaiju_battle_dread.wav --rate 48000
+#synth va
+#title Kaiju Battle (Dread)
+#include "@va/brass"
+#include "@va/strings"
+#include "@va/perc"
+#include "@va/vocal"
+#include "@va/bass"
+#include "@va/lead"
+#include "@va/keys"
+#include "@va/wind"
+#include "@va/fx"
+#include "@va/kick"
+#include "@va/snare"
+#include "@va/hat"
+#include "@va/crash"
+#bus drums %trim=45 %ts_atk=115 %comp=40 %comp_ratio=50 %comp_attack=0 %comp_release=8 %comp_makeup=100 %comp_mix=30 %fader=180
+#bus lead %trim=60 %comp=30 %comp_ratio=30 %comp_attack=12 %comp_release=15 %eq_type=1 %eq_freq=78 %eq_gain=27 %eq_q=8 %dly=9 %eq2_type=3 %eq2_freq=94 %eq2_gain=30 %fader=115
+
+; ---- 音色 ----
+; 旋律：うなるトロンボーン（1 オクターブ下の濁りと舌の震え）・低い声・ダブルリードを同じ音で重ねる
+$ld = $bass_trombone %cutoff=62 %growl=45 %flutter=14 %drive=22 %ens=3 %ens_time=12 %ens_pitch=9 %glide=35 %lfo_dest=0 %lfo_depth=12 %lfo_rate=48 %lfo_fade=30 %hpf=22 %rev=22 %bus=lead %fader=80
+$lv = $dark_choir %poly=0 %ens=1 %vowel=390 %formant_shift=5 %drive=35 %attack=3 %release=25 %glide=60 %lfo_dest=0 %lfo_depth=20 %lfo_rate=46 %rev=40 %rev_size=70 %bus=lead %fader=185
+$lr = $shawm %reed_dark=62 %reed_wobble=60 %drive=30 %lfo_dest=0 %lfo_depth=16 %lfo_rate=52 %lfo_fade=20 %cutoff=92 %rev=25 %bus=lead %fader=65
+; 亡霊：滑るテルミンと、暗い女声
+$gh = $theremin %glide=130 %lfo_depth=36 %rev=60 %dly=22 %fader=74
+$gv = $soprano_voice %vowel=230 %formant_shift=11 %glide=130 %lfo_depth=34 %lfo_rate=50 %fader=130
+$tp = $trumpet_section %bmute=1 %growl=25 %cutoff=76 %pan=11 %rev=25 %fader=100
+$hn = $hard_horn %ens=4 %ens_spread=60 %pan=5 %growl=12 %fader=115
+$vr = $marcato_strings %pan=12 %fader=115
+$vt = $tremolo_strings %pan=11 %fader=90
+$lo = $marcato_strings %body_shift=5 %hpf=30 %pan=5 %fader=100
+$og = $pipe_organ %hpf=46 %rev=35 %fader=88
+$chr = $dark_choir %hpf=44 %fader=115
+$bs = $neuro_bass %cutoff=58 %lfo_depth=30 %sub=0 %hpf=34 %tdrive=30 %tdrive_type=2 %tdrive_os=1 %duck=45 %duck_release=10 %fader=108
+$su = @3 %poly=0 %attack=1 %decay=200 %sustain=92 %release=5 %drive=38 %cutoff=74 %duck=60 %duck_release=9 %gain=150 %fader=74
+$tu = $hard_tuba %hpf=26 %fader=78
+$k5 = @5 %decay=48 %drive=30 %gain=264 %bus=drums %fader=95
+$sn = $rock_snare %rev=22 %exc=25 %bus=drums %fader=150
+$hh = $rock_hat %decay=6 %pan=11 %bus=drums %fader=200
+$cy = $wide_crash %rev=35 %fader=200
+$tk = $taiko_ensemble %rev=30 %bus=drums %fader=95
+$tm = $timpani_hard %rev=28 %pan=9 %fader=80
+$rs = $noise_riser %fader=60
+$song_gong = @12 %fm_ratio=141 %fm_index=45 %fm_env=60 %fm_decay=70 %decay=255 %sustain=0 %release=220 %cutoff=66 %rev=55 %gain=120 %fader=110
+$bm808 = $slide_808 %decay=230 %release=60 %drive=45 %duck=0 %fader=75
+
+; ---- 旋律（呼ぶ側で o を決める） ----
+$th1 = c4. g8&g4 (a)g+8 g8 f+8. g16&g4 r8 d+8 f+8 g8 (g)f4. c+8&c+4 d+8 f8 d+12 d12 c12 c4&c4 r8 < g8 >
+$th2 = c4. g+8&g+4 > c8 < b8 g+8. g16 f4 r8 f8 g8 g+8 (g)f+4. d+8&d+4 f+8 a8 g2 r8 g8 g+8 b8
+$th3 = > c4. < g8&g4 (a)g+8 g8 f+8. g16&g4 r8 g8 > c8 d+8 (g)f4. c+8&c+4 < g+8 > c+8 d+12 d12 c12 c4&c4 r8 < g8
+$th4 = g+4. > c8&c4 d+8 d8 c6 < b6 a6 f+6 a6 > c6 < (a)g+4. f8&f4 d+8 c+8 d2 r8 g8 g+8 b8
+; サビ
+$ho1 = > c2&c8 < b8 > c8 d8 (e)d+4. d8&d4 c4 f2&f8 d+8 c+8 < g+8 b4. > d8&d4 < g4
+$ho2 = > c2&c8 < b8 > c8 d8 (e)d+4. d+8&d+4 < b4 > g+4. f8&f4 c+8 f8 g2 r8 < g8 b8 > d8
+$ho3 = (g+)g2&g8 f+8 g8 g+8 g4. d+8&d+4 c4 (g)f4. g+8&g+4 g8 f8 f+6 a6 > c6 < a6 f+6 d+6
+$ho4 = g4. > c8&c4 < g4 g+4. g8&g4 > d+4 (g)f4 c+4 d4 < b4 > c1 <
+; 亡霊（& で滑らせる）
+$gh1 = g2.&g8 > c8 d2&d8 c8 < b4 > c2&c4 < a+8 g8 a2.&a8 f8
+$gh2 = > c2 d+2 d4.&c8 < g2 a4 > c4 d+4 f+4 f4.&d8 < b2
+; 怪獣の主題（8 小節・半分の速さ）
+$kj = c1 d+2 d2 c1 < g1 > c1 f+2 f2 d+1 d2 < b2 >
+; サビの対旋律（ホルン）
+$cn1 = g2 > c4 < g+4 g+2 r8 g+8 > c8 d+8 c+2 < g+4 f4 g2 r8 d8 g8 b8
+$cn2 = > c2 < g4 d+4 g+2 r8 g+8 b8 > d+8 < g+2 > c+4 < g+4 b2 r8 g8 b8 > d8 <
+$cn3 = > d+2 c4 < g4 > c2 r8 c8 < a+8 g+8 g+2 f4 g+4 a2 > c2
+$cn4 = d+2 c4 < g4 > c2 r8 d+8 c8 < g+8 g+2 g2 > c1 <
+
+; ---- 低音の型（1 小節。o2 の c を根音とし、k で移す） ----
+$bm = c8 c16 c16 c8 > c8 < c16 c16 c8 c8 > c8 <
+$bh = c8 c16 c16 c8 > c8 <
+$bl = q8 c1 q7
+$sm = c4. c8&c4 c4
+$sh = c4 c4
+$sl = c1
+$om = c8 c8 > c8 < c8 c8 c8 > c8 < c8
+$oh = c8 c8 > c8 < c8
+; 出撃のリフ（2 小節。半音とトライトーンで這う）
+$rb = c8 c16 c16 c8 > c8 < c16 c16 c8 c+8 < b8 > c8 c16 c16 c8 > c8 < c16 c16 f+8 f8 d+8
+$rs2 = c4. c8&c4 c+8 < b8 > c4. c8&c8 f+8 f8 d+8
+; 弦の走句（1 小節）
+$rc = l16 [c d d+ f+ g f+ d+ d]2
+$ra = l16 [c d d+ g+ g d+ d c]2
+$ram = l16 [d+ f g+ b > c+ < b g+ f]2
+$rd = l16 [c+ d+ f g+ a+ g+ f d+]2
+$rg = l16 [d f g b > c < b g f]2
+$rf = l16 [c f g g+ > c < g+ g f]2
+$ro = l16 [c d+ f+ a > c < a f+ d+]2
+$rdg = l16 c+ f g+ > c+ < g+ f c+ f d f g b > d < b g f
+
+; ---- 打楽器の型 ----
+$kp = l8 a a16 r16 r a r16 a16 a r r
+$kq = l8 a r r a a r a r
+$hp = l16 [v12 c v7 c v10 c v7 c]4
+$sp = r4 c4 r4 c4
+$tp1 = l16 v13 c8 v8 c c r8 v11 c8 v8 c c v12 c8 v9 c8 v10 c8
+$fill = l16 v11 c c r8 c c c c v13 c c c c v15 c c c c
+$ks = q5 r8 'c f+ g'8 r8 'c f+ g'8 r4 'c d+ f+'4 q8
+
+; ======== A・B・C：旋律（うなる金管・低い声・リード） ========
+A t152 $ld %rev_type=4 %rev_size=62 %rev_pre=20 %rev_damp=52 %master=21 %sat=12 %bass_boost=2 @mark omen v13 o3 k0 c1 d+2 d2 c1 < g1
+A @bar 5 v0 [r1]4 @mark riff [r1]8
+A @bar 17 @mark theme v14 o3 $th1 $th2 $th3 $th4
+A @bar 33 @mark ghost v0 [r1]8
+A @bar 41 @mark chorus v15 o3 $ho1 $ho2 $ho3 $ho4
+A @bar 57 @mark kaiju v15 %growl=70 o2 $kj %growl=45
+A @bar 65 @mark still v0 [r1]8
+A @bar 73 @mark final v15 o3 k1 $ho1 $ho2 $ho3 $ho4 k0
+A @bar 89 @mark end v15 o3 k1 c1 d+2 d2 c1 < b1 > c1:16 c1:16 q6 c4 r8 c8 r4 c4 q8 %fall=10 %fall_time=70 %release=60 c2. r4 k0
+
+B $lv v11 o3 c1 d+2 d2 c1 < g1 v0 [r1]12
+B @bar 17 v12 o3 $th1 $th2 v13 $th3 $th4
+B @bar 33 v0 [r1]8
+B @bar 41 v14 o4 $ho1 $ho2 $ho3 $ho4
+B @bar 57 v13 o3 $kj
+B @bar 65 v0 [r1]8
+B @bar 73 v15 o4 k1 $ho1 $ho2 $ho3 $ho4 k0
+B @bar 89 v14 o3 k1 c1 d+2 d2 c1 < b1 > c1^1 r1 r1 k0
+
+C $lr v0 [r1]16
+C @bar 17 v11 o4 $th1 $th2 v13 $th3 $th4
+C @bar 33 v0 [r1]8
+C @bar 41 v13 o4 $ho1 $ho2 $ho3 $ho4
+C @bar 57 v0 [r1]16
+C @bar 73 v14 o4 k1 $ho1 $ho2 $ho3 $ho4 k0
+C @bar 89 v0 [r1]8
+
+; ======== D・E：亡霊（テルミン・声） ========
+D $gh v0 [r1]32
+D @bar 33 v12 o4 $gh1 $gh2
+D @bar 41 v0 [r1]8 v8 o5 g1^1^1 f+1 g1 g+1 f2 d2 c1
+D @bar 57 v0 [r1]8
+D @bar 65 v12 o4 $gh1 $gh2
+D @bar 73 v0 [r1]8 v9 o5 k1 g1^1^1 f+1 g1 g+1 f2 d2 c1 k0
+D @bar 89 v0 [r1]8
+E $gv v0 [r1]32
+E @bar 33 v11 o4 $gh1 $gh2
+E @bar 41 v0 [r1]24
+E @bar 65 v13 o4 $gh1 $gh2
+E @bar 73 v0 [r1]24
+
+; ======== F：ミュートのトランペット（警報と合いの手） ========
+F $tp v0 [r1]4 v13 o4 $ks $ks $ks 'c f+ b'1
+F @bar 9 [v0 r1 r1 v11 $ks r1]2
+F @bar 17 v0 [r1]8 [v10 o4 q5 r2 r8 'c g'8 'c f+'8 'c g'8 r1 r2 r8 'c+ g+'8 'c+ g'8 'c+ g+'8 r1]2 q8
+F @bar 33 v0 [r1]8
+F @bar 41 v11 q5 o4 [r2 r8 'd+ g'8 'd+ g'16 'd+ g'16 'd+ g'8 r1 r2 r8 'f g+'8 'f g+'16 'f g+'16 'f g+'8 r1]2 q8 v11 o4 'd+ g > c'1 'c d+ g+'1 'c f g+'1 'c d+ f+'1 'd+ g > c'1 'd+ g+ > c'1 'c+ f g+'2 'd g b'2 'd+ g > c'1
+F @bar 57 v13 o4 r1 $ks r1 $ks r1 $ks r1 $ks
+F @bar 65 v0 [r1]8
+F @bar 73 k1 v11 q5 o4 [r2 r8 'd+ g'8 'd+ g'16 'd+ g'16 'd+ g'8 r1 r2 r8 'f g+'8 'f g+'16 'f g+'16 'f g+'8 r1]2 q8 v12 o4 'd+ g > c'1 'c d+ g+'1 'c f g+'1 'c d+ f+'1 'd+ g > c'1 'd+ g+ > c'1 'c+ f g+'2 'd g b'2 'd+ g > c'1
+F @bar 89 v13 o4 $ks $ks $ks 'c f+ b'1 %expr=40 %expr=100,2 'c f+ g'1 'c f+ b'1 q6 v15 'c d+ g'4 r8 'c d+ g'8 r4 'c d+ g'4 q8 'c d+ g'2. r4 k0
+
+; ======== G：ホルン（対旋律） ========
+G $hn v0 [r1]4 v12 o3 $ks $ks $ks 'c f+ b'1
+G @bar 9 v0 [r1]16 v10 o3 g1 d+1 f1 d+1 d+1 d+1 f1 d1
+G @bar 33 v0 [r1]8
+G @bar 41 v12 o3 $cn1 $cn2 $cn3 $cn4
+G @bar 57 v0 [r1]16
+G @bar 73 v13 o3 k1 $cn1 $cn2 $cn3 $cn4 k0
+G @bar 89 k1 v13 o3 $ks $ks $ks 'c f+ b'1 %expr=40 %expr=100,2 'c f+ g'1 'c f+ b'1 q6 v15 'c g'4 r8 'c g'8 r4 'c g'4 q8 'c g'2. r4 k0
+
+; ======== H：弦の走句、I：弦のトレモロ ========
+H $vr v0 [r1]16
+H @bar 17 [r1]8 v9 o4 [r2 l16 c d d+ f+ g f+ d+ d r1 r2 c+ d+ f g+ a+ g+ f d+ r1]2
+H @bar 33 v0 [r1]8
+H @bar 41 v10 o4 $rc $ra $rd $rg $rc $ram $rd $rg $rc $ra $rf $ro $rc $ra $rdg $rc
+H @bar 57 v0 [r1]16
+H @bar 73 v11 o4 k1 $rc $ra $rd $rg $rc $ram $rd $rg $rc $ra $rf $ro $rc $ra $rdg $rc k0
+H @bar 89 v0 [r1]8
+
+I $vt v7 %expr=20 %expr=100,4 o4 'c c+'1^1^1^1 v9 %expr=40 %expr=100,4 'c c+ f+'1^1^1^1
+I @bar 9 v0 [r1]24
+I @bar 33 v8 o4 'c d+ g'1 '< b > d g'1 'c d+ g'1 'c f a'1 'c d+ g+'1 '< b > d g'1 'c d+ f+'1 '< b > d g'1
+I @bar 41 v0 [r1]16
+I @bar 57 v9 %expr=100 o4 'c c+'1^1 'c f+'1^1 'c c+'1^1 'c d+ f+'1 '< b > d f'1
+I @bar 65 v6 o4 'c d+ g'1 '< b > d g'1 'c d+ g'1 'c f a'1 'c d+ g+'1 '< b > d g'1 'c d+ f+'1 '< b > d g'1
+I @bar 73 v0 [r1]16
+I @bar 89 k1 v11 %expr=40 %expr=100,6 'c c+ f+'1^1^1^1^1^1 %expr=100 v0 r1 r1 k0
+
+; ======== J：パイプオルガン、K：低い合唱 ========
+J $og v0 [r1]16
+J @bar 17 [r1]8 v9 o4 'c d+ g'1 'c d+ g'1 'c+ f g+'1 'c d+ g'1 'c d+ g+'1 'c d+ f+'1 'c+ f g+'1 '< b > d g'1
+J @bar 33 v0 [r1]8
+J @bar 41 v11 o4 'c d+ g'1 'c d+ g+'1 'c+ f g+'1 '< b > d g'1 'c d+ g'1 '< b > d+ g+'1 'c+ f g+'1 '< b > d g'1 'c d+ g'1 'c d+ g+'1 'c f g+'1 'c d+ f+'1 '< b > d g'1 'c d+ g+'1 'c+ f g+'2 '< b > d g'2 'c d+ g'1
+J @bar 57 v12 o3 'c g > c'1 'd+ a+'2 'd a'2 'c g > c'1 '< g > d g'1 'c g > c'1 'c f+ > c'1 'c g > c'1 '< g > d f'1
+J @bar 65 v0 [r1]8
+J @bar 73 v12 o4 k1 'c d+ g'1 'c d+ g+'1 'c+ f g+'1 '< b > d g'1 'c d+ g'1 '< b > d+ g+'1 'c+ f g+'1 '< b > d g'1 'c d+ g'1 'c d+ g+'1 'c f g+'1 'c d+ f+'1 '< b > d g'1 'c d+ g+'1 'c+ f g+'2 '< b > d g'2 'c d+ g'1 k0
+J @bar 89 v0 [r1]6 k1 v12 q6 o3 'c g > c d+'4 r8 'c g > c d+'8 r4 'c g > c d+'4 q8 'c g > c d+'2. r4 k0
+
+K $chr v8 %expr=30 %expr=100,4 o3 'c g'1^1^1^1 %expr=100 v0 [r1]12
+K @bar 17 v8 o3 'c d+ g'1 'c d+ g'1 'c+ f g+'1 'c d+ g'1 'c d+ g+'1 'c f g+'1 'c d+ f+'1 '< b > d g'1 'c d+ g'1 'c d+ g'1 'c+ f g+'1 'c d+ g'1 'c d+ g+'1 'c d+ f+'1 'c+ f g+'1 '< b > d g'1
+K @bar 33 v0 [r1]8
+K @bar 41 v11 o3 'c d+ g'1 'c d+ g+'1 'c+ f g+'1 '< b > d g'1 'c d+ g'1 '< b > d+ g+'1 'c+ f g+'1 '< b > d g'1 'c d+ g'1 'c d+ g+'1 'c f g+'1 'c d+ f+'1 '< b > d g'1 'c d+ g+'1 'c+ f g+'2 '< b > d g'2 'c d+ g'1
+K @bar 57 v12 o3 'c g'1^1 'c f+'1^1 'c g'1^1 'c d+ f+'1 '< b > d f'1
+K @bar 65 v7 o3 'c d+ g'1 '< b > d g'1 'c d+ g'1 'c f a'1 'c d+ g+'1 '< b > d g'1 'c d+ f+'1 '< b > d g'1
+K @bar 73 v12 o3 k1 'c d+ g'1 'c d+ g+'1 'c+ f g+'1 '< b > d g'1 'c d+ g'1 '< b > d+ g+'1 'c+ f g+'1 '< b > d g'1 'c d+ g'1 'c d+ g+'1 'c f g+'1 'c d+ f+'1 '< b > d g'1 'c d+ g+'1 'c+ f g+'2 '< b > d g'2 'c d+ g'1 k0
+K @bar 89 v11 o3 k1 'c g'1^1 'c f+'1^1 'c f+ g'1^1 r1 r1 k0
+
+; ======== L：歪ませたベース、M：サブ、N：低弦、O：チューバ ========
+L $bs q7 v0 [r1]8
+L @bar 9 v13 o2 [$rb]4
+L @bar 17 v13 o2 k0 $bm $bm k1 $bm k0 $bm k-4 $bm k-7 $bm k-6 $bm k-5 $bm k0 $bm $bm k1 $bm k0 $bm k-4 $bm k-6 $bm k1 $bm k-5 $bm k0
+L @bar 33 v11 o2 k0 $bl k-1 $bl k-2 $bl k-3 $bl k-4 $bl k-5 $bl k-6 $bl k-5 $bl k0
+L @bar 41 v14 o2 k0 $bm k-4 $bm k1 $bm k-5 $bm k0 $bm k-4 $bm k1 $bm k-5 $bm k0 $bm k-4 $bm k-7 $bm k-6 $bm k-5 $bm k-4 $bm k1 $bh k-5 $bh k0 $bm k0
+L @bar 57 v14 q8 %lfo_depth=70 o2 $kj %lfo_depth=30
+L @bar 65 v0 [r1]8
+L @bar 73 q7 v15 o2 k1 $bm k-3 $bm k2 $bm k-4 $bm k1 $bm k-3 $bm k2 $bm k-4 $bm k1 $bm k-3 $bm k-6 $bm k-5 $bm k-4 $bm k-3 $bm k2 $bh k-4 $bh k1 $bm k0
+L @bar 89 k1 v14 o2 [$rb]2 v0 r1 r1 v15 q6 c4 r8 c8 r4 c4 q8 c2. r4 k0
+
+M $su q8 v12 o1 c1 d+2 d2 c1 g1 v0 [r1]4
+M @bar 9 v14 o2 [$rs2]4
+M @bar 17 v14 o2 k0 $sm $sm k1 $sm k0 $sm k-4 $sm k-7 $sm k-6 $sm k-5 $sm k0 $sm $sm k1 $sm k0 $sm k-4 $sm k-6 $sm k1 $sm k-5 $sm k0
+M @bar 33 v13 o2 k0 $sl k-1 $sl k-2 $sl k-3 $sl k-4 $sl k-5 $sl k-6 $sl k-5 $sl k0
+M @bar 41 v15 o2 k0 $sm k-4 $sm k1 $sm k-5 $sm k0 $sm k-4 $sm k1 $sm k-5 $sm k0 $sm k-4 $sm k-7 $sm k-6 $sm k-5 $sm k-4 $sm k1 $sh k-5 $sh k0 $sm k0
+M @bar 57 v15 o2 $kj
+M @bar 65 v12 o2 k0 $sl k-1 $sl k-2 $sl k-3 $sl k-4 $sl k-5 $sl k-6 $sl k-5 $sl k0
+M @bar 73 v15 o2 k1 $sm k-3 $sm k2 $sm k-4 $sm k1 $sm k-3 $sm k2 $sm k-4 $sm k1 $sm k-3 $sm k-6 $sm k-5 $sm k-4 $sm k-3 $sm k2 $sh k-4 $sh k1 $sm k0
+M @bar 89 k1 v15 o2 [$rs2]2 c1^1 q6 c4 r8 c8 r4 c4 q8 v0 r1 k0
+
+N $lo q6 v0 [r1]4 v11 o2 [l8 c c c+ c c < b > c c]4
+N @bar 9 v12 o2 [l8 c c c+ c > c < c < b > c c c c+ c f+ f d+ d]4
+N @bar 17 l8 v11 o2 k0 $om $om k1 $om k0 $om k-4 $om k-7 $om k-6 $om k-5 $om k0 $om $om k1 $om k0 $om k-4 $om k-6 $om k1 $om k-5 $om k0
+N @bar 33 l8 v9 o2 k0 $om k-1 $om k-2 $om k-3 $om k-4 $om k-5 $om k-6 $om k-5 $om k0
+N @bar 41 l8 v12 o2 k0 $om k-4 $om k1 $om k-5 $om k0 $om k-4 $om k1 $om k-5 $om k0 $om k-4 $om k-7 $om k-6 $om k-5 $om k-4 $om k1 $oh k-5 $oh k0 $om k0
+N @bar 57 q8 v12 o2 $kj
+N @bar 65 v0 [r1]8
+N @bar 73 q6 l8 v13 o2 k1 $om k-3 $om k2 $om k-4 $om k1 $om k-3 $om k2 $om k-4 $om k1 $om k-3 $om k-6 $om k-5 $om k-4 $om k-3 $om k2 $oh k-4 $oh k1 $om k0
+N @bar 89 k1 v12 o2 [l8 c c c+ c c < b > c c]4 q8 c1:16 c1:16 q6 v15 c4 r8 c8 r4 c4 q8 c2. r4 k0
+
+O $tu v12 o2 c1 d+2 d2 c1 < g1 > v0 [r1]4
+O @bar 9 v0 [r1]8
+O @bar 17 v10 o2 k0 c1 c1 k1 c1 k0 c1 k-4 c1 k-7 c1 k-6 c1 k-5 c1 k0 c1 c1 k1 c1 k0 c1 k-4 c1 k-6 c1 k1 c1 k-5 c1 k0
+O @bar 33 v0 [r1]8
+O @bar 41 v12 o2 k0 c1 k-4 c1 k1 c1 k-5 c1 k0 c1 k-4 c1 k1 c1 k-5 c1 k0 c1 k-4 c1 k-7 c1 k-6 c1 k-5 c1 k-4 c1 k1 c2 k-5 c2 k0 c1 k0
+O @bar 57 v14 o2 $kj
+O @bar 65 v0 [r1]8
+O @bar 73 v13 o2 k1 c1 k-3 c1 k2 c1 k-4 c1 k1 c1 k-3 c1 k2 c1 k-4 c1 k1 c1 k-3 c1 k-6 c1 k-5 c1 k-4 c1 k-3 c1 k2 c2 k-4 c2 k1 c1 k0
+O @bar 89 k1 v13 o2 c1 d+2 d2 c1 < b1 > c1^1 q6 v15 c4 r8 c8 r4 c4 q8 c2. r4 k0
+
+; ======== P：落ちる重低音（場面の頭） ========
+P $bm808 q8 v15 o1 {g c}1^1 v0 r1 r1 v0 [r1]4
+P @bar 9 v14 {g c}1 v0 [r1]7
+P @bar 17 v14 {g c}1 v0 [r1]15
+P @bar 33 [r1]8
+P @bar 41 v15 {g c}1 v0 [r1]15
+P @bar 57 v15 {g c}1 v0 r1 r1 r1 v15 {g c}1 v0 r1 r1 r1
+P @bar 65 v0 [r1]8
+P @bar 73 v15 {g+ c+}1 v0 [r1]15
+P @bar 89 v0 [r1]7 v15 {g+ c+}1
+
+; ======== Q〜T：キック・スネア・ハイハット・太鼓 ========
+Q $k5 o1 v13 a2 r2 r1 a2 r2 r1 [l8 r a r a r4 a4]3 r1
+Q @bar 9 v14 [$kq]8
+Q @bar 17 [$kq $kp]8
+Q @bar 33 [a2 a2]8
+Q @bar 41 v15 [$kq $kp]8
+Q @bar 57 [l8 a4 r4 r4 a a]8
+Q @bar 65 v0 [r1]8
+Q @bar 73 v15 [$kq $kp]8
+Q @bar 89 [$kq]4 r1 r1 a4 r8 a8 r4 a4 a2. r4
+
+R $sn o4 v0 [r1]7 v5 c1:16,13
+R @bar 9 v13 [$sp]7 $fill
+R @bar 17 v13 [$sp]7 $fill v13 [$sp]7 $fill
+R @bar 33 v11 [r2 c2]7 v6 c1:16,14
+R @bar 41 v14 [$sp]7 $fill v14 [$sp]7 $fill
+R @bar 57 v14 [r2 c2]7 $fill
+R @bar 65 v0 [r1]6 v3 c1:16,9 c1:32,15
+R @bar 73 v15 [$sp]7 $fill v15 [$sp]7 $fill
+R @bar 89 v14 [$sp]3 $fill v5 c1:32,11 c1:32,15 c4 r8 c8 r4 c4 c2. r4
+
+S $hh o5 v0 [r1]8
+S @bar 9 [$hp]8
+S @bar 17 [$hp]16
+S @bar 33 [l4 v9 c c c c]8
+S @bar 41 [$hp]16
+S @bar 57 [l4 v10 c c c c]8
+S @bar 65 v0 [r1]8
+S @bar 73 [$hp]16
+S @bar 89 [$hp]4 v0 [r1]4
+
+T $tk o2 v15 c2 r2 r1 v15 c2 r2 r2 l8 v10 c c v13 c c [l8 r v14 c r c r4 c4]3 v6 c1:16,14
+T @bar 9 [$tp1]8
+T @bar 17 [$tp1]16
+T @bar 33 [v11 c2. l8 v8 c c]8
+T @bar 41 [$tp1]16
+T @bar 57 [v15 c4 r4 r4 l8 v12 c c]8
+T @bar 65 [v10 c2 r2 r1]3 v5 c1:16,9 c1:16,14
+T @bar 73 [$tp1]16
+T @bar 89 [$tp1]4 v7 c1:16,12 c1:16,15 v15 c4 r8 c8 r4 c4 c2. r4
+
+; ======== U：ティンパニ、V：シンバル、W：銅鑼、X：上がるノイズ ========
+U $tm o2 v0 [r1]4 [l8 v14 r c r c r4 c4]3 v6 < g1:32,15 >
+U @bar 9 [v13 c4 r2 < g4 >]8
+U @bar 17 v0 [r1]8 v12 k0 c4 r2 c4 c4 r2 c4 k1 c4 r2 c4 k0 c4 r2 c4 k-4 c4 r2 c4 k-6 c4 r2 c4 k1 c4 r2 c4 k0 v7 k0 < g1:32,14 >
+U @bar 33 v0 [r1]7 v5 < g1:32,14 >
+U @bar 41 v0 [r1]15 v7 c1:32,14
+U @bar 57 v0 [r1]7 v7 < g1:32,14 >
+U @bar 65 v0 [r1]7 v5 < g+1:32,15 >
+U @bar 73 v0 [r1]16
+U @bar 89 k1 [v14 c4 r2 < g4 >]4 v6 c1:32,12 c1:32,15 c4 r8 c8 r4 c4 c2. r4 k0
+
+V $cy o4 v0 [r1]8 v12 c1 [r1]7 c1 [r1]7 c1 [r1]7 v10 c1 [r1]7
+V @bar 41 v14 c1 [r1]7 c1 [r1]7 c1 [r1]7 v0 [r1]8
+V @bar 73 v15 c1 [r1]7 c1 [r1]7 c1 [r1]5 c1 c1
+
+W $song_gong o2 v14 c1 [r1]15 v0 [r1]24
+W @bar 41 v12 c1 [r1]15
+W @bar 57 v14 c1 [r1]7 v11 c1 [r1]7
+W @bar 73 v13 c1 [r1]22 v14 c1
+
+X $rs o4 v0 [r1]7 v9 %cutoff=30 %cutoff=110,1 c1 v0 [r1]7 v8 %cutoff=30 %cutoff=110,1 c1
+X @bar 17 v0 [r1]23 v9 %cutoff=30 %cutoff=112,1 c1
+X @bar 41 v0 [r1]30 v10 %cutoff=30 %cutoff=112,2 c1^1
+X @bar 73 v0 [r1]20 v10 %cutoff=30 %cutoff=112,2 c1^1 v0 r1 r1

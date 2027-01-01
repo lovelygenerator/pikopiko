@@ -1,0 +1,8 @@
+; SN76489 の音色集：プラック（#include "@psg/pluck"）。トラック A〜C。アルペジオ向け
+@env psg_pluck = 15 13 11 9 8 7 6 5 4 3 2 1 0
+$psg_pluck = @0 @env psg_pluck @vib off @arp off @detune off
+@env psg_fifth_pluck = 15 12 10 8 6 5 4:2 3:3 2:4 0
+@arp psg_fifth_pluck = 7:2 0
+$psg_fifth_pluck = @0 @env psg_fifth_pluck @vib off @arp psg_fifth_pluck @detune off
+@env psg_blip_pluck = 15 9 5 2 0
+$psg_blip_pluck = @0 @env psg_blip_pluck @vib off @arp off @detune off

@@ -2,6 +2,7 @@
 # `Display` は既定の言語（英語）の文を出す。どの言語も同じキーを持つ。
 
 err-output-no-device = 音声出力デバイスが見つからない
+err-output-device-not-found = 音声出力デバイス { $name } が見つからない
 err-output-format = 対応していないサンプル形式: { $format }
 err-output-backend = 音声出力のエラー: { $error }
 err-output-device-busy = 音声出力デバイスが使用中（ほかのアプリが使っている可能性がある）

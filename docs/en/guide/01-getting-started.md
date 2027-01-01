@@ -21,9 +21,9 @@ Use it from crates.io.
 
 ```toml
 [dependencies]
-pikopiko = "0.3"
+pikopiko = "0.4"
 # To add features (example: the mixer with cpal output, and the sfx synth)
-# pikopiko = { version = "0.3", features = ["output", "sfx"] }
+# pikopiko = { version = "0.4", features = ["output", "sfx"] }
 ```
 
 There are six crates.
@@ -41,18 +41,19 @@ Features of `pikopiko` (none are on by default):
 
 | Feature | Contents | Required Rust |
 | --- | --- | --- |
-| (none) | Parsing, expansion, `Player`, built-in synths, conversion to binary | 1.82 |
-| `serde` | Adds `Serialize` (and mostly `Deserialize` too) to `Diagnostic`, `Ast`, `Song`, `SongInfo` and others. The JSON reports `pikopiko::report` and WAV export `pikopiko::export::wav` | 1.82 |
-| `fluent` | `lang::I18n`, which looks up the UI text of the calling side (an editor, say) with Fluent ([language of diagnostic text](02-diagnostics.md#whats-in-a-diagnostic)) | 1.82 |
-| `mixer` | The mixer `pikopiko::mixer` that mixes several songs (when you connect your own output) | 1.82 |
+| (none) | Parsing, expansion, `Player`, conversion to binary | 1.85 |
+| `basic`, `ay`, `buzzer` (on by default) | The built-in synths `basic`, AY-3-8912 / YM2149 and the piezo buzzer. Turn them off with `default-features = false` if you do not use them. A song without `#synth` uses `basic` if the list has it, otherwise the first synth of the list ([Synths](05-synths.md)) | 1.85 |
+| `serde` | Adds `Serialize` (and mostly `Deserialize` too) to `Diagnostic`, `Ast`, `Song`, `SongInfo` and others. The JSON reports `pikopiko::report` and WAV export `pikopiko::export::wav` | 1.85 |
+| `fluent` | `lang::I18n`, which looks up the UI text of the calling side (an editor, say) with Fluent ([language of diagnostic text](02-diagnostics.md#whats-in-a-diagnostic)) | 1.85 |
+| `mixer` | The mixer `pikopiko::mixer` that mixes several songs (to play without an output device: your own output, Wasm, the game loop; see [Playback](03-playback.md#playing-without-an-output-device-your-own-output-wasm-the-game-loop)) | 1.85 |
 | `output` | The mixer, plus output to an audio device with cpal `pikopiko::output` (the old name `cpal` is the same; [Playing with the mixer (output feature)](03-playback.md#playing-with-the-mixer-output-feature)) | 1.85 |
 | `kira` | An adapter that plays as a kira sound ([Playing with kira (kira feature)](03-playback.md#playing-with-kira-kira-feature)) | 1.86 |
-| `va` | The extension synth `va` ([The `va` extension synth](06-va.md)) | 1.82 |
-| `sfx`, `sfx-hd` | The sound-effect synths ([Sound-effect synths](07-sfx.md)) | 1.82 |
-| `vgm` | VGM export `pikopiko::export::vgm` (AY-3-8912 / YM2149) | 1.82 |
-| `sn76489`, `apu2a03`, `scc`, `dmg` | The built-in synths SN76489, Famicom (2A03), Konami SCC and Game Boy ([Synths](05-synths.md)) | 1.82 |
+| `va` | The extension synth `va` ([The `va` extension synth](06-va.md)) | 1.85 |
+| `sfx`, `sfx-hd` | The sound-effect synths ([Sound-effect synths](07-sfx.md)) | 1.85 |
+| `vgm` | VGM export `pikopiko::export::vgm` (AY-3-8912 / YM2149; turns on the `ay` feature too) | 1.85 |
+| `sn76489`, `apu2a03`, `scc`, `dmg` | The built-in synths SN76489, Famicom (2A03), Konami SCC and Game Boy ([Synths](05-synths.md)) | 1.85 |
 
-The CLI, MCP server and language server are installed with `cargo install pikopiko-cli` (Rust 1.89 or later. The features of `pikopiko-cli` are `cli` (the executable `pikopiko`), `mcp`, `lsp`, and the synths and output; all are on by default. Dropping the MCP server with `--no-default-features --features audio,va,sfx,sfx-hd` brings it down to 1.85 or later).
+The CLI, MCP server and language server are installed with `cargo install pikopiko-cli` (Rust 1.89 or later. The features of `pikopiko-cli` are `cli` (the executable `pikopiko`), `mcp`, `lsp`, and the synths and output; all are on by default. Dropping the MCP server with `--no-default-features --features audio,va,sfx,sfx-hd` brings it down to 1.88 or later).
 
 ## Making the first sound
 

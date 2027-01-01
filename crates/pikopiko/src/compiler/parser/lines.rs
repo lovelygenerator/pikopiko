@@ -7,6 +7,23 @@
 //! それより後の行の読み方を変える。
 
 use super::*;
+use crate::compiler::ast::MacroParam;
+
+/// マクロの定義 1 行分（構文解析の前）。
+struct MacroLine {
+    name: String,
+    span: Span,
+    /// 仮引数。`$名前 = …` なら `None`。
+    params: Option<Params>,
+    toks: Vec<Tok>,
+}
+
+/// 定義の `(仮引数, …)` を読んだ結果。
+struct Params {
+    list: Vec<MacroParam>,
+    /// 形に誤りがある（知らせ済み）。
+    broken: bool,
+}
 
 /// ショットの定義の字句：(名前, duck, 音源, 音源の位置, 定義の位置, 字句)。
 type ShotToks = (String, bool, String, Span, Span, Vec<Tok>);
@@ -28,13 +45,15 @@ pub(super) struct LineReader {
     samples: Vec<crate::synth::SampleAsset>,
     /// `#wavetable` で読み込んだ表（書いた順）。
     wavetables: Vec<crate::synth::WavetableAsset>,
+    /// `#lyrics` の歌詞（書いた順）。
+    lyrics: Vec<crate::compiler::ast::LyricLine>,
     /// トラック行かマクロ行が現れたら、それ以降の指令は誤り
     body_started: bool,
     /// それまでに読んだ定義（読み込んだもの（`#include`）の定義を含む）。
     defs: Defs,
     /// トラック名 → トークン列（現れた順）
     track_toks: Vec<(char, Span, Vec<Tok>)>,
-    macro_toks: Vec<(String, Span, Vec<Tok>)>,
+    macro_lines: Vec<MacroLine>,
     shot_toks: Vec<ShotToks>,
     /// 層の定義 `@layer 名前 = 音色`：(名前, 定義の位置, 中身の字句)。
     layer_toks: Vec<(String, Span, Vec<Tok>)>,
@@ -56,11 +75,12 @@ impl LineReader {
             swing: None,
             buses: Vec::new(),
             samples: Vec::new(),
+            lyrics: Vec::new(),
             wavetables: Vec::new(),
             body_started: false,
             defs: seed,
             track_toks: Vec::new(),
-            macro_toks: Vec::new(),
+            macro_lines: Vec::new(),
             shot_toks: Vec::new(),
             layer_toks: Vec::new(),
             diags: Vec::new(),
@@ -150,11 +170,18 @@ impl LineReader {
             );
             return;
         }
-        if self.mode == Mode::Included {
+        if self.mode == Mode::Included
+            && !(head == "sample" && builtin_sample_path(chars, head_end))
+        {
+            let msg = if head == "sample" {
+                msg!("E0603-sample")
+            } else {
+                msg!("E0603-directive", head = head)
+            };
             self.diags.push(Diagnostic::error(
                 codes::BAD_INCLUDED_CONTENT,
                 head_span,
-                msg!("E0603-directive", head = head),
+                msg,
             ));
             return;
         }
@@ -175,6 +202,13 @@ impl LineReader {
                 &mut self.samples,
                 &mut self.diags,
             );
+            return;
+        }
+        if head == "lyrics" {
+            // 歌詞は本文の途中にも書ける（旋律の近くに置けるように）
+            if let Some(l) = lyrics_directive(chars, head_end, head_span, &mut self.diags) {
+                self.lyrics.push(l);
+            }
             return;
         }
         if head == "wavetable" {
@@ -212,14 +246,17 @@ impl LineReader {
         directive(chars, start, line, &mut st);
     }
 
-    /// `$名前 = …` の行。`=` がなくマクロの定義でなければ `false`（読んでいない）。
+    /// `$名前 = …`・`$名前(仮引数, …) = …` の行。`=` がなくマクロの定義でなければ `false`（読んでいない）。
     fn macro_line(&mut self, chars: &[char], start: usize, line: u32) -> bool {
         let mut j = start + 1;
         while j < chars.len() && is_name_char(chars[j]) {
             j += 1;
         }
         let name: String = chars[start + 1..j].iter().collect();
-        let mut k = j;
+        let Some(head_end) = macro_head_end(chars, j) else {
+            return false;
+        };
+        let mut k = head_end;
         while k < chars.len() && chars[k].is_whitespace() {
             k += 1;
         }
@@ -244,9 +281,57 @@ impl LineReader {
             &mut toks,
             &mut self.diags,
         );
-        self.macro_toks.push((name, name_span, toks));
+        let params = (head_end > j).then(|| self.params(&name, &chars[j..head_end], j, line));
+        self.macro_lines.push(MacroLine {
+            name,
+            span: name_span,
+            params,
+            toks,
+        });
         self.body_started = true;
         true
+    }
+
+    /// 定義の `(x, y)`（`head`。行の `at` 文字目から）を読む。誤りは E0237 を 1 つだけ出し、読めた仮引数を返す。
+    fn params(&mut self, name: &str, head: &[char], at: usize, line: u32) -> Params {
+        let whole = Span::new(line, at as u32 + 1, head.len() as u32);
+        let inner = &head[1..head.len() - usize::from(head.ends_with(&[')']))];
+        let mut list: Vec<MacroParam> = Vec::new();
+        let mut error =
+            (!head.ends_with(&[')'])).then(|| (whole, msg!("E0237-def-unclosed", name = name)));
+        if error.is_none() && inner.iter().all(|c| c.is_whitespace()) {
+            error = Some((whole, msg!("E0237-def-empty", name = name)));
+        }
+        let mut from = at + 1;
+        for part in inner.split(|&c| c == ',') {
+            if error.is_some() {
+                break;
+            }
+            let lead = part.iter().take_while(|c| c.is_whitespace()).count();
+            let text: String = part.iter().collect();
+            let word = text.trim();
+            let len = word.chars().count();
+            let span = Span::new(line, (from + lead) as u32 + 1, len.max(1) as u32);
+            from += part.len() + 1;
+            if word.is_empty() || !word.chars().all(is_name_char) {
+                error = Some((span, msg!("E0237-def-name", name = name, param = word)));
+            } else if list.iter().any(|p| p.name == word) {
+                error = Some((span, msg!("E0237-def-twice", name = name, param = word)));
+            } else if list.len() == MAX_PARAMS {
+                error = Some((
+                    whole,
+                    msg!("E0237-def-too-many", name = name, max = MAX_PARAMS),
+                ));
+            } else {
+                list.push(MacroParam::new(word, span));
+            }
+        }
+        let broken = error.is_some();
+        if let Some((span, message)) = error {
+            self.diags
+                .push(Diagnostic::error(codes::BAD_MACRO_ARGS, span, message));
+        }
+        Params { list, broken }
     }
 
     /// `@コマンド` で始まる行（`@shot`・`@vib`・`@detune`・`@arp` の定義）。
@@ -300,7 +385,7 @@ impl LineReader {
         let diags = &mut self.diags;
         if word == "duty" {
             // 音色のエンベロープ `@duty 名前 = 値 …`（段の書き方は音量エンベロープと同じ）
-            if let Some(def) = envelope_def(chars, start, name_at, line, diags) {
+            if let Some(def) = duty_def(chars, start, name_at, line, diags) {
                 if let Some(prev) = self.defs.duties.iter().find(|e| e.name == def.name) {
                     diags.push(dup_effect("@duty", &def.name, def.span, prev.span.line));
                 } else {
@@ -516,7 +601,7 @@ impl LineReader {
     }
 
     /// 全部の行を読んだあと、集めた字句を構文解析して構文木にする（ショット → マクロ → トラックの順）。
-    pub(super) fn finish(self) -> (Ast, Vec<Diagnostic>) {
+    pub(super) fn finish(self) -> (Ast, Calls, Vec<Diagnostic>) {
         let LineReader {
             dialect,
             synths,
@@ -525,16 +610,23 @@ impl LineReader {
             meter,
             swing,
             buses,
-            samples,
+            mut samples,
             wavetables,
-            defs,
+            lyrics,
+            mut defs,
             track_toks,
-            macro_toks,
+            macro_lines,
             shot_toks,
             layer_toks,
             mut diags,
             ..
         } = self;
+        // 読み込んだものの組み込みの録音を先に並べ、同じスロット・同じ渡し先を本文（このファイル）で
+        // 書いていればそちらを使う。音色集の録音を、曲が自分の録音で差し替えられるようにするため
+        defs.samples
+            .retain(|d| !samples.iter().any(|s| s.slot == d.slot && s.on == d.on));
+        defs.samples.append(&mut samples);
+        let samples = defs.samples;
         let mut ast = Ast {
             dialect: dialect.name.to_string(),
             synths,
@@ -556,10 +648,46 @@ impl LineReader {
             layers: defs.layers,
             samples,
             wavetables,
+            lyrics,
             ..Ast::default()
         };
+        let mut calls = defs.calls;
+        calls.begin_file();
+        // 引数つきマクロは、呼び出しを読む前に全部の定義をそろえる（使う行より後に定義してもよい）。
+        // ふつうのマクロの本文は、その中の呼び出しも読めるように後で解析する
+        let mut bodies: Vec<(Option<usize>, Vec<Tok>)> = Vec::new();
+        for def in macro_lines {
+            let duplicate = ast.macros.iter().any(|m| m.name == def.name);
+            if duplicate {
+                diags.push(Diagnostic::error(
+                    codes::DUPLICATE_MACRO,
+                    def.span,
+                    msg!("E0403-duplicate", name = def.name),
+                ));
+            }
+            let params = match def.params {
+                None => {
+                    bodies.push(((!duplicate).then_some(ast.macros.len()), def.toks));
+                    Vec::new()
+                }
+                Some(p) => {
+                    if !duplicate {
+                        calls.define(&def.name, &p.list, p.broken, def.toks, dialect, &mut diags);
+                    }
+                    p.list
+                }
+            };
+            if !duplicate {
+                ast.macros.push(MacroDef {
+                    name: def.name,
+                    params,
+                    nodes: Vec::new(),
+                    span: def.span,
+                });
+            }
+        }
         for (name, duck, synth, synth_span, span, toks) in shot_toks {
-            let nodes = Parser::new(&toks, &dialect, &mut diags).parse_all();
+            let nodes = Parser::new(&toks, &dialect, &mut diags, &mut calls).parse_all();
             if let Some(prev) = ast.shots.iter().find(|s| s.name == name) {
                 diags.push(Diagnostic::error(
                     codes::DUPLICATE_SHOT,
@@ -578,7 +706,7 @@ impl LineReader {
             });
         }
         for (name, span, toks) in layer_toks {
-            let nodes = Parser::new(&toks, &dialect, &mut diags).parse_all();
+            let nodes = Parser::new(&toks, &dialect, &mut diags, &mut calls).parse_all();
             if let Some(prev) = ast.layers.iter().find(|l| l.name == name) {
                 diags.push(Diagnostic::error(
                     codes::DUPLICATE_LAYER,
@@ -589,20 +717,14 @@ impl LineReader {
             }
             ast.layers.push(LayerDef { name, nodes, span });
         }
-        for (name, span, toks) in macro_toks {
-            let nodes = Parser::new(&toks, &dialect, &mut diags).parse_all();
-            if ast.macros.iter().any(|m| m.name == name) {
-                diags.push(Diagnostic::error(
-                    codes::DUPLICATE_MACRO,
-                    span,
-                    msg!("E0403-duplicate", name = name),
-                ));
-                continue;
+        for (index, toks) in bodies {
+            let nodes = Parser::new(&toks, &dialect, &mut diags, &mut calls).parse_all();
+            if let Some(i) = index {
+                ast.macros[i].nodes = nodes;
             }
-            ast.macros.push(MacroDef { name, nodes, span });
         }
         for (name, span, toks) in track_toks {
-            let nodes = Parser::new(&toks, &dialect, &mut diags).parse_all();
+            let nodes = Parser::new(&toks, &dialect, &mut diags, &mut calls).parse_all();
             ast.tracks.push(Track {
                 name: name.to_string(),
                 nodes,
@@ -610,6 +732,32 @@ impl LineReader {
             });
         }
         diags.sort_by_key(|d| (d.span.source, d.span.line, d.span.col));
-        (ast, diags)
+        (ast, calls, diags)
     }
+}
+
+/// `$名前`（`j` はその直後）の後ろの `(仮引数, …)` の終わり。`(` がなければ `j`。`(` があっても引数つき
+/// マクロの定義に見えなければ `None`（トラック名を書き忘れた `$riff(e)d4` など）。`)` を書き忘れた
+/// 定義 `$f(x = …` は、`=` の手前まで。
+fn macro_head_end(chars: &[char], j: usize) -> Option<usize> {
+    if chars.get(j) != Some(&'(') {
+        return Some(j);
+    }
+    let end = j + chars[j..].iter().position(|&c| c == ')' || c == '=')?;
+    if chars[end] == ')' {
+        return Some(end + 1);
+    }
+    let names = chars[j + 1..end]
+        .iter()
+        .all(|&c| is_name_char(c) || c == ',' || c.is_whitespace());
+    let trimmed = chars[..end].iter().rposition(|c| !c.is_whitespace())?;
+    names.then_some(trimmed + 1)
+}
+
+/// `#sample` の行のパス（`"…"` の中）が `@` で始まる組み込みの録音か。読み込まれる側に書けるのはこれだけ
+/// （ファイルのパスは読み込む側のフォルダーからの相対になり、どのファイルの録音か分かりにくいため）。
+fn builtin_sample_path(chars: &[char], head_end: usize) -> bool {
+    let rest: String = chars[head_end.min(chars.len())..].iter().collect();
+    rest.split_once('"')
+        .is_some_and(|(_, path)| path.starts_with('@'))
 }

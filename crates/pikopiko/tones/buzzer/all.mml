@@ -1,3 +1,4 @@
 ; buzzer の音色集をまとめて読む（#include "@buzzer/all"）
 #include "@buzzer/lead"
 #include "@buzzer/bass"
+#include "@buzzer/fx"

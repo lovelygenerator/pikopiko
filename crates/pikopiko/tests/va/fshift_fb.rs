@@ -2,13 +2,7 @@
 //! 成分（ずれが 2 回分）が出て、発散しない。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::render;
 
 const BASE: &str = "#synth va\nA t120 @1 %attack=0 %release=1 %fshift=150 %fshift_mix=100";
 

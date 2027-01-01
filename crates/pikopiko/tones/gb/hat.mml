@@ -1,0 +1,7 @@
+; DMG の音色集：ハイハット（#include "@gb/hat"）。トラック D のノイズ。ノイズの種類と速さも決める
+@env gb_hat = 12 8 5 3 1 0
+$gb_hat = @0 %noise_width=0 %noise_shift=1 %noise_div=1 @env gb_hat @vib off @arp off @detune off
+@env gb_open_hat = 12 10 9 8 7:2 6:2 5:3 4:3 3:4 2:4 1:5 0
+$gb_open_hat = @0 %noise_width=0 %noise_shift=1 %noise_div=1 @env gb_open_hat @vib off @arp off @detune off
+@env gb_tick_hat = 13 3 0
+$gb_tick_hat = @0 %noise_width=1 %noise_shift=2 %noise_div=1 @env gb_tick_hat @vib off @arp off @detune off

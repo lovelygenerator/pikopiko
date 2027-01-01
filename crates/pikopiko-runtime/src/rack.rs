@@ -131,6 +131,8 @@ impl<B: AsMut<[[f32; 2]]>> Delay<B> {
     }
 }
 
+/// Bundles up to four synths into one [`Synth`], with a per-track mapping and latency alignment.
+///
 /// 複数の音源を 1 つの [`Synth`] として扱う束。モジュールの説明（[`crate::rack`]）を参照。
 ///
 /// 作り方：[`Rack::new`] → [`Rack::push`] で音源を足す → [`Rack::route`] でトラックを曲の順に 1 本ずつ

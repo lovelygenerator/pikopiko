@@ -1,6 +1,7 @@
 //! # pikopiko
 //!
-//! MMLテキストを解析してチップチューンを鳴らす pure Rust ライブラリ。
+//! MMLテキストを読み込んで、ゲームの中で鳴らす pure Rust のシンセライブラリ。
+//! チップチューンの内蔵音源に加えて、レトロゲーム以外にも使える拡張音源を機能で足せる。
 //! コアはオーディオ出力やスレッドを知らない。音を出すには、利用側で
 //! [`Player::render`] をオーディオコールバックから呼ぶ。
 //!
@@ -26,8 +27,10 @@
 //!   [`docs/en/guide/`](https://github.com/lovelygenerator/pikopiko/blob/main/docs/en/guide/README.md).
 //! - Diagnostics, synth descriptions and the CLI / MCP messages are available in English and
 //!   Japanese (see [`lang`]).
-//! - The documentation comments of the public API below are written in Japanese. The user guide
-//!   and the grammar specification are the English entry points.
+//! - The documentation comments of the public API below are written in Japanese. The modules and
+//!   the main items ([`compile`], [`Player`], [`Song`], [`SynthSpec`], the mixer and so on) start
+//!   with an English summary; the user guide and the grammar specification are the English entry
+//!   points.
 
 #![forbid(unsafe_code)]
 // docs.rs では、機能が要る項目に「必要な機能」を表示する
@@ -47,7 +50,7 @@ pub mod report;
 pub mod synth;
 
 /// トラックのミキサー（音源によらないエフェクト・混ぜる部品）。使う音源（`va`・`sfx`・`sfx-hd`）の機能で組み込む。
-#[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd", feature = "mixer"))]
+#[cfg(any(track_mixer, feature = "mixer"))]
 pub mod mixer;
 /// 出力デバイス（cpal）へミキサーの音を出す（`output` 機能）。
 #[cfg(feature = "output")]
@@ -77,7 +80,8 @@ pub use compiler::ast::Ast;
 pub use compiler::diagnostic::{Diagnostic, Severity, Span};
 pub use compiler::dialect::Dialect;
 pub use compiler::song::{
-    ChordKeys, Event, EventKind, Marker, Meter, Song, SongMeta, SongOut, MAX_OUTS, NO_SYNTH,
+    ChordKeys, Event, EventKind, Marker, Meter, Song, SongMeta, SongOut, MAX_OUTS, MIX_TRACK,
+    NO_SYNTH,
 };
 pub use player::voice::{SynthVoice, Voice};
 pub use player::{
@@ -86,8 +90,8 @@ pub use player::{
     MAX_REGISTERED_SFX, NOTICE_CAPACITY,
 };
 pub use report::info::{
-    describe, describe_with, key_name, secs_to_ticks, ticks_to_secs, KeyInfo, MarkerInfo, SongInfo,
-    TrackInfo,
+    describe, describe_with, key_name, secs_to_ticks, ticks_to_secs, ChordInfo, EnergyInfo,
+    KeyInfo, MarkerInfo, SongInfo, TrackInfo,
 };
 pub use synth::{Synth, SynthConfig, SynthSpec};
 
@@ -129,6 +133,8 @@ pub const MAX_LENGTH_NUMBER: u32 = NOTATION_WHOLE;
 /// tick で書く音長（`c%120`）の最大（表記上の tick。全音符 255 個分）。
 pub const MAX_TICK_LENGTH: u32 = NOTATION_WHOLE * 255;
 
+/// Settings for compiling: the available synths, how `#include` files are read, the dialect and so on. Start from `Default::default()` and chain `with_…`.
+///
 /// 解析と展開の設定。
 ///
 /// フィールドは増えることがあるので、作るときは `..Default::default()` で残りを埋める。
@@ -138,6 +144,11 @@ pub struct CompileOptions<'a> {
     /// 既定の方言。曲の先頭に `#dialect` があればそちらを使う。
     pub dialect: Dialect,
     /// `#synth` で選べる音源。独自の音源を足すときは、内蔵の [`synth::BUILTIN`] と合わせて渡す。
+    ///
+    /// 使う側（ゲームなど）が使える音源を絞るときにも使う（一覧にない音源の `#synth` は E0501）。
+    /// `#synth` を書かない曲の音源は、一覧に `basic` があれば `basic`、なければ**一覧の先頭**
+    /// （`fm4` を先頭にした一覧なら、`#synth` のない曲は `fm4` で鳴る）。空の一覧なら `basic`。
+    /// 再生するときは、同じ一覧を [`synth::player_with`] に渡す（[`synth::player`] は [`synth::all`] から探す）。
     pub synths: &'a [&'a SynthSpec],
     /// `#include "パス"` の読み込みの口（[`include::Files`]、[`include::Sources`] など）。
     /// `None`（既定）なら `#include` は E0601。
@@ -190,11 +201,15 @@ pub fn parse_with_options(src: &str, opts: &CompileOptions<'_>) -> (Ast, Vec<Dia
     parser::parse_root(src, &opts.dialect, opts.prelude, opts.include, opts.synths)
 }
 
+/// Compiles MML text and returns the song (`None` on errors) together with all diagnostics, warnings included.
+///
 /// 解析と展開をまとめて行う。エラーがあれば `None`。警告は診断に含まれる。
 pub fn compile_with_diagnostics(src: &str) -> (Option<Song>, Vec<Diagnostic>) {
     compile_with(src, &CompileOptions::default())
 }
 
+/// Compiles MML text with the given [`CompileOptions`] (synths, includes, dialect). Returns the song (`None` on errors) and all diagnostics.
+///
 /// 設定を指定して解析と展開を行う。
 pub fn compile_with(src: &str, opts: &CompileOptions<'_>) -> (Option<Song>, Vec<Diagnostic>) {
     let (_, song, diags) = compile_parts(src, opts);
@@ -219,6 +234,8 @@ pub(crate) fn compile_parts(
     (ast, song, diags)
 }
 
+/// Compiles MML text into a playable [`Song`]. If there is any error, returns every diagnostic (warnings included).
+///
 /// 解析と展開をまとめて行う。エラーが1つでもあれば、すべての診断（警告を含む）を返す。
 pub fn compile(src: &str) -> Result<Song, Vec<Diagnostic>> {
     match compile_with_diagnostics(src) {

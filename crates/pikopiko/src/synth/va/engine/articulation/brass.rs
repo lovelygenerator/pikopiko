@@ -388,6 +388,37 @@ impl VaSynth {
     }
 }
 
+/// 金管の奏法のトラックの状態（単音・パラフォニックの和音。ポリフォニックは吹く強さを音ごとに持つ）。
+///
+/// 何のためにあるか：金管の奏法だけが使う状態を `Channel` の中で 1 つにまとめる。どの奏法も既定値では
+/// 計算を省くので、金管を使わない曲では読み書きしない。
+#[derive(Clone)]
+pub(in crate::synth::va::engine) struct BrassPlay {
+    /// 吹く強さの追従と離してからの秒数（ブラッシー・フォール・ドゥイット）。
+    pub(in crate::synth::va::engine) blow: BrassState,
+    /// ミュートのフィルター（6 つ、約 0.2KB）。`Channel` をスタックで大きくしないようヒープに置く
+    /// （作るときだけ確保し、`render` では確保しない）。
+    pub(in crate::synth::va::engine) mute: Box<MuteFilters>,
+    /// フラッター・グロウル。
+    pub(in crate::synth::va::engine) flutter: Flutter,
+    /// ブラッシーのパラメータ（[`BrassParams::read`]。`brass` が 0 なら `None`）。
+    ///
+    /// 1 サンプルごとに読み直さないよう、パラメータを書くたびに `Channel::refresh_extras` で決め直す
+    /// （パラメータを書き換える道はそこだけ）。値は読み直したときと同じ。
+    pub(in crate::synth::va::engine) params: Option<BrassParams>,
+}
+
+impl BrassPlay {
+    pub(in crate::synth::va::engine) fn new() -> Self {
+        BrassPlay {
+            blow: BrassState::NEW,
+            mute: Box::default(),
+            flutter: Flutter::default(),
+            params: None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -422,36 +453,5 @@ mod tests {
         };
         let (half, full) = (settle(0.5), settle(1.0));
         assert!(full > half * 4.0, "{half} {full}");
-    }
-}
-
-/// 金管の奏法のトラックの状態（単音・パラフォニックの和音。ポリフォニックは吹く強さを音ごとに持つ）。
-///
-/// 何のためにあるか：金管の奏法だけが使う状態を `Channel` の中で 1 つにまとめる。どの奏法も既定値では
-/// 計算を省くので、金管を使わない曲では読み書きしない。
-#[derive(Clone)]
-pub(in crate::synth::va::engine) struct BrassPlay {
-    /// 吹く強さの追従と離してからの秒数（ブラッシー・フォール・ドゥイット）。
-    pub(in crate::synth::va::engine) blow: BrassState,
-    /// ミュートのフィルター（6 つ、約 0.2KB）。`Channel` をスタックで大きくしないようヒープに置く
-    /// （作るときだけ確保し、`render` では確保しない）。
-    pub(in crate::synth::va::engine) mute: Box<MuteFilters>,
-    /// フラッター・グロウル。
-    pub(in crate::synth::va::engine) flutter: Flutter,
-    /// ブラッシーのパラメータ（[`BrassParams::read`]。`brass` が 0 なら `None`）。
-    ///
-    /// 1 サンプルごとに読み直さないよう、パラメータを書くたびに `Channel::refresh_extras` で決め直す
-    /// （パラメータを書き換える道はそこだけ）。値は読み直したときと同じ。
-    pub(in crate::synth::va::engine) params: Option<BrassParams>,
-}
-
-impl BrassPlay {
-    pub(in crate::synth::va::engine) fn new() -> Self {
-        BrassPlay {
-            blow: BrassState::NEW,
-            mute: Box::default(),
-            flutter: Flutter::default(),
-            params: None,
-        }
     }
 }

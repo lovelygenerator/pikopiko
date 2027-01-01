@@ -85,6 +85,8 @@ fn inharmonicity_b(inh: f32) -> f32 {
 const MUTE_T60: f32 = 0.12;
 const MUTE_DAMP: f32 = 5.0;
 const MUTE_SOFTEN: f32 = 0.5;
+/// `vel_tone` が 100 のとき、一番弱い音で弾く硬さを下げる量（`str_hard` の目盛り）。残りはフィルターで閉じる。
+const STR_SOFTEN: f32 = 60.0;
 
 /// ハーモニクス（`nharm`）：弦に触れておく時間（秒。少なくとも 4 周期）。触れている間は、触れた位置で
 /// 節にならない倍音がループの中で消え、指を離した後は残った倍音が鳴り続ける。
@@ -106,6 +108,8 @@ const FB_LEVEL: f32 = 0.06;
 
 /// 飽和の片寄り（`tanh(x + b) − tanh(b)`。0 で対称）。
 const FB_BIAS: f32 = 0.4;
+/// `m::tanh(FB_BIAS)` の値（毎サンプル求め直さないため。同じビット列であることをテストが見張る）。
+const TANH_FB_BIAS: f32 = 0.379_948_97;
 
 /// 戻す量のゆらぎ（弾き手とアンプの距離がわずかに変わる）：深さ（戻す量の ±割合）、行き先を変える
 /// 間隔（秒。この間で乱数で決める）、なめらかにする時定数（秒。2 段）。およそ毎秒 0.5〜3 回の
@@ -253,6 +257,8 @@ impl ReadsParams for StringBank {
         id16(param::STR_POS),
         id16(param::STR_EXC),
         id16(param::STR_VEL),
+        id16(param::VEL_TONE),
+        id16(param::TONE_LEN),
         id16(param::STR_INH),
         id16(param::STR_BEAT),
         id16(param::STR_KEY),
@@ -350,12 +356,13 @@ impl StringBank {
         // ブリッジミュートは手のひらで弦に触れるので、弾く音も丸くなる
         let mute = mute_amount(pv, p.vel);
         let hard = (pv.raw(param::STR_HARD).min(100) as f32
-            - pv.raw(param::STR_VEL).min(100) as f32 * (1.0 - vel))
-            .max(0.0)
+            - pv.raw(param::STR_VEL).min(100) as f32 * (1.0 - vel)
+            - STR_SOFTEN * softness(pv.raw(param::VEL_TONE), vel))
+        .max(0.0)
             / 100.0
             * (1.0 - MUTE_SOFTEN * mute);
         // 弾く位置（駒からの距離。弦の長さに対する割合）
-        let beta = 0.02 + pv.raw(param::STR_POS).min(100) as f32 / 100.0 * 0.48;
+        let beta = 0.02 + pv.unit(param::STR_POS) * 0.48;
         let d = ((beta * n as f32).round() as usize).clamp(1, n / 2);
         let e = &mut s.exc[..n];
         match pv.raw(param::STR_EXC) {
@@ -364,6 +371,7 @@ impl StringBank {
                 finger(e, d);
                 lowpass(e, hard, sr);
                 remove_dc(e);
+                start_at_zero(e);
             }
             EXC_HAMMER => {
                 // ハンマー：短い山（硬いほど・強いほど細い）。弾く位置のくし形を掛ける
@@ -382,6 +390,7 @@ impl StringBank {
                     *v -= mean;
                 }
                 comb(e, d, shaped(seed, hard, sr).skip(n - d).map(|x| x - mean));
+                start_at_zero(e);
             }
         }
         let peak = e.iter().fold(0.0f32, |a, v| a.max(v.abs()));
@@ -401,7 +410,7 @@ impl StringBank {
         // 遅延線に収まらない低い音（1 周期が遅延線の半分を超える）では触れない
         let harm = pv.raw(param::NHARM).min(3);
         s.touch_n = harm + 1;
-        s.touch_mix = pv.raw(param::NHARM_MIX).min(100) as f32 / 100.0;
+        s.touch_mix = pv.unit(param::NHARM_MIX);
         s.touch_left = if harm > 0 && 2.0 * period < max {
             (TOUCH_SECS * sr).max(4.0 * period) as u32
         } else {
@@ -495,7 +504,7 @@ impl StringBank {
             // 飽和は少し片寄らせる（真空管のアンプのように偶数の倍音も出る。対称な飽和では奇数の倍音
             // しか出ず、細い音になる）
             let x = band / FB_LEVEL;
-            let sat = m::tanh(x + FB_BIAS) - m::tanh(FB_BIAS);
+            let sat = m::tanh(x + FB_BIAS) - TANH_FB_BIAS;
             e + g * FB_LEVEL * sat
         } else {
             e
@@ -540,12 +549,30 @@ fn shaped(seed: u32, hard: f32, sr: f32) -> impl Iterator<Item = f32> {
 }
 
 /// 励振の形を、硬さの 1 次のローパスに通す。
+///
+/// 形はループの中で巡るので、ローパスも巡らせる（1 周目で末尾の状態を求め、2 周目をその続きから始める）。
+/// 0 から始めると形の末尾と頭がつながらず、柔らかく弾く設定でも 1 周期ごとに鋭い段差が残る。
 fn lowpass(e: &mut [f32], hard: f32, sr: f32) {
     let k = hard_coef(hard, sr);
-    let mut y = 0.0;
+    let mut y = e.iter().fold(0.0, |y, v| y + (*v - y) * k);
     for v in e.iter_mut() {
         y += (*v - y) * k;
         *v = y;
+    }
+}
+
+/// 巡る形を回して、0 をまたぐ所（いちばんゆるやかにまたぐ所）から始める。
+///
+/// 直流を除いた形の頭は 0 でないので、そのまま足すと、止まっている弦が 1 サンプルで跳び、硬さと関係のない
+/// 「プチッ」という音になる。ループの中では形が巡るので、始める所を変えても音色（倍音の大きさ）は変わらない。
+fn start_at_zero(e: &mut [f32]) {
+    let n = e.len();
+    let step = |i: usize| (e[i] - e[(i + n - 1) % n]).abs();
+    let start = (0..n)
+        .filter(|&i| (e[(i + n - 1) % n] < 0.0) != (e[i] < 0.0))
+        .min_by(|&a, &b| step(a).total_cmp(&step(b)));
+    if let Some(i) = start {
+        e.rotate_left(i);
     }
 }
 
@@ -599,7 +626,7 @@ fn hammer(e: &mut [f32], hard: f32, sr: f32) {
 
 /// 低域が 60dB 下がる時間（秒）。`str_decay` 0〜255 を 0.1 秒〜約 25 秒に（32 ごとに 2 倍）。
 pub(in crate::synth::va::engine) fn decay_secs(pv: ParamView<'_>) -> f32 {
-    0.1 * m::exp2(pv.raw(param::STR_DECAY).min(255) as f32 / 32.0)
+    0.1 * m::exp2(pv.raw(param::STR_DECAY).min(255) as f32 / 32.0) * tone_len(pv)
 }
 
 /// 高域（[`DAMP_REF_HZ`]）が 60dB 下がる時間の、低域に対する割合。`str_damp` 100 で 1（同じ速さ）、
@@ -693,7 +720,7 @@ fn coefs(st: &mut Plane, freq: f32, damping: Damping, pv: ParamView<'_>, sr: f32
     }
     if !gate {
         // ダンパー：音量の余韻（`release` × 10ms の時定数の 4 分の 1）と同じ時間で 60dB 下がる
-        let damper = (pv.raw(param::RELEASE) as f32 * 0.01 / 4.0 * 6.9).max(0.005);
+        let damper = (pv.raw(param::RELEASE) as f32 * 0.01 / 4.0 * 6.9 * tone_len(pv)).max(0.005);
         t_lo = t_lo.min(damper);
         t_hi = t_hi.min(damper);
     }
@@ -738,7 +765,7 @@ fn coefs(st: &mut Plane, freq: f32, damping: Damping, pv: ParamView<'_>, sr: f32
         0.0
     };
     // 音の周波数での損失フィルターの遅れ（位相の遅れ ÷ 角周波数）
-    let loss_delay = m::atan2(-a * m::sin(w0), 1.0 + a * m::cos(w0)) / w0;
+    let loss_delay = bore::lowpass_delay(-a, w0);
     let total = (period - loss_delay - disp_delay).clamp(2.5, max);
     let nint = ((total - 0.5) as usize).max(1);
     let d = total - nint as f32;

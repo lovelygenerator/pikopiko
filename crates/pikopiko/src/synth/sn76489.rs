@@ -10,11 +10,10 @@
 pub use pikopiko_runtime::synth::sn76489::{Sn76489Config, Sn76489Synth, DEFAULT_CLOCK_HZ};
 
 use super::{
-    hz_to_key, OptionInfo, OptionKind, ParamInfo, Scope, SynthConfig, SynthSpec, ToneInfo,
+    pitched_key_range, OptionInfo, OptionKind, ParamInfo, Scope, SynthConfig, SynthSpec, ToneInfo,
 };
 
 /// このモジュールの文の表（`locales/` の機能の部分。音源の説明）。機能を入れたときだけ入る。
-#[allow(dead_code)]
 pub(crate) mod text_table {
     use crate::text::{Catalog, Seg};
     include!(concat!(env!("OUT_DIR"), "/text-sn76489.rs"));
@@ -61,11 +60,8 @@ const OPTIONS: &[OptionInfo] = &[OptionInfo {
 }];
 
 fn key_range(cfg: &SynthConfig) -> (u8, u8) {
-    let clock = cfg.get_u32("clock").unwrap_or(DEFAULT_CLOCK_HZ) as f64;
-    // 分周値は 10 ビット（1〜1023）
-    let lo = hz_to_key(clock / (32.0 * 1023.0)).ceil().clamp(0.0, 127.0) as u8;
-    let hi = hz_to_key(clock / 32.0).floor().clamp(0.0, 127.0) as u8;
-    (lo, hi)
+    // 音域の判定は音源の実体にだけ書く（クロックと分周から、レジスタの値に収まる高さ）
+    pitched_key_range(&Sn76489Synth::new(sn76489_config(cfg), 48_000, 4), 4)
 }
 
 pub const SN76489: SynthSpec = SynthSpec {
@@ -74,7 +70,7 @@ pub const SN76489: SynthSpec = SynthSpec {
     aliases: &["sn76496", "psg"],
     max_tracks: 4,
     polyphony: 1,
-    tones: &[ToneInfo { id: 0 }],
+    tones: &[ToneInfo::new(0)],
     default_tone: 0,
     unpitched_tones: &[],
     duty_tones: false,
@@ -84,7 +80,7 @@ pub const SN76489: SynthSpec = SynthSpec {
     options: OPTIONS,
     presets: &[],
     knobs: &[],
-    tone_files: &[],
+    tone_files: super::tones::chip::SN76489_FILES,
     check_sample: None,
     check_wavetable: None,
     key_range,

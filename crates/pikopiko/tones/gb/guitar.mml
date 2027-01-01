@@ -1,0 +1,9 @@
+; DMG の音色集：ギター（#include "@gb/guitar"）。トラック A・B のパルス。o3 前後のリフで使う
+@env gb_guitar = 15 14 * 13 / 10:3 7:4 4:6 2:8 1:8
+@vib gb_guitar = 30 55 15
+$gb_guitar = @2 @env gb_guitar @vib gb_guitar @arp off @detune off
+@env gb_power_guitar = 15 * 14 / 10:3 6:4 3:6 1:8
+@arp gb_power_guitar = * 0 7 12
+$gb_power_guitar = @1 @env gb_power_guitar @vib off @arp gb_power_guitar @detune off
+@env gb_mute_guitar = 15 11 8 6 4 3 2 1 0
+$gb_mute_guitar = @0 @env gb_mute_guitar @vib off @arp off @detune off

@@ -41,8 +41,9 @@ enum BusValue {
 
 /// 確かめ終えたバスの定義（音源のパラメータの番号に直したもの）。
 pub(super) struct BusPlan {
-    /// 音源の `bus` のパラメータの番号。
-    bus_id: u16,
+    /// トラックから送る `bus` のパラメータの番号（音源ごと。範囲つきの曲では音源によって番号が違う。
+    /// `%bus=名前` の値は [`BUS_REF`] 以上なので、ほかのパラメータの値とは取り違えない）。
+    pub(super) send_ids: Vec<u16>,
     /// 送る向きに並べたバスの定義の添字（送り先が後ろ）。
     order: Vec<usize>,
     /// バスごとの値（音源のパラメータの番号と値）。
@@ -242,7 +243,7 @@ pub(super) fn plan(
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by_key(|&k| (std::cmp::Reverse(depth[k]), k));
     Some(BusPlan {
-        bus_id: bus_id as u16,
+        send_ids: vec![bus_id as u16],
         order,
         params,
     })
@@ -308,7 +309,7 @@ impl BusPlan {
         let mut used = vec![false; self.params.len()];
         for e in events {
             if let EventKind::Param { id, value } = e.kind {
-                if id == self.bus_id && value >= BUS_REF {
+                if self.send_ids.contains(&id) && value >= BUS_REF {
                     if let Some(u) = used.get_mut((value - BUS_REF) as usize) {
                         *u = true;
                     }
@@ -331,24 +332,30 @@ impl BusPlan {
 }
 
 /// 使うバスの数を足してもトラックのミキサーが送れる数に収まるかを確かめる（`tracks` は層を含む今のトラックの数）。
+/// 範囲つきの曲（`ranged`）は曲全体のミキサーで送るので、上限は送れるトラックの数（音源のチャンネルの数によらない）。
 pub(super) fn check_room(
     plan: &BusPlan,
     used: &[bool],
     tracks: usize,
     spec: &SynthSpec,
+    ranged: bool,
     span: Span,
     diags: &mut Vec<Diagnostic>,
 ) {
     let buses = used.iter().filter(|&&u| u).count();
     // チップの音源は、バスの隠れたトラックを音源のチャンネルの数を超えて足せる（ミキサーのトラックとしてだけ使う）
-    #[cfg(any(feature = "va", feature = "sfx", feature = "sfx-hd"))]
-    let max = if crate::synth::chipmix::takes_bus_tracks(spec) {
+    #[cfg(track_mixer)]
+    let max = if ranged || crate::synth::chipmix::takes_bus_tracks(spec) {
         MAX_BUS_TRACKS
     } else {
         spec.max_tracks.min(MAX_BUS_TRACKS)
     };
-    #[cfg(not(any(feature = "va", feature = "sfx", feature = "sfx-hd")))]
-    let max = spec.max_tracks.min(MAX_BUS_TRACKS);
+    #[cfg(not(track_mixer))]
+    let max = if ranged {
+        MAX_BUS_TRACKS
+    } else {
+        spec.max_tracks.min(MAX_BUS_TRACKS)
+    };
     if buses > 0 && tracks + buses > max {
         diags.push(Diagnostic::error(
             codes::TOO_MANY_TRACKS,
@@ -403,7 +410,7 @@ pub(super) fn apply(
     let to_value = |k: usize| track_of[k].map_or(0, |t| t as u32 + 1);
     for e in events.iter_mut() {
         if let EventKind::Param { id, value } = &mut e.kind {
-            if *id == plan.bus_id && *value >= BUS_REF {
+            if plan.send_ids.contains(id) && *value >= BUS_REF {
                 *value = to_value((*value - BUS_REF) as usize);
             }
         }

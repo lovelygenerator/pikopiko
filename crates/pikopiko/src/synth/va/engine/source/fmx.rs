@@ -1,7 +1,7 @@
 //! 多オペレーターの FM（音色 `@15`、`FMX`）。2〜3 本のオペレーター（サイン波）を、アルゴリズムの表に
 //! 従ってつなぎ、整数倍でない倍音の系列や、オペレーターごとに違う減衰（高い倍音から消える金属的な余韻）を作る。
 //!
-//! `@12`（2 オペレーター、`osc.rs` の `tone::FM`）は変えない（既存の曲の音とハッシュを守る）。この音色は
+//! `@12`（2 オペレーター、`osc/melodic.rs` の `tone::FM`）は変えない（既存の曲の音とハッシュを守る）。この音色は
 //! 別の状態 [`FmxState`] を持ち、`phases`（スーパーソウと共有の 15 個の位相）は使わない。
 //!
 //! 守っていること：
@@ -284,6 +284,10 @@ fn op_param(n: usize, k: u8) -> usize {
     param::FMX_OP_BASE as usize + n * param::FMX_OP_PARAMS as usize + k as usize
 }
 
+/// `vel_tone` で下げるキャリアの、いちばん低いキャリアに対する高さの比の下限。わずかにずらして厚みを出す
+/// キャリア（`fmx3_det`）は上の部分音ではないので下げない。
+const UPPER_CARRIER: f32 = 1.5;
+
 /// 1 サンプル（左右）。`state` を進める。`dt` は鳴らす高さの 1 サンプルあたりの位相の進み。
 pub(in crate::synth::va::engine) fn fmx(
     pv: ParamView<'_>,
@@ -305,6 +309,8 @@ pub(in crate::synth::va::engine) fn fmx(
     } else {
         0.0
     };
+    // 弱い音ほど変調を浅くして柔らかくする（`vel_tone`）
+    let depth = fm_depth(pv.raw(param::VEL_TONE), md.vel);
     for n in 0..ops {
         ratio[n] = p(op_param(n, param::FMX_RATIO)) / 100.0;
         let mut level = p(op_param(n, param::FMX_LEVEL));
@@ -314,12 +320,27 @@ pub(in crate::synth::va::engine) fn fmx(
             let tau_s = (p(op_param(n, param::FMX_DECAY)) * 0.01).max(0.01);
             level += env * m::exp(-md.t / tau_s);
         }
-        index[n] = (level / 10.0 + lfo_depth).max(0.0);
+        index[n] = (level / 10.0 * depth + lfo_depth).max(0.0);
         amp[n] = level / 100.0;
         det_cents[n] = p(op_param(n, param::FMX_DET)) - 100.0;
     }
 
-    let fb_amount = p(param::FMX_FB as usize) / 100.0 * FM_FB_MAX;
+    if depth < 1.0 {
+        // 並べて鳴らすキャリア（ビブラフォン・チェレスタの上の部分音）は変調がないので、いちばん低いキャリアより
+        // 高いものの音量を同じだけ下げる
+        let carrier = |n: &usize| alg.carriers & (1 << n) != 0;
+        let low = (0..ops)
+            .filter(carrier)
+            .map(|n| ratio[n])
+            .fold(f32::MAX, f32::min);
+        for n in (0..ops).filter(carrier) {
+            if ratio[n] > low * UPPER_CARRIER {
+                amp[n] *= depth;
+            }
+        }
+    }
+
+    let fb_amount = p(param::FMX_FB as usize) / 100.0 * FM_FB_MAX * depth;
     let carriers = alg.carriers.count_ones().max(1) as f32;
     let carrier_norm = 1.0 / carriers.sqrt();
 
@@ -411,6 +432,7 @@ impl ReadsParams for Fmx {
         id8(param::FMX_OPS),
         id8(param::FMX_ALGO),
         id8(param::FMX_FB),
+        id16(param::VEL_TONE),
         id8(param::FMX_OP_BASE),
         // 名前のない番号（ブロックの先頭からのずれで読む）
         id8(param::FMX_OP_BASE) + 1,

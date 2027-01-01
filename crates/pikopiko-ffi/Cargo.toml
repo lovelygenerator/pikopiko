@@ -24,4 +24,4 @@ pikopiko-wasm = { workspace = true }
 workspace = true
 
 [dev-dependencies]
-pikopiko = { workspace = true }
+pikopiko = { workspace = true, features = ["basic", "ay", "buzzer"] }

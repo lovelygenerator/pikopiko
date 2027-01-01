@@ -1,0 +1,11 @@
+; SN76489 の音色集：リード（#include "@psg/lead"）。トラック A〜C の矩形波。o5 前後の旋律で使う。音量は曲の v で決める
+@env psg_lead = 15:2 14:2 13:4 * 12 / 10:4 8:6 6:8 4:8 2:8 1:8
+@vib psg_lead = 18 50 25
+$psg_lead = @0 @env psg_lead @vib psg_lead @arp off @detune off
+@env psg_soft_lead = 6:2 9:2 11:2 13:2 * 13 / 11:4 9:6 7:8 5:8 3:8 1:10
+@vib psg_soft_lead = 30 40 35
+@detune psg_soft_lead = * 5:4 -5:4
+$psg_soft_lead = @0 @env psg_soft_lead @vib psg_soft_lead @arp off @detune psg_soft_lead
+@env psg_echo_lead = 15 14 13 * 12 / 8:3 6:4 4:6 3:6 2:8 1:10
+@arp psg_echo_lead = * 0:6 12:1
+$psg_echo_lead = @0 @env psg_echo_lead @vib off @arp psg_echo_lead @detune off

@@ -1,0 +1,8 @@
+; fm4 の音色集：crash（#include "@fm4/crash"）。o1 で鳴らすシンバル。離した後も響く
+; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
+@fm fm4_crash = 4 7 / 31  8  0  4 15  0  0 15  0  0 / 31  8  0  4 15  4  0 12  0  0 / 31  8  0  4 15  0  0 13  3  0 / 31  8  0  4 15  4  0 14  7  0
+$fm4_crash = @fm fm4_crash @vib off @arp off @detune off
+@fm fm4_ride = 4 6 / 31 10  0  5 15 10  0 13  0  0 / 31  9  0  5 15  4  0  9  0  0 / 31 10  0  5 15 12  0 15  3  0 / 31  9  0  5 15  6  0 11  7  0
+$fm4_ride = @fm fm4_ride @vib off @arp off @detune off
+@fm fm4_splash = 4 7 / 31 12  0  6 15  0  0 15  0  0 / 31 12  0  6 15  4  0 14  0  0 / 31 12  0  6 15  0  0 12  3  0 / 31 12  0  6 15  4  0 15  7  0
+$fm4_splash = @fm fm4_splash @vib off @arp off @detune off

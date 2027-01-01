@@ -40,6 +40,7 @@ use crate::synth::{OptionInfo, ParamInfo, Scope, Synth, SynthConfig, SynthSpec, 
 // 1 トラックの音作りの部品。どれもこのモジュールの中だけで使う（公開するのは `VaSynth`・`VA`・
 // `tone`・`param`）。部品どうしは、このファイルの `use` を通して名前を共有する。
 mod articulation;
+mod block;
 mod catalog;
 mod channel;
 mod ensemble;
@@ -54,6 +55,7 @@ mod source;
 mod state;
 mod synth_impl;
 mod voice;
+use voice::{Joint, Splice};
 
 use articulation::*;
 // `MASK_WORDS` はエフェクトの開発のビルドの確かめだけが使う
@@ -149,6 +151,8 @@ pub struct VaSynth {
     /// （音源を直接作って鳴らす）では、`prepare_tone` で `@17` を知らされたときに全部のトラックへ
     /// 弦の遅延線を確保する。
     tones_known: bool,
+    /// `render_block` の作業用の置き場（`block.rs`）。
+    block: block::BlockBuf,
 }
 
 /// 録音に差し替えられるドラムの音色の数（`tone::KICK`〜`tone::KICK808` と `tone::RIM`〜`tone::RIDE`）。
@@ -198,6 +202,7 @@ impl VaSynth {
             drum_samples: Default::default(),
             samples: Default::default(),
             strip_in: vec![Default::default(); channels],
+            block: block::BlockBuf::new(channels),
             layer_in: vec![[0.0; 2]; channels],
             has_layers: false,
             imported: None,
@@ -234,7 +239,7 @@ impl VaSynth {
                 }
             }
         }
-        // 物理モデル（弦 `@17`・管 `@18`）の状態は、曲の中で選ぶトラックにだけ作る
+        // 物理モデル（弦 `@17`・管 `@18`・リード `@26`）の状態は、曲の中で選ぶトラックにだけ作る
         for (c, tones) in synth.channels.iter_mut().zip(&cfg.track_tones) {
             for &t in tones {
                 c.phys.prepare(tone_class(t), sr as f32);
@@ -311,7 +316,8 @@ impl VaSynth {
             } else {
                 c.param(param::RELEASE)
             };
-            release = release.max(t * 0.01 / 4.0 * TO_60DB);
+            let len = c.raw(param::TONE_LEN) as f32 / 100.0;
+            release = release.max(t * 0.01 / 4.0 * TO_60DB * len);
             if let Some(s) = &c.sample {
                 // 録音は最後まで鳴らす（いちばん遅く鳴らしたときの長さ）
                 release = release

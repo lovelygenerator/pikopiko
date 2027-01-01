@@ -5,7 +5,8 @@
 //!
 //! FM 6 チャンネル（トラック A〜F）、1 チャンネル 4 オペレーター、OPN 系と同じ 8 つのアルゴリズムと
 //! エンベロープ。音色は内蔵の `@0`〜`@7`（サイン波・エレクトリックピアノ・ベース・ブラス・ベル・オルガン・
-//! ストリングス・リード）。PSG は持たないので、PSG と組み合わせるときは範囲つきの `#synth` で
+//! ストリングス・リード）。オペレーターごとの SSG-EG（`%ssg1`〜`%ssg4`）と音程のずれ（`%sd1`〜`%sd4`、
+//! FM 音源の 3 チャンネル目の特殊モードの代わり）はトラックの値で書く。PSG は持たないので、PSG と組み合わせるときは範囲つきの `#synth` で
 //! `sn76489` などと並べる。
 
 pub use pikopiko_runtime::synth::fm4::{
@@ -13,11 +14,11 @@ pub use pikopiko_runtime::synth::fm4::{
 };
 
 use super::{
-    hz_to_key, OptionInfo, OptionKind, ParamInfo, Scope, SynthConfig, SynthSpec, ToneInfo,
+    numbered_tones, pitched_key_range, OptionInfo, OptionKind, ParamInfo, Scope, SynthConfig,
+    SynthSpec, ToneInfo,
 };
 
 /// このモジュールの文の表（`locales/` の機能の部分。音源の説明）。機能を入れたときだけ入る。
-#[allow(dead_code)]
 pub(crate) mod text_table {
     use crate::text::{Catalog, Seg};
     include!(concat!(env!("OUT_DIR"), "/text-fm4.rs"));
@@ -60,6 +61,63 @@ const PARAMS: &[ParamInfo] = &[
         default: 14,
         scope: Scope::Synth,
     },
+    // SSG-EG とオペレーターごとの音程のずれ（オペレーター 1〜4 の順。番号は `param::SSG1`・`SD1` から続く）
+    ParamInfo {
+        name: "ssg1",
+        min: 0,
+        max: 15,
+        default: 0,
+        scope: Scope::Track,
+    },
+    ParamInfo {
+        name: "ssg2",
+        min: 0,
+        max: 15,
+        default: 0,
+        scope: Scope::Track,
+    },
+    ParamInfo {
+        name: "ssg3",
+        min: 0,
+        max: 15,
+        default: 0,
+        scope: Scope::Track,
+    },
+    ParamInfo {
+        name: "ssg4",
+        min: 0,
+        max: 15,
+        default: 0,
+        scope: Scope::Track,
+    },
+    ParamInfo {
+        name: "sd1",
+        min: 0,
+        max: 4800,
+        default: 2400,
+        scope: Scope::Track,
+    },
+    ParamInfo {
+        name: "sd2",
+        min: 0,
+        max: 4800,
+        default: 2400,
+        scope: Scope::Track,
+    },
+    ParamInfo {
+        name: "sd3",
+        min: 0,
+        max: 4800,
+        default: 2400,
+        scope: Scope::Track,
+    },
+    ParamInfo {
+        name: "sd4",
+        min: 0,
+        max: 4800,
+        default: 2400,
+        scope: Scope::Track,
+    },
 ];
 
 const OPTIONS: &[OptionInfo] = &[OptionInfo {
@@ -71,26 +129,11 @@ const OPTIONS: &[OptionInfo] = &[OptionInfo {
     default: "8000000",
 }];
 
-const TONE_LIST: &[ToneInfo] = &[
-    ToneInfo { id: 0 },
-    ToneInfo { id: 1 },
-    ToneInfo { id: 2 },
-    ToneInfo { id: 3 },
-    ToneInfo { id: 4 },
-    ToneInfo { id: 5 },
-    ToneInfo { id: 6 },
-    ToneInfo { id: 7 },
-];
+const TONE_LIST: &[ToneInfo] = &numbered_tones::<8>();
 
 fn key_range(cfg: &SynthConfig) -> (u8, u8) {
-    let clock = cfg.get_u32("clock").unwrap_or(DEFAULT_CLOCK_HZ) as f64;
-    // F ナンバー（11 ビット）とブロック（3 ビット）で表せる高さ：周波数 = (fnum << block) × クロック ÷ 144 ÷ 2^21
-    let hz = |two_inc: f64| two_inc * clock / 144.0 / (1u64 << 21) as f64;
-    let lo = hz_to_key(hz(1.0)).ceil().clamp(0.0, 127.0) as u8;
-    let hi = hz_to_key(hz((2047u64 << 7) as f64))
-        .floor()
-        .clamp(0.0, 127.0) as u8;
-    (lo, hi)
+    // 音域の判定は音源の実体にだけ書く（クロックと分周から、レジスタの値に収まる高さ）
+    pitched_key_range(&Fm4Synth::new(fm4_config(cfg), 48_000, CHANNELS), CHANNELS)
 }
 
 pub const FM4: SynthSpec = SynthSpec {
@@ -142,7 +185,16 @@ mod tests {
     fn params_match_runtime() {
         use pikopiko_runtime::synth::fm4::param;
         let names: Vec<&str> = PARAMS.iter().map(|p| p.name).collect();
-        assert_eq!(names, ["pan", "lfo", "ams", "pms", "bits"]);
+        assert_eq!(
+            names,
+            [
+                "pan", "lfo", "ams", "pms", "bits", "ssg1", "ssg2", "ssg3", "ssg4", "sd1", "sd2",
+                "sd3", "sd4"
+            ]
+        );
+        assert_eq!(PARAMS[usize::from(param::SSG1)].name, "ssg1");
+        assert_eq!(PARAMS[usize::from(param::SD1)].name, "sd1");
+        assert_eq!(PARAMS[usize::from(param::SD1)].default, param::SD_CENTER);
         for (name, id) in [
             ("pan", param::PAN),
             ("lfo", param::LFO),

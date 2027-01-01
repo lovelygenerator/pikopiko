@@ -21,7 +21,14 @@
 use super::ToneFile;
 
 const fn file(name: &'static str, kind: Option<&'static str>, text: &'static str) -> ToneFile {
-    ToneFile { name, kind, text }
+    ToneFile {
+        name,
+        kind,
+        text,
+        track: 'A',
+        octave: 0,
+        instruments: &[],
+    }
 }
 
 /// `sfx` の音色集のファイル（一覧に出す順）。一覧はビルドのとき `build.rs` が `tones/sfx/` から作る

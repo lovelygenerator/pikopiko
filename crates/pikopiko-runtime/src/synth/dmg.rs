@@ -36,8 +36,8 @@ use super::common::{
     builtin_wave, load_wave, mix, spread, BUILTIN_WAVES, PAN_CENTER, PAN_MAX, WAVE_LEN,
 };
 use crate::kit::Blep;
-use crate::pitch::pitch_ratio;
-use crate::{key_to_hz, round_u32, DcBlocker, Synth};
+use crate::pitch::{clock_div, clock_div_fits, hz_q16, hz_to_q16, key_range_where};
+use crate::{DcBlocker, Synth};
 
 /// 既定のクロック（Hz）。
 pub const DEFAULT_CLOCK_HZ: u32 = 4_194_304;
@@ -254,13 +254,26 @@ impl DmgSynth {
         self.pans.get(ch).copied().unwrap_or(PAN_CENTER)
     }
 
-    /// 周波数（Hz）から 11 ビットの値 X を求める。パルスは 131072 ÷ (2048 − X)、波形は 65536 ÷ …。
+    /// 周波数（Hz）から 11 ビットの値 X を求める。パルスは クロック ÷ 32 ÷ (2048 − X)、波形は クロック ÷ 64 ÷ …
+    /// （既定のクロックではパルス 131072 ÷ (2048 − X)、波形 65536 ÷ …）。
     pub fn x_for(&self, ch: usize, hz: f64) -> u16 {
-        let base = if ch == WAVE_CH { 65_536.0 } else { 131_072.0 };
-        if hz <= 0.0 {
-            return 0;
+        self.x_q16(ch, hz_to_q16(hz))
+    }
+
+    /// 段を 1 周させるクロック数の 1/(2048 − X)：パルスは 4 × 8 段 = 32、波形は 2 × 32 段 = 64。
+    fn period_div(ch: usize) -> u64 {
+        if ch == WAVE_CH {
+            64
+        } else {
+            32
         }
-        let n = round_u32(base / hz).clamp(1, 2048);
+    }
+
+    /// Q16.16 の周波数（[`crate::pitch::hz_q16`]）から X を求める。`n = クロック ÷ (分周 × 周波数)`（分周はパルス 32・
+    /// 波形 64）を四捨五入して 1〜2048 に収め、`2048 − n`（周波数 0 は 0）。整数だけで計算する。
+    /// 段を進める速さ（[`Self::step_clocks`] とクロック）と同じクロックで求めるので、`clock` を変えても音の高さが合う。
+    fn x_q16(&self, ch: usize, hz_q16: u64) -> u16 {
+        let n = clock_div(self.clock, Self::period_div(ch), hz_q16).clamp(1, 2048);
         (2048 - n) as u16
     }
 
@@ -471,15 +484,10 @@ impl Synth for DmgSynth {
         if ch == NOISE_CH {
             return (0, 127);
         }
-        let base = if ch == WAVE_CH { 65_536.0 } else { 131_072.0 };
-        // X（11 ビット）に収まる音の高さ：周波数 = base ÷ n、n は 1〜2048
-        let fits = |key: u8| {
-            let n = base / key_to_hz(key);
-            (1.0..=2048.0).contains(&n)
-        };
-        let lo = (0..=127u8).find(|&k| fits(k)).unwrap_or(0);
-        let hi = (0..=127u8).rev().find(|&k| fits(k)).unwrap_or(127);
-        (lo, hi.max(lo))
+        // X（11 ビット）に収まる音の高さ：周波数 = クロック ÷ (分周 × n)、n は 1〜2048
+        let div = Self::period_div(ch);
+        let fits = |key: u8| clock_div_fits(self.clock, div, hz_q16(key, 0), 1, 2048);
+        key_range_where(fits)
     }
 
     fn set_tone(&mut self, ch: usize, tone: u8) {
@@ -542,7 +550,7 @@ impl Synth for DmgSynth {
         }
         if ch != NOISE_CH {
             self.ch[ch].key = key;
-            self.x[ch] = self.x_for(ch, key_to_hz(key) * pitch_ratio(self.ch[ch].pitch_q8));
+            self.x[ch] = self.x_q16(ch, hz_q16(key, self.ch[ch].pitch_q8));
             self.nominal[ch] = self.x[ch];
             self.ch[ch].step = 0;
             if ch == 0 {
@@ -569,7 +577,7 @@ impl Synth for DmgSynth {
         self.ch[ch].pitch_q8 = cents_q8;
         // スイープで動いた分は保つ（ビブラートが毎フレーム音の高さを書いても戻されない）
         if ch != NOISE_CH && self.ch[ch].on {
-            let x = self.x_for(ch, key_to_hz(self.ch[ch].key) * pitch_ratio(cents_q8));
+            let x = self.x_q16(ch, hz_q16(self.ch[ch].key, cents_q8));
             self.retune(ch, x);
         }
     }
@@ -600,6 +608,25 @@ mod tests {
 
     fn synth() -> DmgSynth {
         DmgSynth::new(DmgConfig::default(), 48_000, 4)
+    }
+
+    /// `clock` を変えても音の高さが合う（X は段を進めるのと同じクロックで求める）。
+    #[test]
+    fn pitch_follows_the_clock() {
+        for clock in [DEFAULT_CLOCK_HZ, DEFAULT_CLOCK_HZ * 2, 3_000_000] {
+            let mut c = DmgSynth::new(DmgConfig::default().with_clock_hz(clock), 48_000, 4);
+            for ch in [0, WAVE_CH] {
+                c.note_on(ch, 69, 15);
+                let n = 2048.0 - f64::from(c.x[ch]);
+                let div = if ch == WAVE_CH { 64.0 } else { 32.0 };
+                let hz = f64::from(clock) / (div * n);
+                // n は整数に丸めるので、ずれは 0.5 / n まで
+                assert!(
+                    (hz / 440.0 - 1.0).abs() <= 0.5 / (n - 0.5),
+                    "クロック {clock} ch {ch}: {hz}Hz"
+                );
+            }
+        }
     }
 
     /// 帯域制限（`%alias` 0、既定）は、高い音の折り返しを減らす（9 倍音の折り返しの成分で比べる）。
@@ -765,7 +792,7 @@ mod tests {
         d.set_pitch(1, 50 * 256);
         assert_eq!(
             d.x(1),
-            Some(d.x_for(1, key_to_hz(60) * pitch_ratio(50 * 256)))
+            Some(d.x_for(1, crate::pitch::hz_q16(60, 50 * 256) as f64 / 65536.0))
         );
     }
 

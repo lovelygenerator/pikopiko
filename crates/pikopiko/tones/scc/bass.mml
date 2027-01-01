@@ -1,0 +1,8 @@
+; SCC の音色集：ベース（#include "@scc/bass"）。トラック A〜E の波形メモリ。o2 前後で使う
+@env scc_bass = 15 * 14 / 8 3 0
+$scc_bass = @2 @env scc_bass @vib off @arp off @detune off
+@env scc_pluck_bass = 15 14 13 12 * 11 / 6 2 0
+@arp scc_pluck_bass = 12 0
+$scc_pluck_bass = @4 @env scc_pluck_bass @vib off @arp scc_pluck_bass @detune off
+@env scc_soft_bass = 10 13 * 15 / 8 3 0
+$scc_soft_bass = @1 @env scc_soft_bass @vib off @arp off @detune off

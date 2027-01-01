@@ -37,7 +37,7 @@ $kk = $deep_kick %rev=30 %pan=8 %gain=170
 $lt = $low_tom %rev=35 %pan=7
 $cy = $wide_crash %rev=40 %pan=8
 ; 銅鑼：低い FM のベル（整数倍でない比）を長く
-$gong = @12 %fm_ratio=141 %fm_index=45 %fm_env=60 %fm_decay=70 %decay=255 %sustain=0 %release=220 %cutoff=70 %rev=60 %pan=8 %gain=120
+$song_gong = @12 %fm_ratio=141 %fm_index=45 %fm_env=60 %fm_decay=70 %decay=255 %sustain=0 %release=220 %cutoff=70 %rev=60 %pan=8 %gain=120
 
 ; ---- 型 ----
 ; 主題（8 小節、呼ぶ側で o を決める）
@@ -170,7 +170,7 @@ N @bar 25 v13 c1 [r1]15
 N @bar 41 v14 c1 [r1]7
 N @bar 49 v0 [r1]4
 
-O $gong q8 v13 o2 d1 [r1]19
+O $song_gong q8 v13 o2 d1 [r1]19
 O @bar 21 v14 d1 [r1]19
 O @bar 41 v15 d1 [r1]10
 O @bar 52 v13 d1

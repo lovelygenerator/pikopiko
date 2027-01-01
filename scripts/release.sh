@@ -2,7 +2,7 @@
 # crates.io に出す前の準備と検査の道具。リポジトリのどこから実行してもよい。
 # この道具は手元のファイルを書き換えて検査するだけで、crates.io への登録・git の push・タグ付けはしない。
 #
-#   scripts/release.sh sync              写しを作り直す（文法仕様 crates/pikopiko/spec/ と、出す各クレートの LICENSE-*。正本は release/。MCP の resource にする取扱説明書の 2 ページ crates/pikopiko-cli/guide/ も）
+#   scripts/release.sh sync              写しを作り直す（文法仕様 crates/pikopiko/spec/ と、出す各クレートの LICENSE-*。正本は release/。MCP の resource にする取扱説明書の 3 ページ crates/pikopiko-cli/guide/ も）
 #   scripts/release.sh bump <版>         全クレートの版を <版> にそろえる（例：0.1.1、0.2.0）
 #   scripts/release.sh check [<基準の版>] 公開の前の検査（下の「検査」）。アップロードはしない
 #   scripts/release.sh order             出す順を表示する
@@ -105,6 +105,7 @@ sync_spec() {
   say "文法仕様の写しを更新した（crates/pikopiko/spec/）"
   guide_copy docs/guide/04-mml.md >crates/pikopiko-cli/guide/mml.md
   guide_copy docs/guide/10-ai.md >crates/pikopiko-cli/guide/ai.md
+  guide_copy docs/guide/13-finishing.md >crates/pikopiko-cli/guide/finishing.md
   say "取扱説明書の写しを更新した（crates/pikopiko-cli/guide/。MCP の resource）"
   for d in $(publishable_dirs); do
     cp "$(license_dir)/LICENSE-MIT" "$(license_dir)/LICENSE-APACHE" "$d/"
@@ -142,7 +143,8 @@ check() {
     cmp -s docs/en/spec.md crates/pikopiko/spec/en.md ||
     fail "文法仕様の写しが docs/ と違う。scripts/release.sh sync で写し直す"
   guide_copy docs/guide/04-mml.md | cmp -s - crates/pikopiko-cli/guide/mml.md &&
-    guide_copy docs/guide/10-ai.md | cmp -s - crates/pikopiko-cli/guide/ai.md ||
+    guide_copy docs/guide/10-ai.md | cmp -s - crates/pikopiko-cli/guide/ai.md &&
+    guide_copy docs/guide/13-finishing.md | cmp -s - crates/pikopiko-cli/guide/finishing.md ||
     fail "取扱説明書の写し（crates/pikopiko-cli/guide/）が docs/guide/ と違う。scripts/release.sh sync で写し直す"
   for d in $(publishable_dirs); do
     for l in LICENSE-MIT LICENSE-APACHE; do

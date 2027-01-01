@@ -5,7 +5,7 @@
 use pikopiko::composer::edit::{insert_definitions, missing_definitions, preset_lines};
 use pikopiko::synth::va::presets::{find, PRESETS};
 
-/// `@wavetable` を使う音色は、表とそこに並ぶ波形の定義を、参照される側を先に持つ。使わない音色は空。
+/// `@wave`・`@wavetable` を使う音色は、表とそこに並ぶ波形の定義を、参照される側を先に持つ。使わない音色は空。
 #[test]
 fn wavetable_tones_carry_their_definitions() {
     let mut with_defs = 0;
@@ -13,22 +13,28 @@ fn wavetable_tones_carry_their_definitions() {
         if p.body.contains("@layer") {
             continue; // 層の音色は下の `layer_tones_carry_their_definitions`
         }
-        if !p.body.contains("@wavetable") {
+        if !p.body.contains("@wave") {
             assert!(p.defs.is_empty(), "{}", p.name);
             continue;
         }
         with_defs += 1;
         let last = p.defs.last().unwrap();
-        assert!(last.starts_with("@wavetable "), "{}: {last}", p.name);
-        // 表に並ぶ波形が全部、表より前にある
-        let names = last.split_once('=').unwrap().1.split_whitespace();
-        for n in names {
-            let at = p
-                .defs
-                .iter()
-                .position(|d| d.starts_with(&format!("@wave {n} ")))
-                .unwrap_or_else(|| panic!("{}: @wave {n} がない", p.name));
-            assert!(at + 1 < p.defs.len());
+        if p.body.contains("@wavetable") {
+            assert!(last.starts_with("@wavetable "), "{}: {last}", p.name);
+            // 表に並ぶ波形が全部、表より前にある
+            let names = last.split_once('=').unwrap().1.split_whitespace();
+            for n in names {
+                let at = p
+                    .defs
+                    .iter()
+                    .position(|d| d.starts_with(&format!("@wave {n} ")))
+                    .unwrap_or_else(|| panic!("{}: @wave {n} がない", p.name));
+                assert!(at + 1 < p.defs.len());
+            }
+        } else {
+            // 波形を 1 つだけ直接呼ぶ音色は、その波形の定義だけを持つ
+            assert_eq!(p.defs.len(), 1, "{}", p.name);
+            assert!(last.starts_with("@wave "), "{}: {last}", p.name);
         }
         // 定義の行とマクロの行だけで、誤りも警告もなく鳴る
         let src = format!(
@@ -127,7 +133,7 @@ fn json_lists_defs_only_when_present() {
         .unwrap();
     for p in va["presets"].as_array().unwrap() {
         let body = p["macro"].as_str().unwrap();
-        let uses = body.contains("@wavetable") || body.contains("@layer");
+        let uses = body.contains("@wave") || body.contains("@layer");
         assert_eq!(p.get("defs").is_some(), uses, "{}", p["name"]);
     }
 }

@@ -1,0 +1,10 @@
+; 2A03 の音色集：ベル（#include "@apu/bell"）。トラック A・B。o5 前後の単音の旋律で使う
+@env apu_bell = 15 13 11 10 9:2 8:2 7:3 6:3 5:4 4:4 3:5 2:6 1:8 0
+@arp apu_bell = 12:2 0
+$apu_bell = @0 @env apu_bell @vib off @arp apu_bell @detune off
+@env apu_glass_bell = 15 10 7 5 4 3 2 1 0
+@arp apu_glass_bell = 24:1 12:1 0
+$apu_glass_bell = @1 @env apu_glass_bell @vib off @arp apu_glass_bell @detune off
+@env apu_chime = 15 11 8 6 5 4 3 2 1 0
+@arp apu_chime = 19 12 7 0
+$apu_chime = @2 @env apu_chime @vib off @arp apu_chime @detune off

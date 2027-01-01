@@ -3,13 +3,7 @@
 //! 既定値で音を変えないことと、それぞれが狙った向きに音を変えることを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{render, SR};
 
 fn rms(pcm: &[[f32; 2]], from: f32, to: f32) -> f32 {
     let a = ((from * SR as f32) as usize).min(pcm.len());

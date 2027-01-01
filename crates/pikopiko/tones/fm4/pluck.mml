@@ -4,3 +4,5 @@
 $fm4_epiano = @fm fm4_epiano @vib off @arp off @detune off
 @fm fm4_clav = 0 6 / 31 16  0  9 15 26  1  3  0  0 / 31 14  0  9 15 34  1  1  0  0 / 31 12  0  9 15 30  1  5  0  0 / 31 11  5  9  8  0  1  1  0  0
 $fm4_clav = @fm fm4_clav @vib off @arp off @detune off
+@fm fm4_harp = 4 2 / 31 12  0  8 15 36  1  3  0  0 / 31 12  8  7 10  0  1  1  0  0 / 31 14  0  8 15 40  1  1  3  0 / 31 12  8  7 10  6  1  1  7  0
+$fm4_harp = @fm fm4_harp @vib off @arp off @detune off

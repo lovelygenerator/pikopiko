@@ -1,0 +1,8 @@
+; SCC の音色集：プラック（#include "@scc/pluck"）。トラック A〜E。アルペジオ向け
+@env scc_pluck = 15 13 11 9 8 7 6 5 4 3 2 1 0
+$scc_pluck = @3 @env scc_pluck @vib off @arp off @detune off
+@env scc_fifth_pluck = 15 12 10 8 6 5 4:2 3:3 2:4 0
+@arp scc_fifth_pluck = 7:2 0
+$scc_fifth_pluck = @4 @env scc_fifth_pluck @vib off @arp scc_fifth_pluck @detune off
+@env scc_blip_pluck = 15 9 5 2 0
+$scc_blip_pluck = @6 @env scc_blip_pluck @vib off @arp off @detune off

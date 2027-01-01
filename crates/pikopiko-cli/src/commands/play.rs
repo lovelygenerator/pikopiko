@@ -104,9 +104,7 @@ pub(super) fn play_device(
     song: &std::sync::Arc<pikopiko::Song>,
     o: &Opts,
 ) -> Result<ExitCode, String> {
-    let opts = pikopiko::output::OutputOptions::default().with_buffer_frames(o.buffer);
-    let mut out = pikopiko::output::Output::open(&opts)
-        .map_err(|e| ta("cli-err-audio", &[("error", err_text(&e).into())]))?;
+    let mut out = open_output(o)?;
     let p = prepare_player(song, out.sample_rate(), o)?;
     let id = out
         .play_player(p)
@@ -156,9 +154,7 @@ fn watch_device(
     use pikopiko::player::watch::{resume_tick, Watcher};
     use std::time::Duration;
     const FADE: Duration = Duration::from_millis(30);
-    let opts = pikopiko::output::OutputOptions::default().with_buffer_frames(o.buffer);
-    let mut out = pikopiko::output::Output::open(&opts)
-        .map_err(|e| ta("cli-err-audio", &[("error", err_text(&e).into())]))?;
+    let mut out = open_output(o)?;
     let rate = out.sample_rate();
     let mut song = song.clone();
     let p = prepare_player(&song, rate, o)?;
@@ -233,6 +229,115 @@ fn watch_device(
     Ok(ExitCode::SUCCESS)
 }
 
+/// `play` の出力デバイスを開く（`--device`・`--rate`・`--buffer`）。
+#[cfg(feature = "audio")]
+fn open_output(o: &Opts) -> Result<pikopiko::output::Output, String> {
+    use pikopiko::output::{Output, OutputOptions};
+    let opts = OutputOptions::default()
+        .with_buffer_frames(o.buffer)
+        .with_sample_rate(o.play_rate);
+    let audio =
+        |e: pikopiko::output::OutputError| ta("cli-err-audio", &[("error", err_text(&e).into())]);
+    match &o.device {
+        None => Output::open(&opts).map_err(audio),
+        Some(want) => {
+            let list = pikopiko::output::devices().map_err(audio)?;
+            let key = find_device(&list, want)?;
+            Output::open_device(&key, &opts).map_err(audio)
+        }
+    }
+}
+
+/// `--device` の文字に合うデバイスを一覧から選び、開くときに渡す文字（識別子、なければ名前）を返す。
+/// 識別子が同じもの、名前が同じもの（大文字と小文字は区別しない）、名前の一部が合うものが 1 つだけ、の順に探す。
+#[cfg(feature = "audio")]
+fn find_device(list: &[pikopiko::output::DeviceInfo], want: &str) -> Result<String, String> {
+    let pairs: Vec<(&str, Option<&str>)> = list
+        .iter()
+        .map(|d| (d.name.as_str(), d.id.as_deref()))
+        .collect();
+    pick_device(&pairs, want)
+}
+
+/// [`find_device`] の中身（名前と識別子の組で探す）。
+#[cfg_attr(not(feature = "audio"), allow(dead_code))]
+fn pick_device(list: &[(&str, Option<&str>)], want: &str) -> Result<String, String> {
+    let names =
+        |l: &[&(&str, Option<&str>)]| l.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ");
+    let lower = want.to_lowercase();
+    let exact = list
+        .iter()
+        .find(|(_, id)| *id == Some(want))
+        .or_else(|| list.iter().find(|(n, _)| n.to_lowercase() == lower));
+    let pick = match exact {
+        Some(d) => d,
+        None => {
+            let part: Vec<_> = list
+                .iter()
+                .filter(|(n, _)| n.to_lowercase().contains(&lower))
+                .collect();
+            match part.as_slice() {
+                [d] => *d,
+                [] => {
+                    let all: Vec<_> = list.iter().collect();
+                    return Err(ta(
+                        "cli-err-no-device",
+                        &[("name", want.into()), ("names", names(&all).into())],
+                    ));
+                }
+                many => {
+                    return Err(ta(
+                        "cli-err-device-ambiguous",
+                        &[("name", want.into()), ("names", names(many).into())],
+                    ))
+                }
+            }
+        }
+    };
+    Ok(pick.1.unwrap_or(pick.0).to_string())
+}
+
+/// `play --list-devices`：出力デバイスの一覧を出す（既定のデバイスに `*`）。
+#[cfg(feature = "audio")]
+pub(crate) fn list_output_devices() -> Result<ExitCode, String> {
+    let list = pikopiko::output::devices()
+        .map_err(|e| ta("cli-err-audio", &[("error", err_text(&e).into())]))?;
+    if list.is_empty() {
+        eprintln!("{}", t("cli-devices-none"));
+        return Ok(ExitCode::SUCCESS);
+    }
+    for d in &list {
+        let mark = if d.is_default { "*" } else { " " };
+        let detail = match (d.default_sample_rate, d.channels) {
+            (Some(rate), Some(ch)) => ta(
+                "cli-devices-detail",
+                &[
+                    ("rate", rate.to_string().into()),
+                    ("channels", u32::from(ch).into()),
+                ],
+            ),
+            _ => String::new(),
+        };
+        if detail.is_empty() {
+            println!("{mark} {}", d.name);
+        } else {
+            println!("{mark} {} {detail}", d.name);
+        }
+        if let Some(id) = &d.id {
+            println!(
+                "    {}",
+                ta("cli-devices-id", &[("id", id.as_str().into())])
+            );
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(not(feature = "audio"))]
+pub(crate) fn list_output_devices() -> Result<ExitCode, String> {
+    Err(t("cli-err-no-audio"))
+}
+
 #[cfg(not(feature = "audio"))]
 fn watch_device(_: &std::sync::Arc<pikopiko::Song>, _: &str, _: &Opts) -> Result<ExitCode, String> {
     Err(t("cli-err-no-audio"))
@@ -244,4 +349,29 @@ pub(super) fn play_device(
     _: &Opts,
 ) -> Result<ExitCode, String> {
     Err(t("cli-err-no-audio"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pick_device;
+
+    const LIST: &[(&str, Option<&str>)] = &[
+        ("Speakers (USB Audio)", Some("wasapi:usb")),
+        ("Speakers (Realtek)", Some("wasapi:rt")),
+        ("HDMI", None),
+    ];
+
+    #[test]
+    fn picks_by_id_name_or_a_unique_part() {
+        assert_eq!(pick_device(LIST, "wasapi:rt").unwrap(), "wasapi:rt");
+        assert_eq!(pick_device(LIST, "hdmi").unwrap(), "HDMI");
+        assert_eq!(pick_device(LIST, "usb").unwrap(), "wasapi:usb");
+    }
+
+    #[test]
+    fn unknown_or_ambiguous_names_are_errors() {
+        assert!(pick_device(LIST, "bluetooth").is_err());
+        assert!(pick_device(LIST, "speakers").is_err());
+        assert!(pick_device(&[], "x").is_err());
+    }
 }

@@ -1,9 +1,9 @@
 [package]
 name = "pikopiko-cli"
-description = "Command-line tool and MCP server to check, inspect, render and play MML with pikopiko."
+description = "Command-line tool, MCP server and language server for pikopiko MML: check, format, inspect, render, play and build songs."
 documentation = "https://docs.rs/pikopiko-cli"
 readme = "README.md"
-keywords = ["mml", "chiptune", "cli", "mcp", "music"]
+keywords = ["mml", "chiptune", "cli", "mcp", "lsp"]
 categories = ["command-line-utilities", "multimedia::audio", "development-tools"]
 version.workspace = true
 edition.workspace = true
@@ -38,7 +38,7 @@ required-features = ["lsp"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-default = ["cli", "audio", "mcp", "lsp", "mp3", "va", "sn76489", "apu2a03", "scc", "dmg", "fm4", "pcm", "sfx", "sfx-hd", "vgm"]
+default = ["cli", "audio", "mcp", "lsp", "mp3", "va", "sn76489", "apu2a03", "scc", "dmg", "fm4", "pcm", "sfx", "sfx-hd", "voice", "vgm"]
 # コマンドライン `pikopiko`（実行ファイル）と、それだけが使う部品（引数の形 `args`・利用者の音色集の
 # 読み込み `tones`）。既定で入れる。CLI だけが使う依存（clap・toml・pikopiko-visualizer）はここで入れ、
 # `lsp` だけを入れたときに入らないようにする
@@ -50,8 +50,9 @@ defs = ["dep:toml"]
 audio = ["cli", "pikopiko/output"]
 # MCP サーバー pikopiko-mcp（と、その部品 pikopiko_cli::mcp）。既定で入れる
 # lingokit の rmcp 機能はツールの説明の言語の切り替え（PIKOPIKO_MCP_LOCALIZE_SCHEMA）に使う。
-# lingokit が rmcp の ToolRouter の公開の形に頼るため、rmcp は ~3.10 に固定する
-mcp = ["dep:rmcp", "dep:tokio", "lingokit/rmcp", "dep:clap", "lingokit/clap", "defs", "dep:serde_json"]
+# lingokit が rmcp の ToolRouter の公開の形に頼るため、rmcp は ~3.10 に固定する。
+# pikopiko-visualizer は `render_mml` の `lufs`（ラウドネスを測る）に使う（`cli` と同じ部品 `finish`）
+mcp = ["dep:rmcp", "dep:rmcp-macros", "dep:tokio", "lingokit/rmcp", "dep:clap", "lingokit/clap", "defs", "dep:serde_json", "dep:pikopiko-visualizer"]
 # リモート MCP（Streamable HTTP）：`pikopiko-mcp --http <アドレス>`。既定では入らない
 # （HTTP の部品 hyper などが増えるため）。TLS は持たない（必要なら手前のリバースプロキシで終わらせる）
 mcp-http = [
@@ -76,6 +77,8 @@ lsp = ["dep:lsp-server", "dep:lsp-types", "defs", "dep:serde_json"]
 mp3 = ["dep:audio2mp3-core"]
 # 拡張音源 va（バーチャルアナログのシンセ音源）。既定で入れる
 va = ["pikopiko/va"]
+# 歌う音源 voice（合成の声に旋律と #lyrics の歌詞を歌わせる）。既定で入れる
+voice = ["pikopiko/voice"]
 # VGM への書き出し（render -o 曲.vgm / .vgz）
 vgm = ["cli", "pikopiko/vgm", "dep:flate2"]
 # 音源 sn76489（TI SN76489）。既定で入れる
@@ -94,7 +97,7 @@ sfx = ["pikopiko/sfx"]
 sfx-hd = ["pikopiko/sfx-hd"]
 
 [dependencies]
-pikopiko = { workspace = true, features = ["serde", "output-eq"] }
+pikopiko = { workspace = true, features = ["serde", "output-eq", "basic", "ay", "buzzer"] }
 # `render --lufs` でラウドネスを測る（描画を持たない計算。依存なし）
 pikopiko-visualizer = { workspace = true, optional = true }
 # OS の言語設定を読む（表示の言語の決め方。環境変数で決まらないときの最後の手）
@@ -109,6 +112,9 @@ serde = { version = "1", features = ["derive"] }
 # JSON の読み書き（CLI の --json・MCP・言語サーバーだけが使う。どれも入れないビルドには入れない）
 serde_json = { version = "1", optional = true }
 rmcp = { version = "~3.10", features = ["server", "transport-io", "macros"], optional = true }
+# rmcp のマクロ。コードからは直接使わない。rmcp 3.10 は `rmcp-macros = "^3.10.0"` と書いているので、`Cargo.lock` なしで
+# 解決すると新しい版が入り、rmcp 3.10 にない関数を呼ぶコードを作ってビルドが落ちる。rmcp と同じ範囲に止める
+rmcp-macros = { version = "~3.10", optional = true }
 tokio = { version = "1", features = ["rt", "macros", "io-std"], optional = true }
 # リモート MCP（mcp-http 機能）の HTTP サーバー。TLS は入れない
 hyper = { version = "1", default-features = false, features = ["server", "http1"], optional = true }

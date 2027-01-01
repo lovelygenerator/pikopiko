@@ -37,6 +37,7 @@ let (song, diags) = pikopiko::compile_with_diagnostics(src);
 | `span` | The position. `line` and `col` start at 1, and `col` and `len` count **characters** (not bytes) |
 | `suggestion` | A suggested fix string (it may be absent). Replacing the range of `span` with this string often fixes the problem. It is MML syntax, so it does not depend on the language |
 | `key`, `args` | The kind of message (such as `"E0301-value"`) and the values that go into it. Independent of the language |
+| `call` | For an error in the body of a macro with arguments, where that macro was called (`name`, `span`, and `file` when inside an included file). The message ends with the same information |
 
 The message text is not a field; it is built when you output it, by choosing a language: `message_in(lang)` (`"ja"` and so on). `message()` is the language used when none is specified (English). The `message` in the JSON of the `serde` feature works the same way: writing `d.in_lang("ja")` gives Japanese, and writing the `Diagnostic` as it is gives English (the report `pikopiko::report::CheckReport` is chosen with `in_lang(lang)`).
 

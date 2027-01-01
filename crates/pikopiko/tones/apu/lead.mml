@@ -1,0 +1,11 @@
+; 2A03 の音色集：リード（#include "@apu/lead"）。トラック A・B のパルス。o5 前後の旋律で使う。音量は曲の v で決める
+@env apu_lead = 15:2 14:2 13:4 * 12 / 10:4 8:6 6:8 4:8 2:8 1:8
+@vib apu_lead = 18 50 25
+$apu_lead = @1 @env apu_lead @vib apu_lead @arp off @detune off
+@env apu_soft_lead = 6:2 9:2 11:2 13:2 * 13 / 11:4 9:6 7:8 5:8 3:8 1:10
+@vib apu_soft_lead = 30 40 35
+@detune apu_soft_lead = * 5:4 -5:4
+$apu_soft_lead = @2 @env apu_soft_lead @vib apu_soft_lead @arp off @detune apu_soft_lead
+@env apu_echo_lead = 15 14 13 * 12 / 8:3 6:4 4:6 3:6 2:8 1:10
+@arp apu_echo_lead = * 0:6 12:1
+$apu_echo_lead = @0 @env apu_echo_lead @vib off @arp apu_echo_lead @detune off

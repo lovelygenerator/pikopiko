@@ -2,13 +2,7 @@
 //! ウェーブフォルダー（`%fold`）・コムフィルター（`%comb`）。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{power_near, render, SR};
 
 fn peak(p: &[[f32; 2]]) -> f32 {
     p.iter().fold(0.0, |m, x| m.max(x[0].abs()).max(x[1].abs()))
@@ -169,4 +163,15 @@ fn turning_effects_back_off_returns_to_clean_after_a_reset() {
     // 同じ曲を 2 回書き出すと同じ音（状態が曲の頭で戻る）
     let src = with(BASE, "%rot=100 %fold=50 %comb=50 %ts_atk=150");
     assert_eq!(render(&src), render(&src));
+}
+
+/// `comb_track=1`（既定）の共鳴は、続けて弾く音の高さに付いてくる。白色雑音に掛けると共鳴だけが高さを作るので、
+/// 2 つ目の音の高さが 1 つ目の高さより強くなる。
+#[test]
+fn comb_follows_the_note_being_played() {
+    let pcm = render("#synth va\nA t120 @4 %comb=100 %comb_fb=95 o4 c4 g4\n");
+    let at = |from: usize, hz: f64| power_near(&pcm[from..from + 12_000], SR, hz);
+    let (c, g) = (261.63, 392.0);
+    assert!(at(6_000, c) > 4.0 * at(6_000, g));
+    assert!(at(30_000, g) > 4.0 * at(30_000, c));
 }

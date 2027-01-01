@@ -1,7 +1,22 @@
 ; va の音色集：スネアとクラップ（#include "@va/snare"）
-$snare = @8 %decay=30 %rev=20 %gain=302
-$clap = @6 %decay=25 %rev=25 %tdrive=30 %gain=331
-$crunch_snare = @8 %decay=30 %drive=60 %tdrive=60 %gain=255
-$room_clap = @6 %decay=40 %rev=50 %gain=208
+$snare = @8 %decay=30 %rev=20 %vel_amp=85 %gain=302
+$clap = @6 %decay=25 %rev=25 %tdrive=30 %vel_amp=132 %gain=216
+$crunch_snare = @8 %decay=30 %drive=60 %tdrive=60 %vel_amp=185 %gain=230
+$room_clap = @6 %decay=40 %rev=50 %vel_amp=80 %gain=208
 $rim = @21 %decay=12 %gain=290
-$cowbell = @22 %decay=30 %gain=115
+$cowbell = @22 %decay=30 %drive=25 %vel_amp=100 %gain=233
+$rock_snare = @8 %decay=22 %drive=50 %eq_type=1 %eq_freq=44 %eq_gain=34 %eq_q=10 %comp=20 %comp_attack=10 %rev=25 %gain=146
+$tight_snare = @8 %decay=18 %ts_atk=110 %hpf=48 %rev=6 %fader=200 %drive=70 %gain=194
+$brush_snare = @4 %attack=2 %decay=26 %sustain=0 %release=10 %hpf=52 %cutoff=112 %noise_tone=60 %rev=20 %fader=200 %drive=40 %gain=117
+$military_snare = @8 %decay=30 %hpf=52 %exc=45 %eq_type=1 %eq_freq=88 %eq_gain=32 %eq_q=8 %rev=32 %rev_type=4 %fader=200 %drive=55 %gain=82
+$gate_snare = @8 %decay=35 %drive=30 %comp=20 %rev=85 %rev_type=2 %rev_len=18 %gain=204
+$snare_808 = @8 %decay=16 %cutoff=94 %eq_type=1 %eq_freq=46 %eq_gain=36 %eq_q=20 %ts_sus=70 %drive=25 %gain=136
+$snare_909 = @8 %decay=34 %drive=70 %eq_type=3 %eq_freq=88 %eq_gain=32 %fader=140 %tdrive=20 %gain=55
+$trap_snare = @8 %decay=28 %hpf=62 %drive=55 %exc=50 %rev=30 %vel_amp=120 %gain=223
+$edm_snare = @8 %decay=45 %drive=75 %tdrive=30 %mbc=25 %width=80 %rev=55 %ts_atk=80 %fader=160 %vel_amp=120 %gain=88
+$lofi_snare = @8 %decay=18 %cutoff=76 %crush_bits=7 %crush_rate=110 %tape=60 %drive=40 %vel_amp=120 %gain=186
+$chip_snare = @4 %decay=16 %sustain=0 %release=3 %crush_bits=5 %crush_rate=130 %fader=170 %gain=246
+$tight_clap = @6 %decay=18 %hpf=40 %exc=30 %rev=6 %drive=80 %fader=200 %gain=207
+$big_clap = @6 %decay=30 %tdrive=45 %width=90 %mbc=40 %rev=75 %rev_type=1 %vel_amp=190 %gain=209
+$finger_snap = @15 %fmx_ops=2 %fmx_algo=1 %fmx1_ratio=2600 %fmx1_level=100 %fmx2_ratio=1700 %fmx2_level=60 %noise=60 %hpf=68 %decay=9 %sustain=0 %release=3 %rev=35 %drive=60 %fader=200 %gain=131
+$low_cowbell = @22 %decay=45 %cutoff=88 %detune=0 %rev=15 %drive=25 %gain=195

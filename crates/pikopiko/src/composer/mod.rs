@@ -1,3 +1,5 @@
+//! Composition helpers: editing (transpose and so on), presets, key and chord analysis, the energy curve and completion.
+//!
 //! # 作曲支援
 //!
 //! MML を書く人（エディタなどの使う側や生成AI）を助ける部品をまとめる。どれも再生には

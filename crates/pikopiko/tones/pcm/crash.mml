@@ -1,0 +1,10 @@
+; pcm の音色集：シンバル（#include "@pcm/crash"）。組み込みのクラッシュをスロット 6 に読み、o1 a で録音どおりの速さで鳴る
+#sample 6 "@pcm/crash" 33
+@env pcm_crash = 15
+$pcm_crash = @6 %oneshot=1 %interp=0 %release=0 @env pcm_crash @vib off @arp off @detune off
+@env pcm_splash = 15:20 12:10 8:10 4:10 0
+@detune pcm_splash = 500
+$pcm_splash = @6 %oneshot=1 %interp=0 %release=0 @env pcm_splash @vib off @arp off @detune pcm_splash
+@env pcm_dark_crash = 15
+@detune pcm_dark_crash = -400
+$pcm_dark_crash = @6 %oneshot=1 %interp=1 %release=0 @env pcm_dark_crash @vib off @arp off @detune pcm_dark_crash

@@ -20,6 +20,10 @@ use crate::compiler::ast::TrackRange;
 /// どの音源にも属さないトラック（範囲の外の、書いていない名前）。
 pub const NO_SYNTH: u8 = u8::MAX;
 
+/// 曲全体のミキサーのトラック（範囲つきの `#synth` の曲の、バス・出口の隠れたトラック）。どの音源にも属さず、
+/// PC では曲全体のミキサーが、送られた音にバスのエフェクトを通す。値は先頭の音源のパラメータの番号で書く。
+pub const MIX_TRACK: u8 = u8::MAX - 1;
+
 /// 1 つの音源のレーン：説明・設定・範囲・鳴らせる音域。
 pub(super) struct Lane<'a> {
     pub(super) spec: &'a SynthSpec,
@@ -70,7 +74,7 @@ pub(super) fn track_lanes(lanes: &[Lane<'_>]) -> Vec<u8> {
 }
 
 /// 範囲つきの曲の検査：書いたトラックがどれかの範囲に入るか（E0507）、範囲が音源のチャンネルの数に
-/// 収まるか（E0503）、音源をまたぐ送り（`#bus`・`#out`）を使っていないか（E0507。まだ使えない）。
+/// 収まるか（E0503）。番号のバス（`%bus=6`）を別の音源のトラックへ送っていないかは [`check_number_buses`]。
 pub(super) fn check_lanes(ast: &Ast, lanes: &[Lane<'_>], map: &[u8], diags: &mut Vec<Diagnostic>) {
     if lanes.len() == 1 && lanes[0].range.is_none() {
         return;
@@ -88,11 +92,10 @@ pub(super) fn check_lanes(ast: &Ast, lanes: &[Lane<'_>], map: &[u8], diags: &mut
         let Some(r) = l.range else { continue };
         let count = usize::from(r.last - r.first) + 1;
         if count > l.spec.max_tracks {
-            let name = |t: u8| char::from(b'A' + t);
             let range = if r.first == r.last {
-                name(r.first).to_string()
+                track_letter(r.first).to_string()
             } else {
-                format!("{}-{}", name(r.first), name(r.last))
+                format!("{}-{}", track_letter(r.first), track_letter(r.last))
             };
             diags.push(Diagnostic::error(
                 codes::TOO_MANY_TRACKS,
@@ -107,26 +110,50 @@ pub(super) fn check_lanes(ast: &Ast, lanes: &[Lane<'_>], map: &[u8], diags: &mut
             ));
         }
     }
-    if lanes.len() > 1 {
-        if let Some(b) = ast.buses.first() {
+}
+
+/// 範囲つきの曲で、番号のバス（`%bus=6`）を別の音源のトラック（か、どの音源にも属さないトラック）へ送って
+/// いないか（E0507）。番号のバスは音源のトラックのミキサーの中で送るので、同じ音源のトラックへだけ送れる。
+/// 音源をまたぐときは `#bus` を使う（曲全体のミキサーで送る）。`bus_id` は音源ごとの `bus` のパラメータの番号。
+pub(super) fn check_number_buses(
+    events: &[Event],
+    map: &[u8],
+    bus_id: &dyn Fn(u8) -> Option<u16>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for e in events {
+        let EventKind::Param { id, value } = e.kind else {
+            continue;
+        };
+        let Some(&lane) = map.get(usize::from(e.track)) else {
+            continue;
+        };
+        // 名前のバス（`BUS_REF` 以上）と、送らない値（0）は飛ばす
+        if lane == NO_SYNTH || bus_id(lane) != Some(id) || value == 0 || value >= super::BUS_REF {
+            continue;
+        }
+        let to = map.get(value as usize - 1).copied().unwrap_or(NO_SYNTH);
+        if to != lane {
             diags.push(Diagnostic::error(
                 codes::BAD_SYNTH_RANGE,
-                b.span,
-                msg!("E0507-mixer"),
+                e.span,
+                msg!("E0507-bus-number", value = value),
             ));
         }
     }
 }
 
 /// 曲のトラック（隠れたトラックも含む）ごとのレーン。名前のトラックは `map`、層の隠れたトラック
-/// （`A:2`）は親のトラックのレーン、それ以外の隠れたトラック（バス・出口。レーンが 1 つの曲だけ）は 0。
-pub(super) fn song_track_lanes(names: &[String], map: &[u8]) -> Vec<u8> {
+/// （`A:2`）は親のトラックのレーン、それ以外の隠れたトラック（バス・出口）は、範囲のない曲では 0、
+/// 範囲つきの曲（`ranged`）では曲全体のミキサーのトラック（[`MIX_TRACK`]）。
+pub(super) fn song_track_lanes(names: &[String], map: &[u8], ranged: bool) -> Vec<u8> {
     names
         .iter()
         .map(|n| {
             let parent = n.bytes().next().filter(u8::is_ascii_uppercase);
             match parent {
                 Some(b) => map.get(usize::from(b - b'A')).copied().unwrap_or(NO_SYNTH),
+                None if ranged => MIX_TRACK,
                 None => 0,
             }
         })

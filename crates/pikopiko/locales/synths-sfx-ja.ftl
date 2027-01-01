@@ -59,6 +59,13 @@ synth-sfx-library-select = 選択音（音色 @6 のまま）
 synth-sfx-library-confirm = 決定音。短く 2 段に上がる
 synth-sfx-library-cancel = キャンセル音。短く下がる
 synth-sfx-library-cursor = カーソルの移動。ごく短い三角波
+synth-sfx-library-heart = 回復アイテム。三角波で 1 度跳ね上がる
+synth-sfx-library-laser_rapid = 連射用のごく短いショット
+synth-sfx-library-explosion_far = 遠くの爆発。こもって小さめ
+synth-sfx-library-powerdown = パワーダウン。矩形波の高さが下がっていく
+synth-sfx-library-hit_soft = 軽い当たり。こもった短い音
+synth-sfx-library-jump_double = 2 段ジャンプ。上がる途中で高さが跳ねる
+synth-sfx-library-error_buzz = 操作できないときのブザー。低く短い矩形波
 
 # 音色集のファイルのコメントの行（get_tones が表示の言語で本文を見せるときに差し替える）。キーは synth-<音源>-tonefile-<ファイル>-<何番目のコメントか>
 synth-sfx-tonefile-all-1 = sfx の音色集をまとめて読む（#include "@sfx/all"）

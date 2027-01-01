@@ -18,7 +18,7 @@ pub(super) struct Channel {
     pub(super) wave: UserWave,
     /// `#wavetable` で取り込んだ表（`%wt=9`・`%wt_slot`）。音源で 1 つ作り、どのチャンネルも同じものを指す。
     pub(super) imported: Option<std::sync::Arc<wtimport::Slots>>,
-    /// 物理モデル（弦 `@17`・管 `@18`）の状態（`physical.rs`）。曲の中でその音色を選ぶトラックにだけ、
+    /// 物理モデル（弦 `@17`・管 `@18`・リード `@26`）の状態（`physical.rs`）。曲の中でその音色を選ぶトラックにだけ、
     /// 音源を作るときに確保する（確保していないトラックで選ぶと無音）。
     pub(super) phys: Physical,
     pub(super) tone: u8,
@@ -59,12 +59,8 @@ pub(super) struct Channel {
     pub(super) lfo2_value: f32,
     /// この 1 サンプルの変調。パンは `next` で使う。
     pub(super) mods: Mods,
-    /// 直前に出した音(左右)。プチノイズ対策で、鳴らし直しの直前の音を引き継ぐのに使う。
-    pub(super) last: [f32; 2],
-    /// 鳴らし直しで途切れた音の残り(左右)。短い時間で 0 に戻しながら、新しい音に足す。
-    pub(super) declick: [f32; 2],
-    /// 次のサンプルで `last` を `declick` に引き継ぐ(音が途切れる操作をした)。
-    pub(super) declick_pending: bool,
+    /// トラックの音の出口のつなぎ目（プチノイズ対策）。
+    pub(super) joint: Joint,
     /// 単音・パラフォニックの和音のフィルター。
     pub(super) filter: VoiceFilter,
     /// フォルマントのフィルター(左右 × 3 つ)。
@@ -88,6 +84,9 @@ pub(super) struct Channel {
     pub(super) uni: UniCache,
     /// パラメータの値（トラック単位のものだけを使う。番号はそのまま `param` の番号）。
     pub(super) params: [u32; param::COUNT],
+    /// 毎サンプル使う係数の覚え書き（パラメータが変わったときだけ求め直す）。トラックの状態を
+    /// 大きくしないよう、中身はヒープに置く（作るときだけ確保する）。
+    pub(super) memo: Box<CoefMemo>,
     /// 和音の 2 音目から先（`POLYPHONY - 1` 音）。単音だけの曲では使わない。
     pub(super) chord: [ChordSlot; POLYPHONY - 1],
     /// `chord` に鳴っている（音量が動いている）音がある。
@@ -153,9 +152,7 @@ impl Channel {
             lfo2: Lfo::new(seed ^ 0x1F0A_2EED),
             lfo2_value: 0.0,
             mods: Mods::NONE,
-            last: [0.0; 2],
-            declick: [0.0; 2],
-            declick_pending: false,
+            joint: Joint::default(),
             filter: VoiceFilter::default(),
             formant: [[Svf::default(); 3]; 2],
             formant_ready: false,
@@ -169,6 +166,7 @@ impl Channel {
             phase_secs: 0.0,
             uni: UniCache::new(),
             params: [0; param::COUNT],
+            memo: Box::new(CoefMemo::NEW),
             chord: [ChordSlot::OFF; POLYPHONY - 1],
             chord_active: false,
             body: BodyFilter::default(),
@@ -225,6 +223,24 @@ impl Channel {
             self.cents_q8 = target;
             self.update_freq();
         }
+    }
+
+    /// 休んでいるか：音が止まっていて、次のイベントまで 0 の音が続き、時間で進む状態が LFO と音程の変化からの
+    /// 数えだけ（[`VaSynth::rest`] が進めるもの）。
+    ///
+    /// 何のためにあるか：休んでいるトラックの計算を省く（`block.rs`）。時間で進む部品を [`Channel`] に足したら、
+    /// 止まっている条件をここに足すか、`VaSynth::rest` で進める。迷うものは `false` に倒す（遅くなるだけで音は同じ）：
+    /// 奏法を使うトラック（弓の揺らぎ・共鳴弦が鳴り残る）と、変調のスロットを使うトラック（ステップ変調・
+    /// 汎用のエンベロープが進む）は休ませない。
+    pub(super) fn is_resting(&self) -> bool {
+        self.stage == Stage::Idle
+            && !self.poly.active
+            && self.joint.is_still()
+            && self.pitch_glide.len == 0
+            && self.legato_glide.is_still()
+            && self.extras == 0
+            && self.expr_gain == expr_gain_target(self.param(param::EXPR).min(100.0))
+            && !Mods::slots_used(ParamView::of::<ModMatrix>(&self.params))
     }
 
     /// 1 サンプル進める。つないでいる途中なら [`PITCH_GLIDE_UPDATE`] サンプルごとに周波数を求め直す。
@@ -382,11 +398,14 @@ impl ReadsParams for TrackFlow {
         id8(param::RELEASE),
         id8(param::PAN),
         id8(param::GAIN),
+        id16(param::VEL_AMP),
+        id16(param::TONE_LEN),
         id8(param::DUCK),
         id8(param::REV),
         id8(param::DLY),
         id8(param::DRIVE),
         id8(param::SUB),
+        id8(param::COMB),
         id8(param::OSC2),
         id8(param::CHO),
         id8(param::FLANGER),
@@ -403,6 +422,7 @@ impl ReadsParams for TrackFlow {
         id8(param::SCRATCH),
         id8(param::POLY),
         id8(param::HUMANIZE),
+        id16(param::HUM_TIME),
         id8(param::DRIVE_TYPE),
         id8(param::EXPR),
         id8(param::GRAIN),
@@ -438,6 +458,7 @@ impl ReadsParams for TrackFlow {
         id16(param::LAY_FADE),
         id16(param::LAY_DELAY),
         id16(param::POLY_VOICES),
+        id16(param::POLY_RESTRIKE),
         id16(param::BMUTE),
         id16(param::BMUTE_OPEN),
         id16(param::BMUTE_AMT),
@@ -480,9 +501,9 @@ mod size_tests {
     use super::*;
 
     /// 各状態の大きさの上限（バイト、64 ビットの機種。32 ビットではポインターが小さいので測らない）。
-    const CHANNEL_MAX: usize = 32_112; // 録音のループ点（`DrumSample::loop_points`、サンプラーとドラムの録音の 2 つ）の分で 16 バイト増えた。 パラメータ 3 個（`comp_mix`・`trim`・`fader`）の分で 16 バイト増えた。 ドラムの 3 つ目のフィルター（`DrumState::filt3`）・チョークの状態（`choked`）とパラメータ 1 個（`choke`）の分で 24 バイト増えた。 フィルターの前の歪みの 2 倍のレートの上げ下げ（`VoiceFilter::over`、左右）の分で 496 バイト、LFO の位相・1 回だけの形（パラメータ 4 個と `Lfo::run` 2 つ）の分、コンプのパラメータ 3 個（`comp_ratio`・`comp_knee`・`comp_makeup`）の分で 16 バイト、パラメータ 2 個（`sat_os`・`fold_os`）の分で 8 バイト増えた。 LFO の行き先 3 つ（グラニュラー、`Mods::sum`）の分で 8 バイト増えた。 グラニュラーのパラメータ 2 個（`gr_fb`・`gr_quant`）の分で 8 バイト増えた。 エンベロープの段ごとの曲がり具合のパラメータ 12 個（`acurve` など）の分で 48 バイト増えた。 サンプラーの和音・ポリフォニックの音ごとの録音の位置（`OscCore::smp_pos`、8 バイト × 単音と和音の 8 音）の分で 64 バイト増えた。 ブラッシーのパラメータを 1 サンプルごとに読み直さず覚えておく分（`BrassPlay::params`）で 16 バイト増えた。 音色・奏法ごとの状態を構造体にまとめた（`DrumState`・`BrassPlay`・`BowPlay`・`PolyState`）ときの、それぞれの末尾の詰め物の分で 24 バイト増えた（項目は増やしていない）。 管の作りごとのパラメータ 2 個（`tube_air`・`tube_dark`）の分で 8 バイト増えた。ノイズで鳴らす管（`TubeBank`、中身はヒープ）への参照とパラメータ 6 個（`tube_*`）の分で 32 バイト増えた。 弓で弾く弦楽器の音作り（`BowedBody`、ヒープに置いた `Box` の参照）・つないだ音の滑りと弓を緩める状態・その倍率とパラメータ 6 個の分で 64 バイト増えた。 物理モデルの弦の質感のパラメータ 6 個（`str_exc` など・`body_type`）と、胴の係数を決めたときの種類の分で 32 バイト増えた（並びの詰め物を含む）。 アンサンブルのパラメータ 7 個（`ens_*`）の分で 24 バイト増えた。 金管の奏法（`brass.rs`）の状態・ヒープに置いたミュートのフィルターの参照・フラッターとパラメータ 13 個の分で 80 バイト増えた。 ティンパニ（`@19`）の共振器（ヒープに置いた `Box` の参照）・最後に叩いた鍵盤とパラメータ 4 個（`timp_*`）の分で 24 バイト増えた。 物理モデルの弦の遅延線（`StringBank`、中身はヒープ）への参照とパラメータ 4 個（`str_*`）の分で 24 バイト増えた。 取り込んだウェーブテーブルの表（`Arc` の参照）とパラメータ 1 個（`wt_slot`）の分で 16 バイト増えた。 層（`LayerLink`、親の乱数の状態・使い回した鍵盤・遅らせる音）とパラメータ 33 個（層・同時発音数・マクロ）の分で 176 バイト増えた。 ドリフトの格子点の表（`UniCache`）の分で 120 バイト増えた。 ユニゾンの声ごとの表（`UniCache`）の分で 184 バイト増えた。 スーパーソウの音作りのパラメータ 5 個と発音ごとの位相の状態（`phase_*`）の分で 32 バイト増えた。 `stut_dot`・`fshift_fb` のパラメータ 2 個の分で 16 バイト（ほかに `gate_hold`・`step_key`）増えた。`@wave` の波形（`UserWave`、中身はヒープ）の分で 24 バイト、パラメータ 3 個（スタッター）の分で 16 バイト増えた
+    const CHANNEL_MAX: usize = 32_256; // パラメータ 2 個（`tone_bright`・`tone_len`）と明るさの棚（`BrightShelf`）の分で 32 バイト増えた。 音のつなぎ目（`Joint`、トラックの出口とポリフォニックの和の 2 つ）の分で 56 バイト増えた。 リードの音色のパラメータ 7 個と状態（`Physical::reeds`、中身はヒープ）への参照の分で 40 バイト増えた。 毎サンプル使う係数の覚え書き（`CoefMemo`、中身はヒープ）への参照の分で 8 バイト増えた。 打つ時刻のばらつきのパラメータ 1 個（`hum_time`）の分で 8 バイト増えた（並びの詰め物を含む）。 録音のループ点（`DrumSample::loop_points`、サンプラーとドラムの録音の 2 つ）の分で 16 バイト増えた。 パラメータ 3 個（`comp_mix`・`trim`・`fader`）の分で 16 バイト増えた。 ドラムの 3 つ目のフィルター（`DrumState::filt3`）・チョークの状態（`choked`）とパラメータ 1 個（`choke`）の分で 24 バイト増えた。 フィルターの前の歪みの 2 倍のレートの上げ下げ（`VoiceFilter::over`、左右）の分で 496 バイト、LFO の位相・1 回だけの形（パラメータ 4 個と `Lfo::run` 2 つ）の分、コンプのパラメータ 3 個（`comp_ratio`・`comp_knee`・`comp_makeup`）の分で 16 バイト、パラメータ 2 個（`sat_os`・`fold_os`）の分で 8 バイト増えた。 LFO の行き先 3 つ（グラニュラー、`Mods::sum`）の分で 8 バイト増えた。 グラニュラーのパラメータ 2 個（`gr_fb`・`gr_quant`）の分で 8 バイト増えた。 エンベロープの段ごとの曲がり具合のパラメータ 12 個（`acurve` など）の分で 48 バイト増えた。 サンプラーの和音・ポリフォニックの音ごとの録音の位置（`OscCore::smp_pos`、8 バイト × 単音と和音の 8 音）の分で 64 バイト増えた。 ブラッシーのパラメータを 1 サンプルごとに読み直さず覚えておく分（`BrassPlay::params`）で 16 バイト増えた。 音色・奏法ごとの状態を構造体にまとめた（`DrumState`・`BrassPlay`・`BowPlay`・`PolyState`）ときの、それぞれの末尾の詰め物の分で 24 バイト増えた（項目は増やしていない）。 管の作りごとのパラメータ 2 個（`tube_air`・`tube_dark`）の分で 8 バイト増えた。ノイズで鳴らす管（`TubeBank`、中身はヒープ）への参照とパラメータ 6 個（`tube_*`）の分で 32 バイト増えた。 弓で弾く弦楽器の音作り（`BowedBody`、ヒープに置いた `Box` の参照）・つないだ音の滑りと弓を緩める状態・その倍率とパラメータ 6 個の分で 64 バイト増えた。 物理モデルの弦の質感のパラメータ 6 個（`str_exc` など・`body_type`）と、胴の係数を決めたときの種類の分で 32 バイト増えた（並びの詰め物を含む）。 アンサンブルのパラメータ 7 個（`ens_*`）の分で 24 バイト増えた。 金管の奏法（`brass.rs`）の状態・ヒープに置いたミュートのフィルターの参照・フラッターとパラメータ 13 個の分で 80 バイト増えた。 ティンパニ（`@19`）の共振器（ヒープに置いた `Box` の参照）・最後に叩いた鍵盤とパラメータ 4 個（`timp_*`）の分で 24 バイト増えた。 物理モデルの弦の遅延線（`StringBank`、中身はヒープ）への参照とパラメータ 4 個（`str_*`）の分で 24 バイト増えた。 取り込んだウェーブテーブルの表（`Arc` の参照）とパラメータ 1 個（`wt_slot`）の分で 16 バイト増えた。 層（`LayerLink`、親の乱数の状態・使い回した鍵盤・遅らせる音）とパラメータ 33 個（層・同時発音数・マクロ）の分で 176 バイト増えた。 ドリフトの格子点の表（`UniCache`）の分で 120 バイト増えた。 ユニゾンの声ごとの表（`UniCache`）の分で 184 バイト増えた。 スーパーソウの音作りのパラメータ 5 個と発音ごとの位相の状態（`phase_*`）の分で 32 バイト増えた。 `stut_dot`・`fshift_fb` のパラメータ 2 個の分で 16 バイト（ほかに `gate_hold`・`step_key`）増えた。`@wave` の波形（`UserWave`、中身はヒープ）の分で 24 バイト、パラメータ 3 個（スタッター）の分で 16 バイト増えた
     const CHORD_SLOT_MAX: usize = 3_488; // サンプラーの音ごとの録音の位置（`OscCore::smp_pos`）の分で 8 バイト増えた
-    const POLY_VOICE_MAX: usize = 4_544; // フィルターの前の歪みの 2 倍のレートの上げ下げ（`VoiceFilter::over`）の分で 496 バイト、音ごとの LFO の 1 回だけの形（`Lfo::run`）の分で 8 バイト、音ごとの LFO 2 本（`Lfo` と今の値）の分で 32 バイト、音ごとの汎用のエンベロープ 2 つ（`ModEnv`）の分で 16 バイト、サンプラーの音ごとの録音の位置（`OscCore::smp_pos`）の分で 8 バイト、アンサンブルの奏者の値（`Player`）の分で 24 バイト、金管の奏法の音ごとの状態（`BrassState`）の分で 8 バイト、音ごとの多段エンベロープ（`Mseg`）の分で 24 バイト増えた
+    const POLY_VOICE_MAX: usize = 4_552; // 明るさの棚（`BrightShelf`）の分で 8 バイト増えた。 フィルターの前の歪みの 2 倍のレートの上げ下げ（`VoiceFilter::over`）の分で 496 バイト、音ごとの LFO の 1 回だけの形（`Lfo::run`）の分で 8 バイト、音ごとの LFO 2 本（`Lfo` と今の値）の分で 32 バイト、音ごとの汎用のエンベロープ 2 つ（`ModEnv`）の分で 16 バイト、サンプラーの音ごとの録音の位置（`OscCore::smp_pos`）の分で 8 バイト、アンサンブルの奏者の値（`Player`）の分で 24 バイト、金管の奏法の音ごとの状態（`BrassState`）の分で 8 バイト、音ごとの多段エンベロープ（`Mseg`）の分で 24 バイト増えた
 
     #[test]
     fn state_sizes_do_not_grow_silently() {

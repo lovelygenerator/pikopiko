@@ -123,4 +123,14 @@ mod tests {
         }
         assert!(Inline::from_name("octal").is_none());
     }
+
+    #[test]
+    fn sizes() {
+        assert_eq!(parse_size("4096"), Some(4096));
+        assert_eq!(parse_size("16k"), Some(16384));
+        assert_eq!(parse_size("2K"), Some(2048));
+        assert_eq!(parse_size("0"), None);
+        assert_eq!(parse_size("k"), None);
+        assert_eq!(parse_size("-1"), None);
+    }
 }

@@ -1,0 +1,6 @@
+; pcm の音色集：ドラムをまとめて読む（#include "@pcm/drums"）
+#include "@pcm/kick"
+#include "@pcm/snare"
+#include "@pcm/hat"
+#include "@pcm/crash"
+#include "@pcm/tom"

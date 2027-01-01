@@ -1,4 +1,4 @@
-//! 取扱説明書 docs/guide/06-va.md（拡張音源 va）の例が動くことを確かめる。
+//! 取扱説明書 docs/guide/06-va.md（拡張音源 va）と 13-finishing.md（曲を仕上げる）の例が動くことを確かめる。
 #![cfg(feature = "va")]
 
 use std::sync::Arc;
@@ -92,7 +92,7 @@ fn section21_3_presets() {
     }
     let src = "#synth va
 $kick = @5 %decay=60 %gain=264
-$trance_lead = @1 %poly=0 %voices=11 %detune=45 %width=85 %hpf=35 %cutoff=100 %fenv=25 %fdecay=25 %res=15 %osc2=1 %osc2_oct=3 %osc2_fine=54 %osc2_mix=35 %lfo_dest=1 %lfo_depth=25 %lfo_sync=32 %release=25 %rev=40 %dly=35 %cho=30 %gain=151
+$trance_lead = @1 %poly=0 %voices=11 %detune=45 %width=85 %hpf=35 %cutoff=100 %fenv=25 %fdecay=25 %res=15 %osc2=1 %osc2_oct=3 %osc2_fine=54 %osc2_mix=35 %lfo_dest=1 %lfo_depth=25 %lfo_sync=32 %release=25 %rev=40 %dly=35 %cho=30 %vel_tone=50 %gain=139
 A t140 $kick o1 [a4]16
 B $trance_lead %rev=40 o5 l8 [a >c e a<]8
 ";
@@ -104,7 +104,7 @@ B $trance_lead %rev=40 o5 l8 [a >c e a<]8
 fn section21_3_lead_expression() {
     let src = "#synth va
 @vib lead = 30 55 25
-$trance_lead = @1 %poly=0 %voices=11 %detune=45 %width=85 %hpf=35 %cutoff=100 %fenv=25 %fdecay=25 %res=15 %osc2=1 %osc2_oct=3 %osc2_fine=54 %osc2_mix=35 %lfo_dest=1 %lfo_depth=25 %lfo_sync=32 %release=25 %rev=40 %dly=35 %cho=30 %gain=151
+$trance_lead = @1 %poly=0 %voices=11 %detune=45 %width=85 %hpf=35 %cutoff=100 %fenv=25 %fdecay=25 %res=15 %osc2=1 %osc2_oct=3 %osc2_fine=54 %osc2_mix=35 %lfo_dest=1 %lfo_depth=25 %lfo_sync=32 %release=25 %rev=40 %dly=35 %cho=30 %vel_tone=50 %gain=139
 A t140 $trance_lead @vib lead v12 o5 e4. d8 c4 {c d}4 v13 e4. g8 v12 a2
 ";
     let guide = include_str!("../../../../docs/guide/06-va.md");
@@ -266,5 +266,25 @@ B $pluck_bass %cutoff=60 o2 l8 [c c >c< c]2
     }
     for t in pikopiko::synth::tones::tones(&pikopiko::synth::va::VA) {
         assert!(ch.contains(&format!("`{}`", t.name)), "{}", t.name);
+    }
+}
+
+/// 「曲を仕上げる」の例は、日本語版と英語版で同じで、警告なしに翻訳できる。
+#[test]
+fn finishing_examples_compile_and_match_the_english_page() {
+    let examples = |guide: &'static str| -> Vec<&'static str> {
+        guide
+            .split("```mml\n")
+            .skip(1)
+            .map(|rest| rest.split("```").next().unwrap())
+            .collect()
+    };
+    let ja = examples(include_str!("../../../../docs/guide/13-finishing.md"));
+    let en = examples(include_str!("../../../../docs/en/guide/13-finishing.md"));
+    assert_eq!(ja.len(), 2);
+    assert_eq!(ja, en);
+    for src in ja {
+        let (song, diags) = pikopiko::synth::compile(src);
+        assert!(song.is_some() && diags.is_empty(), "{diags:?}\n{src}");
     }
 }

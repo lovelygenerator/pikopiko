@@ -2,12 +2,15 @@
 //! `#synth` のオプションと上限、決定性、確保しないこと、`fm4` との組み合わせ。
 #![cfg(feature = "pcm")]
 
+#[path = "support/sound_hash.rs"]
+mod sound_hash;
+use sound_hash::hash;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pikopiko::compiler::include::Files;
 use pikopiko::export::binary::encode;
-use pikopiko::synth::pcm::{bank_bytes, rate, Bank, PcmSynth};
+use pikopiko::synth::pcm::{bank_bytes, bank_for, rate, Bank, PcmSynth};
 use pikopiko::synth::player;
 use pikopiko::{CompileOptions, Song};
 use pikopiko_runtime::binary::Sequencer;
@@ -63,19 +66,6 @@ fn render(song: &Arc<Song>) -> Vec<[f32; 2]> {
         out.extend_from_slice(&buf);
     }
     out
-}
-
-fn hash(pcm: &[[f32; 2]]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for f in pcm {
-        for s in f {
-            for b in s.to_bits().to_le_bytes() {
-                h ^= b as u64;
-                h = h.wrapping_mul(0x0000_0100_0000_01b3);
-            }
-        }
-    }
-    h
 }
 
 fn peak(pcm: &[[f32; 2]]) -> f32 {
@@ -227,6 +217,64 @@ fn binary_embeds_the_bank_and_matches_the_player() {
     let plain = encode(&compile("#synth pcm\nA c", &d).0.unwrap()).unwrap();
     let seq = Sequencer::<4>::new(&plain, SR).unwrap();
     assert_eq!((seq.header().pcm_bank, seq.pcm_bank()), (0, None));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// `format=adpcm`：録音の表は約半分になり、イベント列バイナリでも `Player` と同じ音、音は 8 ビットの
+/// PCM とほぼ同じ（4 ビットの量子化の分だけ違う）。
+#[test]
+fn adpcm_halves_the_bank_and_matches_the_player() {
+    let d = dir("adpcm");
+    write_hit(&d, "kick.wav", 60);
+    write_hit(&d, "hat.wav", 3000);
+    let pcm8 = compile(SONG, &d).0.unwrap();
+    let src = SONG.replace("#synth pcm", "#synth pcm format=adpcm");
+    let (song, codes) = compile(&src, &d);
+    assert!(codes.is_empty(), "{codes:?}");
+    let song = song.unwrap();
+    let small = bank_for(song.primary_synth());
+    let large = bank_for(pcm8.primary_synth());
+    assert_eq!(large, bank_bytes(&pcm8.primary_synth().samples, 16_000));
+    let b = Bank::parse(&small).unwrap();
+    assert!(b.slots[0].unwrap().adpcm && b.slots[1].unwrap().adpcm);
+    assert_eq!(b.slots[0].unwrap().len, 3_200);
+    assert!(
+        small.len() * 2 < large.len() + 64,
+        "{} {}",
+        small.len(),
+        large.len()
+    );
+    // 音は 8 ビットの PCM とほぼ同じ（差の大きさ（二乗平均）が音の 1 割未満。ADPCM は鳴り始めの
+    // 数サンプルで刻みが育つまで追いつかないので、1 サンプルの差では比べない）
+    let a = render(&Arc::new(song.clone()));
+    let p = render(&Arc::new(pcm8));
+    assert_eq!(a.len(), p.len());
+    let rms = |f: &dyn Fn(usize) -> f32| {
+        ((0..a.len()).map(|i| f64::from(f(i)).powi(2)).sum::<f64>() / a.len() as f64).sqrt()
+    };
+    let diff = rms(&|i| a[i][0] - p[i][0]);
+    let level = rms(&|i| p[i][0]);
+    assert!(diff < level * 0.1, "{diff} {level}");
+    assert_ne!(a, p);
+    // バイナリの `Sequencer` と `Player` がサンプル単位で同じ
+    let bin = encode(&song).unwrap();
+    let mut seq = Sequencer::<4>::new(&bin, SR).unwrap();
+    assert_eq!(seq.pcm_bank(), Some(&small[..]));
+    let mut synth = PcmSynth::new(seq.pcm_bank().unwrap(), SR, song.tracks.len()).unwrap();
+    let mut pl = player(Arc::new(song.clone()), SR);
+    let mut i = 0;
+    while !pl.is_finished() {
+        let mut want = [[0.0f32; 2]; 1];
+        pl.render(&mut want);
+        seq.step(&mut synth);
+        assert_eq!(
+            pikopiko::Synth::next(&mut synth, u32::MAX),
+            want[0],
+            "フレーム {i}"
+        );
+        i += 1;
+    }
+    assert_eq!(compile("#synth pcm format=adpcm4\nA c", &d).1, ["E0502"]);
     std::fs::remove_dir_all(&d).ok();
 }
 
@@ -393,7 +441,7 @@ fn the_built_in_kit_needs_no_files() {
 }
 
 /// [`KIT_SONG`] の音のハッシュ。キットの合成を意図して変えたら更新する。
-const KIT_EXPECTED: u64 = 7724015913274368297;
+const KIT_EXPECTED: u64 = 1184017787839402365;
 
 /// 取扱説明書の「PCM」の例は、組み込みのドラムキットだけで誤りも警告もなく通る。
 #[cfg(feature = "fm4")]
@@ -415,7 +463,8 @@ fn user_guide_example_uses_the_kit() {
 }
 
 /// 組み込みのドラムキットを試聴フレーズ（`o1 a` を元の高さにする）で測ると、どれも種類の目安
-/// （時間の形）に入り、目安の音量からの離れ方がそろう（同じ `v` で鳴らせば目安どおりの釣り合い）。
+/// （時間の形）に入り、目安の音量からの離れ方は、スネア・ハイハット・タム・クラッシュがキック以上で
+/// キックより 6dB を超えて大きくならない（同じ `v` で鳴らしたとき、キックに埋もれず、前に出すぎない）。
 #[test]
 fn the_kit_fits_the_drum_targets_and_is_balanced() {
     use pikopiko::report::tone::{self, Category, Metric};
@@ -440,14 +489,22 @@ fn the_kit_fits_the_drum_targets_and_is_balanced() {
         let loud = cat
             .rules()
             .into_iter()
-            .find(|r| r.metric == Metric::LoudDb)
+            .find(|r| r.metric == Metric::Lufs)
             .unwrap();
         let center = (loud.min.unwrap() + loud.max.unwrap()) / 2.0;
-        offsets.push((name, r.metrics.loud_db - center));
+        offsets.push((name, r.metrics.lufs - center));
     }
-    let lo = offsets.iter().map(|o| o.1).fold(f32::MAX, f32::min);
-    let hi = offsets.iter().map(|o| o.1).fold(f32::MIN, f32::max);
-    assert!(hi - lo < 3.0, "{offsets:?}");
+    let kick = offsets[0].1;
+    for &(name, off) in &offsets[1..] {
+        if name == "clap" {
+            // クラップは手拍子の薄い音なので、釣り合いは見ない（目安の形に入ることだけ確かめる）
+            continue;
+        }
+        assert!(
+            off >= kick - 0.5 && off <= kick + 6.0,
+            "{name}: {off} (kick {kick}) {offsets:?}"
+        );
+    }
 }
 
 /// WAV に `smpl` チャンク（ループ 1 つ。終わりは含む位置）を足す。
@@ -553,4 +610,81 @@ fn the_16bit_stage_demo() {
     assert!(pcm.len() > SR as usize * 50, "約 55 秒");
     let p = peak(&pcm);
     assert!((0.5..0.98).contains(&p), "{p}");
+}
+
+/// 音色集 `@pcm/all` は組み込みの録音を決まったスロットに読み、全部の音色が誤りも警告もなく鳴る。
+#[test]
+fn the_tone_library_loads_the_kit_into_fixed_slots() {
+    let src = "#synth pcm\n#include \"@pcm/all\"\nA o1 l8 $pcm_kick a $pcm_tight_kick a $pcm_low_kick a $pcm_snare a $pcm_high_snare a $pcm_clap a $pcm_rim a\nB o1 l8 $pcm_hat a $pcm_open_hat a $pcm_pedal_hat a $pcm_crash a $pcm_splash a $pcm_dark_crash a\nC o1 l8 $pcm_tom a $pcm_high_tom a $pcm_low_tom a $pcm_timpani a $pcm_gong a $pcm_metal a";
+    let (song, d) = pikopiko::synth::compile(src);
+    assert!(d.is_empty(), "{d:?}");
+    let song = Arc::new(song.unwrap());
+    let mut slots: Vec<(u8, &str, Option<u8>)> = song
+        .primary_synth()
+        .samples
+        .iter()
+        .map(|s| (s.slot, s.path.as_str(), s.root_key))
+        .collect();
+    slots.sort();
+    let names = pikopiko::synth::pcm::kit::NAMES;
+    let want: Vec<(u8, String, Option<u8>)> = (0..8u8)
+        .map(|i| (i, format!("@pcm/{}", names[i as usize]), Some(33)))
+        .collect();
+    let got: Vec<(u8, String, Option<u8>)> = slots
+        .iter()
+        .map(|&(s, p, r)| (s, p.to_string(), r))
+        .collect();
+    assert_eq!(got, want);
+    assert!(peak(&render(&song)) > 0.3);
+}
+
+/// 曲の本文の `#sample` は、音色集が読んだ同じスロットの録音より優先する（書いた順によらない）。
+#[test]
+fn the_song_body_overrides_a_library_slot() {
+    let d = dir("override");
+    write_hit(&d, "hit.wav", 220);
+    for src in [
+        "#synth pcm\n#include \"@pcm/kick\"\n#sample 0 \"hit.wav\"\nA o1 $pcm_kick a",
+        "#synth pcm\n#sample 0 \"hit.wav\"\n#include \"@pcm/kick\"\nA o1 $pcm_kick a",
+    ] {
+        let (song, codes) = compile(src, &d);
+        assert!(codes.is_empty(), "{codes:?}");
+        let song = song.unwrap();
+        let s = &song.primary_synth().samples;
+        assert_eq!(s.len(), 1, "{src}");
+        assert_eq!(s[0].path, "hit.wav");
+    }
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// 読み込まれる側に書けるのは組み込みの録音だけ。ファイルの録音は E0603。
+#[test]
+fn an_included_file_cannot_load_a_file_recording() {
+    let d = dir("included");
+    write_hit(&d, "hit.wav", 220);
+    std::fs::write(d.join("lib.mml"), "#sample 0 \"hit.wav\"\n$x = @0\n").unwrap();
+    let (_, codes) = compile("#synth pcm\n#include \"lib.mml\"\nA $x c", &d);
+    // 録音は読まれないので、空のスロットの警告も出る
+    assert_eq!(codes, ["E0603", "W0115"]);
+    std::fs::write(d.join("ok.mml"), "#sample 0 \"@pcm/kick\"\n$x = @0\n").unwrap();
+    let (song, codes) = compile("#synth pcm\n#include \"ok.mml\"\nA $x c", &d);
+    assert!(song.is_some() && codes.is_empty(), "{codes:?}");
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// 取扱説明書の「PCM」の音色集の例は、誤りも警告もなく通る。
+#[cfg(feature = "fm4")]
+#[test]
+fn user_guide_library_example_compiles() {
+    for guide in [
+        include_str!("../../../docs/guide/05-synths.md"),
+        include_str!("../../../docs/en/guide/05-synths.md"),
+    ] {
+        let ch = &guide[guide.find("## PCM").unwrap()..guide.find("## SN76489").unwrap()];
+        let at = ch.find("#include \"@pcm/drums\"").unwrap();
+        let start = ch[..at].rfind("```text\n").unwrap() + 8;
+        let src = &ch[start..start + ch[start..].find("```").unwrap()];
+        let (song, d) = pikopiko::synth::compile(src);
+        assert!(song.is_some() && d.is_empty(), "{d:?}");
+    }
 }

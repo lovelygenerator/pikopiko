@@ -1,7 +1,9 @@
 //! 展開：ループ、マクロ、状態を解決したフラットなイベント列を作る。
 
-use crate::compiler::ast::{Ast, ChordNote, EnvelopeDef, Length, Node, Swing, SynthDirective};
-use crate::compiler::diagnostic::{codes, term, DiagArg, Diagnostic, Span};
+use crate::compiler::ast::{
+    Ast, ChordNote, EnvelopeDef, Length, Node, OrnamentKind, Pitch, Swing, SynthDirective,
+};
+use crate::compiler::diagnostic::{codes, term, DiagArg, Diagnostic, Message, Span};
 use crate::compiler::parser::dots_ok;
 use crate::msg;
 use crate::synth::{self, OptionKind, SynthConfig, SynthSpec};
@@ -16,14 +18,18 @@ mod expand;
 mod expander;
 mod lanes;
 mod layers;
+pub(crate) mod lyrics;
 mod node;
+mod ornament;
 mod ramps;
 mod roll;
 mod swing;
+mod until;
 mod warnings;
 mod wavetable;
 
-use bars::BarMemo;
+pub(crate) use bars::repeat_target;
+use bars::{position_args, BarMemo};
 use buses::*;
 use expand::*;
 use expander::*;
@@ -34,7 +40,7 @@ use warnings::*;
 
 pub(crate) use expander::node_span;
 pub use expander::MAX_ENVELOPES;
-pub use lanes::NO_SYNTH;
+pub use lanes::{MIX_TRACK, NO_SYNTH};
 pub(crate) use warnings::notation_ticks;
 
 /// 既定値（`docs/spec.md` と一致させる）。
@@ -43,6 +49,9 @@ pub const DEFAULT_TEMPO: u16 = pikopiko_runtime::defaults::TEMPO;
 pub const DEFAULT_TEMPO_MILLI: u32 = pikopiko_runtime::defaults::TEMPO_MILLI;
 pub const DEFAULT_OCTAVE: u8 = 4;
 pub const DEFAULT_LENGTH_TICKS: u32 = WHOLE_TICKS / 4;
+/// 前打音 1 つの既定の長さ（64 分音符。`@grace` で変える）。t120 で約 31 ms で、笛のカットやフィドルの
+/// 装飾の短さ（20〜40 ms ほど）に近い。
+pub const DEFAULT_GRACE_TICKS: u32 = WHOLE_TICKS / 64;
 pub const DEFAULT_VOLUME: u8 = pikopiko_runtime::defaults::VOLUME;
 pub const DEFAULT_GATE: u8 = 8;
 /// `basic` 音源の既定の音色。音源ごとの既定は [`Song::default_tone`]。
@@ -162,6 +171,8 @@ pub struct Event {
     pub span: Span,
 }
 
+/// A compiled song, ready to play: the expanded events of each track, the chosen synths, markers, metadata and tables.
+///
 /// 再生できる形の曲。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -185,7 +196,8 @@ pub struct Song {
     /// [`SynthConfig::track_params`] の添字は、その音源のチャンネルの番号。
     pub synths: Vec<SynthConfig>,
     /// トラック（[`Song::tracks`]。隠れたトラックも含む）ごとの音源の番号（[`Song::synths`] の添字）。
-    /// どの音源にも属さない空のトラック（範囲の外の、書いていない名前）は [`NO_SYNTH`]。
+    /// どの音源にも属さない空のトラック（範囲の外の、書いていない名前）は [`NO_SYNTH`]、範囲つきの曲の
+    /// バス・出口の隠れたトラック（PC の曲全体のミキサーのトラック）は [`MIX_TRACK`]。
     ///
     /// 音源の中のチャンネルは、その音源に属するトラックを番号の順に並べた位置（[`Song::synth_tracks`]）。
     /// 音源が 1 つの曲では全部 0 で、チャンネルはトラックの番号と同じ。読むときになければ全部 0 とみなす。
@@ -335,10 +347,11 @@ impl Song {
         self.synths.len() > 1 || self.track_synths.iter().any(|&l| l != 0)
     }
 
-    /// トラック `track` の音源の番号（[`Song::synths`] の添字）。どの音源にも属さなければ `None`。
+    /// トラック `track` の音源の番号（[`Song::synths`] の添字）。どの音源にも属さなければ（曲全体のミキサーの
+    /// トラック [`MIX_TRACK`] も）`None`。
     pub fn synth_index(&self, track: usize) -> Option<usize> {
         match self.track_synths.get(track) {
-            Some(&NO_SYNTH) => None,
+            Some(&NO_SYNTH) | Some(&MIX_TRACK) => None,
             Some(&i) => Some(usize::from(i)),
             None => (track < self.tracks.len()).then_some(0),
         }
@@ -349,6 +362,11 @@ impl Song {
         (0..self.tracks.len())
             .filter(|&t| self.synth_index(t) == Some(synth))
             .collect()
+    }
+
+    /// トラック `track` が曲全体のミキサーのトラック（範囲つきの曲のバス・出口の隠れたトラック）か。
+    pub fn is_mix_track(&self, track: usize) -> bool {
+        self.track_synths.get(track) == Some(&MIX_TRACK)
     }
 
     /// 名前で出口の番号（[`Song::outs`] の添字）を引く。どのトラックからも送られない出口は `None`。
@@ -494,6 +512,17 @@ impl Vibrato {
 }
 
 impl DetuneEnvelope {
+    /// 定義（`@detune`・`@arp`。段の値はセント）から作る。段はそのまま写す（音量のエンベロープと
+    /// 違い、長い段を分けない）。
+    pub(crate) fn from_def(def: &crate::compiler::ast::DetuneDef) -> Self {
+        DetuneEnvelope {
+            name: def.name.clone(),
+            steps: def.steps.iter().map(|s| (s.cents, s.frames)).collect(),
+            loop_at: def.loop_at.map(|v| v as u16),
+            release_at: def.release_at.map(|v| v as u16),
+        }
+    }
+
     /// 再生側で使う形（借用）。
     pub fn view(&self) -> pikopiko_runtime::pitch::Detune<'_> {
         pikopiko_runtime::pitch::Detune {

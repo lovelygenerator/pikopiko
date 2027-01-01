@@ -1,0 +1,10 @@
+; SCC の音色集：音程のある打楽器（#include "@scc/perc"）。トラック A〜E の波形メモリ。o2〜o4 で鳴らす。離した後も響く（@env の / の後ろ）
+@env scc_timpani = 15 14 13 12 11 10:2 9:2 * 9 / 8:4 7:5 6:6 5:7 4:8 3:9 2:10 1:12 0
+@detune scc_timpani = 30:2 15:2 0
+$scc_timpani = @0 @env scc_timpani @vib off @arp off @detune scc_timpani
+@env scc_steel_drum = 15 13 12 11 10 9:2 8:2 * 7 / 6:4 5:5 4:6 3:7 2:8 1:10 0
+@arp scc_steel_drum = 12:2 0
+$scc_steel_drum = @6 @env scc_steel_drum @vib off @arp scc_steel_drum @detune off
+@env scc_cowbell = 15 12 10 9 8:2 * 7 / 6:3 5:4 4:5 3:6 2:8 1:10 0
+@arp scc_cowbell = * 0 7
+$scc_cowbell = @5 @env scc_cowbell @vib off @arp scc_cowbell @detune off

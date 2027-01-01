@@ -1,5 +1,5 @@
 //! `sfx-hd` の組み込みの音色集（`#include "@sfx-hd/<カテゴリ>"`）の約束：読み込める、名前が重ならない、
-//! 説明が全言語にある、プリセットが音色集と同じ並び・同じ中身で、音色集に移す前の 19 個と変わらない。
+//! 説明が全言語にある、プリセットが音色集と同じ並び・同じ中身で、決めた一覧（音色集に移す前の 19 個と、あとから足した音色）と変わらない。
 //!
 //! 音の目安（`report::tone` の測る種類）は、楽器の種類を前提にしていて効果音のカテゴリにはないので、
 //! 今は見ない（効果音の目安の値は別に決める）。
@@ -11,7 +11,8 @@ use pikopiko::synth::sfx_hd::presets;
 use pikopiko::synth::sfx_hd::SFX_HD as SFX;
 use pikopiko::synth::tones as library;
 
-/// 音色集に移す前のプリセット（名前・種類・中身）。音色集の正本を直すときは、音が変わることを
+/// 決めたプリセットの一覧（名前・種類・中身）。音色集に移す前の 19 個に、あとから足した音色を各カテゴリの最後に加えたもの。
+/// 音色集の正本を直すときは、音が変わることを
 /// わかったうえでここも直す（`sfx_hd_determinism.rs` のハッシュも変わる）。
 const BEFORE: &[(&str, &str, &str)] = &[
     ("hd_laser", "shoot", "@0"),
@@ -36,6 +37,7 @@ const BEFORE: &[(&str, &str, &str)] = &[
     ("hd_swipe", "move", "@7 %length=25 %l1_cut=100 %l1_cend=40"),
     ("hd_charge", "powerup", "@8"),
     ("hd_boost", "powerup", "@8 %length=40"),
+    ("hd_levelup", "powerup", "@4 %l1_pitch=84 %l1_pend=84 %l1_decay=150 %l2_pitch=88 %l2_pend=88 %l2_delay=90 %l2_decay=150 %l3_src=2 %l3_level=80 %l3_pitch=91 %l3_pend=91 %l3_delay=180 %l3_decay=500 %rev=30"),
 ];
 
 #[test]

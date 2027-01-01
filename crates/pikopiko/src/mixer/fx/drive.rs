@@ -38,6 +38,8 @@ pub mod kind {
 
 /// 真空管風の歪みで、片側だけ早く飽和させるためのずらし。
 const TUBE_BIAS: f32 = 0.35;
+/// `m::tanh(TUBE_BIAS)` の値（毎サンプル求め直さないため。同じビット列であることをテストが見張る）。
+const TANH_TUBE_BIAS: f32 = 0.336_375_53;
 /// ファズで持ち上げる倍率（`drive` の量に掛ける）。
 const FUZZ_BOOST: f32 = 4.0;
 /// 直流を切るハイパスの周波数（Hz）。聞こえる低音を削らない低さ。
@@ -57,7 +59,7 @@ pub(crate) fn makeup(amount: f32) -> f32 {
 pub(crate) fn shape(kind: u32, x: f32, k: f32) -> f32 {
     match kind {
         kind::HARD => (x * k).clamp(-1.0, 1.0),
-        kind::TUBE => m::tanh(x * k + TUBE_BIAS) - m::tanh(TUBE_BIAS),
+        kind::TUBE => m::tanh(x * k + TUBE_BIAS) - TANH_TUBE_BIAS,
         kind::FUZZ => (x * k * FUZZ_BOOST).clamp(-1.0, 1.0),
         _ => m::tanh(x * k),
     }
@@ -170,4 +172,15 @@ impl crate::mixer::param::ReadsParams for DriveFx {
         crate::mixer::param::id8(param::TDRIVE_TYPE),
         crate::mixer::param::id8(param::TDRIVE_OS),
     ];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 覚えておいた `tanh(TUBE_BIAS)` が、その場で求めた値とビット単位で同じ（音を変えない）。
+    #[test]
+    fn tanh_tube_bias_matches_libm() {
+        assert_eq!(m::tanh(TUBE_BIAS).to_bits(), TANH_TUBE_BIAS.to_bits());
+    }
 }

@@ -59,6 +59,13 @@ synth-sfx-library-select = Select (tone @6 as is)
 synth-sfx-library-confirm = Confirm. Rises in two short steps
 synth-sfx-library-cancel = Cancel. Falls briefly
 synth-sfx-library-cursor = Cursor move. A very short triangle wave
+synth-sfx-library-heart = A health pickup. A triangle wave that jumps up once
+synth-sfx-library-laser_rapid = A very short shot for rapid fire
+synth-sfx-library-explosion_far = A distant explosion, muffled and quieter
+synth-sfx-library-powerdown = A power-down. A square wave whose pitch falls
+synth-sfx-library-hit_soft = A light hit. A short, muffled sound
+synth-sfx-library-jump_double = A double jump. The pitch jumps partway up the rise
+synth-sfx-library-error_buzz = A buzzer for an action that is not allowed. A low, short square wave
 
 # Comment lines of the built-in tone library files (replaced when get_tones shows a file in the display language). Keys are synth-<synth>-tonefile-<file>-<nth comment>
 synth-sfx-tonefile-all-1 = Includes the whole sfx tone library (#include "@sfx/all")

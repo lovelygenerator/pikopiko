@@ -115,6 +115,69 @@ impl EnvRates {
     }
 }
 
+/// [`EnvRates`] を覚えておき、読むパラメータとサンプリング周波数が前と同じなら求め直さずに返す。
+///
+/// 係数は毎サンプル使うが、パラメータはめったに変わらない。同じ値から同じ式で求めた係数を返すので、
+/// 毎サンプル求め直していたときと音は 1 ビットも変わらない（`exp` を計算する回数だけが減る）。
+#[derive(Clone, Copy)]
+pub(in crate::synth::va::engine) struct EnvRatesCache {
+    /// 前に求めたときの、読んだパラメータの生の値とサンプリング周波数のビット列。
+    key: [u32; 8],
+    /// 前に求めた係数。まだ求めていなければ `None`。
+    rates: Option<EnvRates>,
+}
+
+impl EnvRatesCache {
+    /// まだ何も覚えていない状態。
+    pub(in crate::synth::va::engine) const NEW: Self = EnvRatesCache {
+        key: [0; 8],
+        rates: None,
+    };
+
+    /// [`EnvRates::filter`] と同じ値。
+    #[inline(always)]
+    pub(in crate::synth::va::engine) fn filter(&mut self, pv: ParamView<'_>, sr: f32) -> EnvRates {
+        let key = [
+            pv.raw(param::FATTACK),
+            pv.raw(param::FDECAY),
+            pv.raw(param::FSUSTAIN),
+            pv.raw(param::FRELEASE),
+            pv.raw(param::FACURVE),
+            pv.raw(param::FDCURVE),
+            pv.raw(param::FRCURVE),
+            sr.to_bits(),
+        ];
+        self.get(key, || EnvRates::filter(pv, sr))
+    }
+
+    /// [`EnvRates::general`] と同じ値。
+    #[inline(always)]
+    pub(in crate::synth::va::engine) fn general(
+        &mut self,
+        pv: ParamView<'_>,
+        n: usize,
+        sr: f32,
+    ) -> EnvRates {
+        let [a, d, s, r] = MENV_PARAMS[n].map(|i| pv.raw(i));
+        let [ac, dc, rc] = MENV_CURVES[n].map(|i| pv.raw(i));
+        let key = [a, d, s, r, ac, dc, rc, sr.to_bits()];
+        self.get(key, || EnvRates::general(pv, n, sr))
+    }
+
+    #[inline(always)]
+    fn get(&mut self, key: [u32; 8], make: impl FnOnce() -> EnvRates) -> EnvRates {
+        match self.rates {
+            Some(rates) if self.key == key => rates,
+            _ => {
+                let rates = make();
+                self.key = key;
+                self.rates = Some(rates);
+                rates
+            }
+        }
+    }
+}
+
 /// フィルターのエンベロープが読むパラメータ。
 pub(in crate::synth::va::engine) struct FilterEnv;
 

@@ -2,7 +2,7 @@
 //! 既定では音を変えないこと、声を重ねると音が変わり左右に広がること、ドリフトで音が時間とともに変わること、割れないことを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
+use super::util::SR;
 
 fn render_stereo(src: &str) -> Vec<[f32; 2]> {
     let (song, diags) = pikopiko::synth::compile(src);

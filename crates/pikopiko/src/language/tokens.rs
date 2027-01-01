@@ -14,8 +14,8 @@
 
 use core::ops::Range;
 
-use super::navigate::NAMED_COMMANDS;
 use super::position::LineIndex;
+use crate::compiler::commands::{self, NameKind, AT_COMMANDS};
 use crate::Span;
 
 /// 字句の種類。言語サーバーはセマンティックトークンの種類に対応させて送る。
@@ -39,12 +39,12 @@ pub enum TokenKind {
     Command,
     /// `%名前=値` と、指令の `キー=値`。
     Param,
-    /// `$名前`。
+    /// `$名前`、引数つきマクロの仮引数（定義の `(x, y)` の中の名前と、本文の `$x` `${x}`）。
     Macro,
     /// 名前を取る `@` コマンドとその名前（`@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@fm` `@mark`）、
     /// 省略記法（`mp 名前` `mpof` `ep 名前` `epof` `en 名前` `enof`）。
     Envelope,
-    /// `[` `]n` `|` `*`。
+    /// `[` `]n` `]:n` `|` `*`。
     Loop,
     /// `^` `&`。
     Tie,
@@ -73,8 +73,9 @@ impl TokenKind {
     ];
 }
 
-/// 色を付ける区間 1 つ。
+/// 色を付ける区間 1 つ。`serde` 機能で JSON にできる（`bytes` は `{"start":…,"end":…}`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
 pub struct Token {
     pub kind: TokenKind,
@@ -164,6 +165,22 @@ fn code_tokens(out: &mut Raw, code: &[u8], base: usize) {
         }
         i = word_end(code, i);
     } else {
+        // 引数つきマクロの定義の頭 `$名前(x, y) =`：仮引数を音符と読み違えないように、`=` まで先に色分けする
+        if let Some(close) = macro_params_end(code, i) {
+            let open = ident_end(code, i + 1);
+            push(i..open, TokenKind::Macro);
+            push(open..open + 1, TokenKind::Command);
+            i = open + 1;
+            while i < close {
+                let end = ident_end(code, i);
+                if end > i {
+                    push(i..end, TokenKind::Macro);
+                }
+                i = end.max(i + 1);
+            }
+            push(close..close + 1, TokenKind::Command);
+            i = close + 1;
+        }
         // 行頭の大文字の並び + 空白（または行末）はトラック名
         let upper = code[i..]
             .iter()
@@ -260,11 +277,19 @@ fn code_tokens(out: &mut Raw, code: &[u8], base: usize) {
                 }
                 (j - i, Some(TokenKind::Command))
             }
-            b'<' | b'>' | b'{' => (1, Some(TokenKind::Command)),
+            b'<' | b'>' | b'{' | b'(' | b')' => (1, Some(TokenKind::Command)),
             // ポルタメント `{c e}4`：閉じる `}` に音長が付く
             b'}' => (length(code, i + 1) - i, Some(TokenKind::Command)),
             // 和音 `'c e g'4`：閉じる `'` に音長が付く（開く `'` の後ろは音符なので 1 文字）
             b'\'' => (length(code, i + 1) - i, Some(TokenKind::Command)),
+            // 名前つきの装飾 `d4:cut`：`:` と名前を 1 つの語にする
+            b':' if code.get(i + 1).is_some_and(|c| c.is_ascii_lowercase()) => {
+                let mut j = i + 1;
+                while j < code.len() && code[j].is_ascii_lowercase() {
+                    j += 1;
+                }
+                (j - i, Some(TokenKind::Command))
+            }
             // ロール `e1:32,15`：`:` に打つ長さと `,目標` が付く
             b':' => {
                 let mut j = length(code, i + 1);
@@ -279,7 +304,13 @@ fn code_tokens(out: &mut Raw, code: &[u8], base: usize) {
             b'^' | b'&' => (1, Some(TokenKind::Tie)),
             b'[' | b'|' | b'*' => (1, Some(TokenKind::Loop)),
             b']' => {
+                // 回数 `]4` か、行き先の小節 `]:17`・小節の数 `]:+8`
                 let mut j = i + 1;
+                let bar = |c: &u8| c.is_ascii_digit() || *c == b'$';
+                let plus = usize::from(code.get(j + 1) == Some(&b'+'));
+                if code.get(j) == Some(&b':') && code.get(j + 1 + plus).is_some_and(bar) {
+                    j += 1 + plus;
+                }
                 while j < code.len() && code[j].is_ascii_digit() {
                     j += 1;
                 }
@@ -290,6 +321,12 @@ fn code_tokens(out: &mut Raw, code: &[u8], base: usize) {
                 (length(code, i) - i, Some(TokenKind::Number))
             }
             b'%' => (word_end(code, i) - i, Some(TokenKind::Param)),
+            // 引数つきマクロの本文の仮引数 `${x}`
+            b'$' if code.get(i + 1) == Some(&b'{') => {
+                let end = ident_end(code, i + 2);
+                let closed = code.get(end) == Some(&b'}');
+                (end + usize::from(closed) - i, Some(TokenKind::Macro))
+            }
             b'$' => (ident_end(code, i + 1) - i, Some(TokenKind::Macro)),
             b'0'..=b'9' => {
                 let mut j = i + 1;
@@ -305,6 +342,17 @@ fn code_tokens(out: &mut Raw, code: &[u8], base: usize) {
         }
         i += len.max(1);
     }
+}
+
+/// `i` から始まる行が引数つきマクロの定義 `$名前(…) =` なら、`)` の位置。
+fn macro_params_end(code: &[u8], i: usize) -> Option<usize> {
+    let open = ident_end(code, i + 1);
+    if code[i] != b'$' || open == i + 1 || code.get(open) != Some(&b'(') {
+        return None;
+    }
+    let close = open + code[open..].iter().position(|&c| c == b')')?;
+    let after = code[close + 1..].iter().find(|c| !c.is_ascii_whitespace());
+    (after == Some(&b'=')).then_some(close)
 }
 
 /// 音長（数字と付点、または `%` と tick 数）のあとの位置。
@@ -342,9 +390,9 @@ fn shorthand_len(code: &[u8], i: usize) -> Option<usize> {
     }
     let word = &code[i..j];
     let short = |w: &[u8]| {
-        NAMED_COMMANDS
+        AT_COMMANDS
             .iter()
-            .any(|(_, s, _)| s.is_some_and(|s| s.as_bytes() == w))
+            .any(|c| c.short.is_some_and(|s| s.as_bytes() == w))
     };
     if word.strip_suffix(b"of").is_some_and(short) {
         return Some(j - i);
@@ -360,9 +408,11 @@ fn shorthand_len(code: &[u8], i: usize) -> Option<usize> {
     Some(if end > k { end - i } else { j - i })
 }
 
-/// 名前を取る `@` コマンドか（`@` を除いた名前）。
+/// トラック行で名前を取る `@` コマンドか（`@` を除いた名前）。`@env p` を 1 つの字句にする。層
+/// （`@layer2` など）は含めない。
 fn is_named(cmd: &[u8]) -> bool {
-    NAMED_COMMANDS
-        .iter()
-        .any(|(name, _, _)| name.as_bytes() == cmd)
+    core::str::from_utf8(cmd)
+        .ok()
+        .and_then(commands::at_command)
+        .is_some_and(|c| c.in_track && c.names.is_some_and(|k| k != NameKind::Layer))
 }

@@ -522,3 +522,188 @@ fn player_turns_off_the_synth_limiter() {
     assert!(on <= 0.951, "with the limiter: {on}");
     assert!(off > 0.97, "without the limiter: {off}");
 }
+
+/// 声のグループの上限：超えたら同じグループのいちばん古いものを止める。ほかのグループと、グループのない曲は止めない。
+#[test]
+fn voice_group_steals_the_oldest() {
+    use pikopiko::mixer::{GroupId, PlayOptions};
+    const STEPS: GroupId = GroupId(1);
+    let (mut h, mut m) = mixer(SR);
+    let s = song("A c1");
+    let opts = PlayOptions::default().with_group(STEPS, 2);
+    let bgm = h.play(s.clone()).unwrap();
+    let other = h
+        .play_with(
+            pikopiko::synth::player(s.clone(), SR),
+            PlayOptions::default().with_group(GroupId(2), 1),
+        )
+        .unwrap();
+    let a = h
+        .play_with(pikopiko::synth::player(s.clone(), SR), opts)
+        .unwrap();
+    let b = h
+        .play_with(pikopiko::synth::player(s.clone(), SR), opts)
+        .unwrap();
+    // 下げきる前に次を鳴らしても、止めている途中のものは数えない
+    let c = h
+        .play_with(pikopiko::synth::player(s.clone(), SR), opts)
+        .unwrap();
+    let d = h
+        .play_with(pikopiko::synth::player(s.clone(), SR), opts)
+        .unwrap();
+    let mut out = vec![[0.0f32; 2]; SR as usize / 10];
+    m.process_stereo(&mut out);
+    assert!(!h.is_playing(a));
+    assert!(!h.is_playing(b));
+    assert!(h.is_playing(c));
+    assert!(h.is_playing(d));
+    assert!(h.is_playing(bgm));
+    assert!(h.is_playing(other));
+    assert_eq!(h.active_count(), 4);
+}
+
+/// 鳴らし直し：同じ印の曲が鳴っていれば止めてから鳴らす。違う印・違うグループの同じ印は重ねる。
+#[test]
+fn restart_key_replaces_the_same_sound() {
+    use pikopiko::mixer::{GroupId, PlayOptions};
+    let (mut h, mut m) = mixer(SR);
+    let s = song("A c1");
+    let p = || pikopiko::synth::player(s.clone(), SR);
+    let jump1 = h
+        .play_with(p(), PlayOptions::default().with_restart(7))
+        .unwrap();
+    let coin = h
+        .play_with(p(), PlayOptions::default().with_restart(8))
+        .unwrap();
+    let grouped = h
+        .play_with(
+            p(),
+            PlayOptions::default()
+                .with_group(GroupId(1), 0)
+                .with_restart(7),
+        )
+        .unwrap();
+    let jump2 = h
+        .play_with(p(), PlayOptions::default().with_restart(7))
+        .unwrap();
+    let mut out = vec![[0.0f32; 2]; SR as usize / 10];
+    m.process_stereo(&mut out);
+    assert!(!h.is_playing(jump1));
+    assert!(h.is_playing(jump2));
+    assert!(h.is_playing(coin));
+    assert!(h.is_playing(grouped));
+}
+
+/// 名前の印：同じ名前は同じ印（決まった FNV-1a）で、数の印と同じに鳴らし直す。
+#[test]
+fn restart_by_name() {
+    use pikopiko::mixer::{restart_key, PlayOptions};
+    // 64 ビットの FNV-1a の決まった値（版・環境によらない）
+    assert_eq!(restart_key(""), 0xcbf2_9ce4_8422_2325);
+    assert_eq!(restart_key("a"), 0xaf63_dc4c_8601_ec8c);
+    assert_eq!(restart_key("jump"), restart_key("jump"));
+    assert_ne!(restart_key("jump"), restart_key("coin"));
+    assert_eq!(
+        PlayOptions::default().with_restart_name("jump").restart,
+        Some(restart_key("jump"))
+    );
+    let (mut h, mut m) = mixer(SR);
+    let s = song("A c1");
+    let p = || pikopiko::synth::player(s.clone(), SR);
+    let jump1 = h
+        .play_with(p(), PlayOptions::default().with_restart_name("jump"))
+        .unwrap();
+    let coin = h
+        .play_with(p(), PlayOptions::default().with_restart_name("coin"))
+        .unwrap();
+    let jump2 = h
+        .play_with(
+            p(),
+            PlayOptions::default().with_restart(restart_key("jump")),
+        )
+        .unwrap();
+    let mut out = vec![[0.0f32; 2]; SR as usize / 10];
+    m.process_stereo(&mut out);
+    assert!(!h.is_playing(jump1));
+    assert!(h.is_playing(jump2));
+    assert!(h.is_playing(coin));
+}
+
+/// 奪うときは短いフェードで下げる（すぐ無音にしない）。`steal_fade` が 0 ならすぐ止める。
+#[test]
+fn stealing_fades_out_briefly() {
+    use pikopiko::mixer::PlayOptions;
+    use std::time::Duration;
+    let s = song("A @1 o4 c1");
+    let run = |fade: Duration| {
+        let (mut h, mut m) = mixer(SR);
+        let opts = PlayOptions::default().with_restart(1).with_steal_fade(fade);
+        h.play_with(pikopiko::synth::player(s.clone(), SR), opts)
+            .unwrap();
+        let mut warm = vec![[0.0f32; 2]; 400];
+        m.process_stereo(&mut warm);
+        // 2 つ目は音量 0 で鳴らし、1 つ目の消え方だけを聞く
+        let mut p = pikopiko::synth::player(s.clone(), SR);
+        p.handle(Command::SetVolume(0.0));
+        h.play_with(p, opts).unwrap();
+        let mut out = vec![[0.0f32; 2]; 400];
+        m.process_stereo(&mut out);
+        out
+    };
+    let d = limiter_latency_frames(SR) as usize;
+    let faded = run(Duration::from_millis(5));
+    let cut = run(Duration::ZERO);
+    // 5 ms（40 フレーム）の間は音が残り、その後は無音
+    assert!(faded[d..d + 30].iter().any(|f| f[0].abs() > 0.01));
+    assert!(faded[d + 45..].iter().all(|f| f[0] == 0.0));
+    assert!(cut[d + 1..].iter().all(|f| f[0] == 0.0));
+}
+
+/// 待ち行列を通しても、取り出す長さがばらばらでも、直接 `process_stereo` で引いた音と同じ並びになる。
+/// 足りないときは残りを無音で埋め、取り出せた数を返す。
+#[test]
+fn frame_ring_keeps_the_mixer_output_in_order() {
+    use pikopiko::mixer::FrameRing;
+    let s = song("#synth ay\nA t200 l8 cdefgab>c");
+    let (mut h1, mut m1) = mixer(SR);
+    h1.play(s.clone()).unwrap();
+    let mut direct = vec![[0.0f32; 2]; 3_000];
+    m1.process_stereo(&mut direct);
+
+    let (mut h2, mut m2) = mixer(SR);
+    h2.play(s).unwrap();
+    let mut ring = FrameRing::new(500);
+    let mut got: Vec<[f32; 2]> = Vec::new();
+    // ゲームは 133 フレームずつ作り（目標 400）、鳴らす側は 128 と 96 を交互に引く
+    let mut step = 0;
+    while got.len() < direct.len() {
+        assert!(ring.top_up(&mut m2, 400) <= 400);
+        assert!(ring.len() <= ring.capacity());
+        if step % 2 == 0 {
+            let (mut l, mut r) = ([0.0f32; 128], [0.0f32; 128]);
+            let n = ring.pop_planar(&mut l, &mut r);
+            assert_eq!(n, 128);
+            got.extend((0..n).map(|i| [l[i], r[i]]));
+        } else {
+            let mut inter = [0.0f32; 192];
+            let n = ring.pop_interleaved(&mut inter);
+            assert_eq!(n, 96);
+            got.extend((0..n).map(|i| [inter[2 * i], inter[2 * i + 1]]));
+        }
+        step += 1;
+    }
+    assert_eq!(&got[..direct.len()], &direct[..]);
+
+    // 足りないとき：溜まっている分だけ返し、残りは 0
+    ring.clear();
+    assert_eq!(ring.push(&[[0.5, -0.5]; 3]), 3);
+    let (mut l, mut r) = ([9.0f32; 8], [9.0f32; 8]);
+    assert_eq!(ring.pop_planar(&mut l, &mut r), 3);
+    assert_eq!(l, [0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    assert_eq!(r, [-0.5, -0.5, -0.5, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    assert!(ring.is_empty());
+    // 空きを超えて溜めようとした分は捨てる
+    assert_eq!(ring.push(&[[0.0, 0.0]; 600]), 500);
+    assert_eq!(ring.free(), 0);
+    assert_eq!(ring.fill_from(&mut m2, 10), 0);
+}

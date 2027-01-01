@@ -1,0 +1,8 @@
+; fm4 の音色集：hat（#include "@fm4/hat"）。o1 で鳴らすハイハット。帰還 7 と高い倍率で金属的な雑音を作る
+; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
+@fm fm4_hat = 4 7 / 31 20  0 15 15  0  0 15  0  0 / 31 20  0 15 15  6  0 13  0  0 / 31 20  0 15 15  0  0 11  3  0 / 31 20  0 15 15  6  0 14  7  0
+$fm4_hat = @fm fm4_hat @vib off @arp off @detune off
+@fm fm4_open_hat = 4 7 / 31 14  0 10 15  0  0 15  0  0 / 31 14  0 10 15  6  0 13  0  0 / 31 14  0 10 15  0  0 11  3  0 / 31 14  0 10 15  6  0 14  7  0
+$fm4_open_hat = @fm fm4_open_hat @vib off @arp off @detune off
+@fm fm4_tick_hat = 4 7 / 31 24  0 15 15  0  0 15  0  0 / 31 24  0 15 15  8  0 15  0  0 / 31 24  0 15 15  0  0 13  3  0 / 31 24  0 15 15  8  0 15  7  0
+$fm4_tick_hat = @fm fm4_tick_hat @vib off @arp off @detune off

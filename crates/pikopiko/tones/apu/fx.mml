@@ -1,0 +1,10 @@
+; 2A03 の音色集：効果音（#include "@apu/fx"）。トラック A・B のパルス。長い音で鳴らす展開の効果音
+@env apu_siren = 15
+@vib apu_siren = 0 6 200
+$apu_siren = @2 @env apu_siren @vib apu_siren @arp off @detune off
+@env apu_riser = 8:20 10:20 12:20 14:20 * 15
+@detune apu_riser = -2400:10 -2100:10 -1800:10 -1500:10 -1200:10 -900:10 -600:10 -300:10 0
+$apu_riser = @1 @env apu_riser @vib off @arp off @detune apu_riser
+@env apu_alarm = * 15:6 12:6
+@arp apu_alarm = * 0:6 7:6
+$apu_alarm = @0 @env apu_alarm @vib off @arp apu_alarm @detune off

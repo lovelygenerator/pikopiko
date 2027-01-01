@@ -1,0 +1,7 @@
+; 2A03 の音色集：スネア（#include "@apu/snare"）。トラック D のノイズ。ノイズの種類と速さも決める
+@env apu_snare = 15 13 11 9 7 5 4 3 2 1 0
+$apu_snare = @0 %noise_mode=0 %noise_period=6 @env apu_snare @vib off @arp off @detune off
+@env apu_short_snare = 15 9 4 1 0
+$apu_short_snare = @0 %noise_mode=0 %noise_period=3 @env apu_short_snare @vib off @arp off @detune off
+@env apu_low_snare = 15 14 12 10 8 6 4 2 1 0
+$apu_low_snare = @0 %noise_mode=0 %noise_period=9 @env apu_low_snare @vib off @arp off @detune off

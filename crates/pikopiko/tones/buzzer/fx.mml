@@ -1,0 +1,7 @@
+; buzzer の音色集：効果音（#include "@buzzer/fx"）。長い音で鳴らす展開の効果音。音量は変わらないので、音程の動きで作る
+@vib buzz_siren = 0 6 200
+$buzz_siren = @0 @vib buzz_siren @arp off @detune off
+@detune buzz_riser = -2400:10 -2100:10 -1800:10 -1500:10 -1200:10 -900:10 -600:10 -300:10 0
+$buzz_riser = @1 @vib off @arp off @detune buzz_riser
+@arp buzz_alarm = * 0:6 7:6
+$buzz_alarm = @2 @vib off @arp buzz_alarm @detune off

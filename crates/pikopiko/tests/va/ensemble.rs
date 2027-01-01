@@ -2,13 +2,7 @@
 //! ビブラート・明るさ・位置を変える。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::{render, SR};
 
 fn mono(x: &[[f32; 2]]) -> Vec<f32> {
     x.iter().map(|f| 0.5 * (f[0] + f[1])).collect()
@@ -118,4 +112,47 @@ fn tied_notes_move_every_player() {
 fn same_song_sounds_the_same() {
     let src = format!("#synth va\nA t120 {T} %ens=5 %ens_vib=100 %lfo_dest=0 %lfo_depth=8 o4 v15 l8 c e g > c4 < g e2");
     assert_eq!(render(&src), render(&src));
+}
+
+/// 奏者の人数 × 和音の音の数が音の枠（`poly_voices`）を超えても、和音の全部の音が鳴る（後の鍵が先の鍵の奏者を
+/// 使い切らない）。
+#[test]
+fn every_chord_note_sounds_with_many_players() {
+    let pcm = mono(&render(
+        "#synth va\nA t120 @3 %ens=8 %ens_pitch=0 %ens_jitter=0 %ens_vib=0 o4 v15 'c e g >c'1",
+    ));
+    let part = secs(&pcm, 0.3, 1.3);
+    let level = |hz: f32| {
+        let w = std::f32::consts::TAU * hz / SR as f32;
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, x) in part.iter().enumerate() {
+            re += x * (w * i as f32).cos();
+            im += x * (w * i as f32).sin();
+        }
+        re.hypot(im) / part.len() as f32
+    };
+    let levels = [261.63, 329.63, 392.0, 523.25].map(level);
+    let max = levels.iter().copied().fold(0.0, f32::max);
+    assert!(levels.iter().all(|l| *l > max * 0.2), "{levels:?}");
+}
+
+/// 余韻の残る和音を弾き替えて音の枠を使い回しても、つなぎ目に段差が出ない。胴の共鳴を通しても同じ。
+#[test]
+fn changing_chords_does_not_click() {
+    for extra in ["", "%body=60", "%vbody=80", "%poly_voices=32"] {
+        let pcm = mono(&render(&format!(
+            "#synth va\nA t120 @3 %ens=8 %attack=20 %release=40 {extra} o4 v15 l4 'c e g' 'd f a' 'e g b' 'c e g >c'"
+        )));
+        let jump = |from: f32, to: f32| {
+            secs(&pcm, from, to)
+                .windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0, f32::max)
+        };
+        for i in 1..4 {
+            let t = i as f32 * 0.5;
+            let (edge, steady) = (jump(t - 0.002, t + 0.002), jump(t - 0.2, t - 0.01));
+            assert!(edge < steady * 1.6 + 0.005, "{extra} {t}: {edge} {steady}");
+        }
+    }
 }

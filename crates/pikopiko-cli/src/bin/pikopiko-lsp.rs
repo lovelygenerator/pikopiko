@@ -177,33 +177,13 @@ impl Parsed<'_> {
 /// 読む。読めなければ、表示の言語の文（終了コード 2）。音色集が組み込みと名前が重なるときは、
 /// 組み込みが優先されることを標準エラー出力で知らせる。
 fn load_defs(parsed: &Parsed<'_>, texts: &Texts) -> Result<Vec<UserLibrary>, String> {
-    let synths_env = std::env::var_os("PIKOPIKO_SYNTHS");
-    pikopiko_cli::synthdefs::register_all(&parsed.synth_defs, synths_env.as_deref()).map_err(
-        |e| {
-            let (key, vals) = e.parts(|io| texts.io_error(io), |d| texts.error(d));
-            let args: Vec<(&str, Arg)> = vals
-                .iter()
-                .map(|(k, v)| (*k, Arg::from(v.as_str())))
-                .collect();
-            texts.tr_args(&format!("lsp-err-synthdef-{key}"), &args)
-        },
-    )?;
-    let env = std::env::var_os("PIKOPIKO_TONES");
-    let libs = pikopiko_cli::tones::load_all(&parsed.tones, env.as_deref()).map_err(|e| {
-        let (key, vals) = e.parts(|io| texts.io_error(io));
-        let args: Vec<(&str, Arg)> = vals
-            .iter()
-            .map(|(k, v)| (*k, Arg::from(v.as_str())))
-            .collect();
-        texts.tr_args(&format!("lsp-err-tones-{key}"), &args)
-    })?;
-    for l in &libs {
-        if l.clashes(pikopiko::synth::all()) {
-            eprintln!(
-                "pikopiko-lsp: {}",
-                texts.tr_args("lsp-warn-tones-clash", &[("name", l.name.clone().into())])
-            );
-        }
+    pikopiko_cli::synthdefs::register_from_env(&parsed.synth_defs, texts, "lsp-err-synthdef-")?;
+    let libs = pikopiko_cli::tones::load_from_env(&parsed.tones, texts, "lsp-err-tones-")?;
+    for l in pikopiko_cli::tones::clashing(&libs) {
+        eprintln!(
+            "pikopiko-lsp: {}",
+            texts.tr_args("lsp-warn-tones-clash", &[("name", l.name.clone().into())])
+        );
     }
     Ok(libs)
 }

@@ -1,3 +1,5 @@
+//! Choosing the display language and building user-facing messages (with the `fluent` feature, [`I18n`] for overrides).
+//!
 //! 画面の言語の決め方と、画面の文言の口。
 //!
 //! - 言語は [`LANGUAGES`]（先頭の英語が基準）。タグ（`ja-JP`、`en_US.UTF-8` など）からは
@@ -159,21 +161,14 @@ pub use fluent::I18n;
 #[cfg(feature = "fluent")]
 mod fluent {
     use super::{Arg, LANGUAGES};
-    use crate::compiler::diagnostic::{DiagArg, Diagnostic};
-    use crate::text::{Catalog, Localized, Seg, TextArg};
+    use crate::compiler::diagnostic::{plain, DiagArg, Diagnostic};
+    use crate::text::{Catalog, Localized, TextArg};
     use crate::SynthSpec;
     use fluent_bundle::concurrent::FluentBundle;
     use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
     use unic_langid::LanguageIdentifier;
 
     type Bundle = FluentBundle<FluentResource>;
-
-    /// 値の場所のない文。
-    fn plain(segs: &[Seg]) -> String {
-        let mut out = String::new();
-        let _ = crate::text::write_segs(&mut out, segs, &mut |_, _| Ok(()));
-        out
-    }
 
     fn bundle(tag: &str, resources: &[(&str, &[&str])]) -> Bundle {
         let id: LanguageIdentifier = tag.parse().expect("言語タグが不正");

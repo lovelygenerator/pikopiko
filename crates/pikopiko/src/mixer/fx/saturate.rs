@@ -13,6 +13,8 @@ use crate::mixer::param;
 pub(crate) struct SaturateFx {
     /// 歪ませる強さ（`tanh` に入れる前の倍率）。
     k: f32,
+    /// `tanh(k)`（[`Effect::update`] で `k` と一緒に求める。毎サンプル求め直さない）。
+    tanh_k: f32,
     /// 2 倍のレートで計算するか（`sat_os`）と、その上げ下げ（左右）。
     os: bool,
     over: [Oversample2x; 2],
@@ -22,6 +24,7 @@ impl SaturateFx {
     pub(crate) const fn new() -> Self {
         SaturateFx {
             k: 1.0,
+            tanh_k: 0.761_594_2,
             os: false,
             over: [Oversample2x::NEW; 2],
         }
@@ -33,14 +36,15 @@ impl Effect for SaturateFx {
         let sat = p.get(param::SAT);
         if sat > 0.0 {
             self.k = 1.0 + sat / 20.0;
+            self.tanh_k = m::tanh(self.k);
             self.os = p.get_hi(param::SAT_OS) > 0.0;
         }
         sat > 0.0
     }
 
     fn process(&mut self, x: [f32; 2], _sample_rate: f32) -> [f32; 2] {
-        let k = self.k;
-        let shape = |v: f32| m::tanh(v * k) / m::tanh(k);
+        let (k, tanh_k) = (self.k, self.tanh_k);
+        let shape = |v: f32| m::tanh(v * k) / tanh_k;
         if self.os {
             [
                 self.over[0].process(x[0], shape),
@@ -62,4 +66,16 @@ impl crate::mixer::param::ReadsParams for SaturateFx {
         crate::mixer::param::id8(param::SAT),
         crate::mixer::param::id16(param::SAT_OS),
     ];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 最初の `tanh_k` が、最初の `k`（1.0）から求めた値とビット単位で同じ（音を変えない）。
+    #[test]
+    fn initial_tanh_k_matches_k() {
+        let fx = SaturateFx::new();
+        assert_eq!(m::tanh(fx.k).to_bits(), fx.tanh_k.to_bits());
+    }
 }

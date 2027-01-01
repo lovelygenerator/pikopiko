@@ -86,3 +86,18 @@ fn legacy_synths_ignore_the_high_page() {
     assert_eq!(s.0, [3]);
     assert_eq!(param_id(&s, 0, 300), None);
 }
+
+/// 値の並びから効果音のパラメータを作る（範囲に丸める、数が違えば `None`）。
+#[cfg(feature = "sfx")]
+#[test]
+fn sfx_params_from_values() {
+    use pikopiko_runtime::synth::sfx::{id, Category, SfxParams, PARAMS};
+    let p = Category::Laser.preset();
+    assert_eq!(SfxParams::from_values(p.values()), Some(p));
+    assert_eq!(SfxParams::from_values(&[0; 3]), None);
+    let big = [u16::MAX; id::COUNT];
+    let q = SfxParams::from_values(&big).unwrap();
+    for (i, def) in PARAMS.iter().enumerate() {
+        assert_eq!(q.get(i), def.max);
+    }
+}

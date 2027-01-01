@@ -1,3 +1,5 @@
+//! Compiling: MML text to a playable song (parsing, dialects, `#include`, diagnostics, expansion).
+//!
 //! # 翻訳（MML のテキスト → 曲）
 //!
 //! MML のテキストを読んで、再生や書き出しに使う曲（[`Song`](song::Song)）にするまでの部品を
@@ -17,6 +19,7 @@
 //! 頭の中で、関数とモジュールのどちらを指すかがあいまいになる）。
 
 pub mod ast;
+pub(crate) mod commands;
 pub mod diagnostic;
 pub mod dialect;
 pub mod include;

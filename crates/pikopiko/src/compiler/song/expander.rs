@@ -19,11 +19,14 @@ pub(super) fn gated_len(len: u64, gate: u8, gate_cut: u64) -> u64 {
         .min(len.max(1))
 }
 
+#[derive(Clone)]
 pub(super) struct State {
     pub(super) track: u8,
     pub(super) tick: u64,
     pub(super) octave: i32,
     pub(super) len_ticks: u32,
+    /// 前打音 1 つの長さ（`@grace`、内部の tick）。
+    pub(super) grace_ticks: u32,
     pub(super) vol: u8,
     pub(super) gate: u8,
     /// `q%n` で切り詰める量（内部の tick）。
@@ -53,6 +56,7 @@ pub(super) enum Extendable {
     Rest,
 }
 
+#[derive(Clone)]
 pub(super) struct Pending {
     pub(super) seg_start: u64,
     pub(super) seg_len: u64,
@@ -81,12 +85,19 @@ impl Pending {
 }
 
 impl State {
+    /// 音名 `pitch` の高さ（MIDI の番号。今のオクターブから `shift` だけずらし、移調 `_` を足した後）。
+    /// 0〜127 に入るかは呼ぶ側が確かめる。音符・ポルタメント・和音・装飾音が共有する。
+    pub(super) fn key_of(&self, pitch: &Pitch, shift: i8) -> i32 {
+        (self.octave + i32::from(shift) + 1) * 12 + pitch.semitone() + self.transpose
+    }
+
     pub(super) fn new(track: u8) -> Self {
         State {
             track,
             tick: 0,
             octave: DEFAULT_OCTAVE as i32,
             len_ticks: DEFAULT_LENGTH_TICKS,
+            grace_ticks: DEFAULT_GRACE_TICKS,
             vol: DEFAULT_VOLUME,
             gate: DEFAULT_GATE,
             gate_cut: 0,
@@ -184,6 +195,65 @@ pub(super) struct Expander<'a> {
 /// 1曲で使えるエンベロープの数の上限（イベント列バイナリで1バイトの番号にするため）。
 pub const MAX_ENVELOPES: usize = 255;
 
+/// 名前で引く定義（`@env`・`@vib`・`@shot` など）。展開で名前から定義を探すのと、使っていない定義の
+/// 警告（`warnings.rs`）で、定義の種類によらず同じ手順を使うためにある。
+pub(super) trait NamedDef {
+    /// 定義した名前。
+    fn name(&self) -> &str;
+    /// 定義行の位置（読み込んだ定義なら読み込んだ側の位置）。
+    fn span(&self) -> Span;
+}
+
+macro_rules! named_defs {
+    ($($t:ty),* $(,)?) => {$(
+        impl NamedDef for $t {
+            fn name(&self) -> &str {
+                &self.name
+            }
+            fn span(&self) -> Span {
+                self.span
+            }
+        }
+    )*};
+}
+
+named_defs!(
+    EnvelopeDef,
+    crate::compiler::ast::VibratoDef,
+    crate::compiler::ast::DetuneDef,
+    crate::compiler::ast::WaveDef,
+    crate::compiler::ast::FmDef,
+    crate::compiler::ast::WavetableDef,
+    crate::compiler::ast::ShotDef,
+);
+
+/// `defs` の中で名前が `name` の定義の添字（書いた順。同じ名前は構文解析が断るので最初の 1 つ）。
+pub(super) fn find_def<D: NamedDef>(defs: &[D], name: &str) -> Option<usize> {
+    defs.iter().position(|d| d.name() == name)
+}
+
+/// 定義の添字 `di` を曲の中の番号にする。初めて使う定義は、表 `table` の末尾に `make()` を足して
+/// 番号を振る（番号は使われた順。使わない定義はイベント列にもバイナリにも入れない）。`map` は定義の
+/// 添字 → 番号の対応。表がすでに [`MAX_ENVELOPES`] 個なら `None`（番号が 1 バイトに入らない。誤りは
+/// 呼ぶ側が種類に合わせて出す）。
+pub(super) fn intern<T>(
+    map: &mut [Option<u8>],
+    table: &mut Vec<T>,
+    di: usize,
+    make: impl FnOnce() -> T,
+) -> Option<u8> {
+    if let Some(i) = map[di] {
+        return Some(i);
+    }
+    if table.len() >= MAX_ENVELOPES {
+        return None;
+    }
+    let i = table.len() as u8;
+    table.push(make());
+    map[di] = Some(i);
+    Some(i)
+}
+
 pub(crate) fn node_span(n: &Node) -> Span {
     match n {
         Node::Note { span, .. }
@@ -203,6 +273,7 @@ pub(crate) fn node_span(n: &Node) -> Span {
         | Node::Tone { span, .. }
         | Node::Loop { span, .. }
         | Node::MacroRef { span, .. }
+        | Node::MacroCall { span, .. }
         | Node::Param { span, .. }
         | Node::LoopPoint { span }
         | Node::Envelope { span, .. }
@@ -220,6 +291,8 @@ pub(crate) fn node_span(n: &Node) -> Span {
         | Node::Portamento { span, .. }
         | Node::Chord { span, .. }
         | Node::Roll { span, .. }
+        | Node::Ornament { span, .. }
+        | Node::GraceLength { span, .. }
         | Node::Shot { span, .. }
         | Node::Error { span } => *span,
     }
@@ -267,35 +340,28 @@ impl<'a> Expander<'a> {
         }
     }
 
+    /// 音長 `len` を内部の tick にする（`default` は既定の音長 `l`）。割り切れない付点は E0302 を出し、
+    /// 付点を除いた長さにする。ロールの 1 打を展開している間は 1 打の長さ。
     pub(super) fn ticks(&mut self, len: &Length, default: u32, span: Span) -> u64 {
         if let Some(stroke) = self.roll_stroke {
             return stroke;
         }
-        if let Some(t) = len.ticks {
-            // tick で書いた音長（表記上の tick）
-            return t as u64 * NOTATION_SCALE as u64;
+        if len.ticks.is_none() {
+            let base = len.base_ticks(default);
+            if !dots_ok(base, len.dots) {
+                self.diags.push(Diagnostic::error(
+                    codes::BAD_LENGTH,
+                    span,
+                    msg!(
+                        "E0302-default-dots",
+                        ticks = notation_ticks(base as u64),
+                        dots = len.dots
+                    ),
+                ));
+                return base as u64;
+            }
         }
-        let base = match len.value {
-            Some(v) => WHOLE_TICKS / v,
-            None => default,
-        };
-        if !dots_ok(base, len.dots) {
-            self.diags.push(Diagnostic::error(
-                codes::BAD_LENGTH,
-                span,
-                msg!(
-                    "E0302-default-dots",
-                    ticks = notation_ticks(base as u64),
-                    dots = len.dots
-                ),
-            ));
-            return base as u64;
-        }
-        let mut t = base as u64;
-        for d in 1..=len.dots {
-            t += (base >> d) as u64;
-        }
-        t
+        len.total_ticks(default)
     }
 
     pub(super) fn seq(&mut self, nodes: &[Node], st: &mut State) {
@@ -332,7 +398,7 @@ impl<'a> Expander<'a> {
                 ok = false;
                 continue;
             }
-            let key = (oct + 1) * 12 + n.pitch.semitone() + st.transpose;
+            let key = st.key_of(&n.pitch, n.octave);
             if !(0..=127).contains(&key) {
                 self.diags.push(Diagnostic::error(
                     codes::KEY_OUT_OF_RANGE,
@@ -343,19 +409,7 @@ impl<'a> Expander<'a> {
                 continue;
             }
             let key = key as u8;
-            if key < self.key_range.0 || key > self.key_range.1 {
-                self.diags.push(Diagnostic::warning(
-                    codes::KEY_OUTSIDE_SYNTH,
-                    n.span,
-                    msg!(
-                        "W0501-outside",
-                        synth = self.spec.name,
-                        note = crate::report::info::key_name(key),
-                        low = crate::report::info::key_name(self.key_range.0),
-                        high = crate::report::info::key_name(self.key_range.1)
-                    ),
-                ));
-            }
+            self.warn_outside_synth(key, n.span);
             keys[i] = key;
         }
         if notes.len() > self.spec.polyphony as usize {
@@ -398,6 +452,24 @@ impl<'a> Expander<'a> {
         st.last_extendable = Extendable::Chord;
     }
 
+    /// 効果の定義 `name`（`@vib` など）の添字。なければ E0409（近い名前があれば `cmd 名前` を案内）を
+    /// 出して `None`。`example` は定義の書き方の例（`{}` を名前に置き換える）。
+    pub(super) fn effect_def<D: NamedDef>(
+        &mut self,
+        defs: &[D],
+        cmd: &str,
+        example: &str,
+        name: &str,
+        span: Span,
+    ) -> Option<usize> {
+        let found = find_def(defs, name);
+        if found.is_none() {
+            let names: Vec<&str> = defs.iter().map(NamedDef::name).collect();
+            self.undefined_effect(cmd, example, name, &names, span);
+        }
+        found
+    }
+
     pub(super) fn undefined_effect(
         &mut self,
         cmd: &str,
@@ -406,16 +478,19 @@ impl<'a> Expander<'a> {
         names: &[&str],
         span: Span,
     ) {
-        let mut d = Diagnostic::error(
-            codes::UNDEFINED_EFFECT,
-            span,
+        let example = example.replace("{}", name);
+        // 波形・FM の音色には解除（`off`）がなく、内蔵のものへは音色（`@番号`）で戻す
+        let message = if matches!(cmd, "@wave" | "@fm") {
             msg!(
-                "E0409-undefined",
+                "E0409-undefined-no-off",
                 cmd = cmd,
                 name = name,
-                example = example.replace("{}", name)
-            ),
-        );
+                example = example
+            )
+        } else {
+            msg!("E0409-undefined", cmd = cmd, name = name, example = example)
+        };
+        let mut d = Diagnostic::error(codes::UNDEFINED_EFFECT, span, message);
         if let Some(near) = crate::nearest(name, names) {
             d = d.with_suggestion(format!("{} {}", cmd, near));
         }

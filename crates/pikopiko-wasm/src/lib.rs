@@ -1,5 +1,11 @@
 //! # pikopiko-wasm：JavaScript（WebAssembly）から pikopiko を使う口
 //!
+//! ## Overview (English)
+//!
+//! The JavaScript (WebAssembly) interface of pikopiko for browser games and editors: compile MML
+//! with diagnostics ([`compile`]) and play it in an AudioWorklet ([`Player`]), or play an
+//! event-stream binary ([`Sequencer`]). The documentation below is written in Japanese.
+//!
 //! ブラウザのゲームやエディタで、MML の翻訳（診断つき）と再生を使うための `wasm-bindgen` の層。
 //! 判断はすべて [`core`]（wasm-bindgen を使わない部分）にあり、ここは JS の値との受け渡しだけ。
 //!
@@ -66,6 +72,8 @@ impl Compiled {
     }
 }
 
+/// Compiles MML text from JavaScript. `options` is JSON (dialect, language, include texts; all optional). Returns the song and its diagnostics; bad options throw.
+///
 /// MML を翻訳する。`options` は JSON（`{"dialect":…, "lang":"ja", "includes":{"名前":"本文"}}`。
 /// すべて省ける。空の文字列で既定）。オプションの誤りは例外。
 #[wasm_bindgen]
@@ -76,6 +84,57 @@ pub fn compile(src: &str, options: &str) -> Result<Compiled, JsError> {
         diagnostics: c.diagnostics_json,
         song: c.song,
     })
+}
+
+/// Lists the notes of MML text as JSON, for piano-roll editors (`options` as in [`compile`]).
+///
+/// 音符の一覧（JSON の配列。形は [`core::notes_json`]）。オプションの誤りは例外。
+#[wasm_bindgen]
+pub fn notes(src: &str, options: &str) -> Result<String, JsError> {
+    let options = core::parse_options(options).map_err(|e| JsError::new(&e))?;
+    core::notes_json(src, &options).map_err(|e| JsError::new(&e))
+}
+
+/// Edits one note of MML text and returns the new text; the notes after it do not move.
+///
+/// 音符 1 つを書き換えた新しいテキスト（`op` は JSON。形は [`core::NoteOp`]）。繰り返し・マクロの中の音符など、
+/// 書き換えられないときは理由の文（`options` の `lang`）の例外。
+#[wasm_bindgen(js_name = editNote)]
+pub fn edit_note(src: &str, op: &str, options: &str) -> Result<String, JsError> {
+    let options = core::parse_options(options).map_err(|e| JsError::new(&e))?;
+    core::edit_note(src, op, &options).map_err(|e| JsError::new(&e))
+}
+
+/// Returns the highlighting tokens of MML text as JSON.
+///
+/// 色付けの字句（JSON の配列。形は [`core::tokens_json`]）。エディタの色付けに使う。
+#[wasm_bindgen]
+pub fn tokens(src: &str) -> String {
+    core::tokens_json(src)
+}
+
+/// Lists the timbre places (macros and track heads) of MML text and their current timbres as JSON.
+///
+/// 音色の置き場所と今の音色（JSON の配列。形は [`core::timbres_json`]）。オプションの誤りは例外。
+#[wasm_bindgen]
+pub fn timbres(src: &str, options: &str) -> Result<String, JsError> {
+    let options = core::parse_options(options).map_err(|e| JsError::new(&e))?;
+    core::timbres_json(src, &options).map_err(|e| JsError::new(&e))
+}
+
+/// Sets `%name=value` parameters of one timbre place and returns the new text; other lines are kept.
+///
+/// 音色の置き場所 `target`（JSON）の `%名前=値` を `changes`（JSON のオブジェクト）にした新しいテキスト
+/// （[`core::set_timbre_params`]）。`#include` のマクロを値に展開せずに、つまみを動かせる。誤りは例外。
+#[wasm_bindgen(js_name = setTimbreParams)]
+pub fn set_timbre_params(
+    src: &str,
+    target: &str,
+    changes: &str,
+    options: &str,
+) -> Result<String, JsError> {
+    let options = core::parse_options(options).map_err(|e| JsError::new(&e))?;
+    core::set_timbre_params(src, target, changes, &options).map_err(|e| JsError::new(&e))
 }
 
 /// 翻訳できた曲。
@@ -102,6 +161,8 @@ impl Song {
     }
 }
 
+/// Plays a song from JavaScript (for example in an AudioWorklet).
+///
 /// 曲を鳴らす再生役。`render` は AudioWorklet の `process` の中で呼ぶ。
 #[wasm_bindgen]
 pub struct Player(core::CorePlayer);
@@ -143,6 +204,8 @@ impl Player {
     }
 }
 
+/// Plays an event-stream binary from JavaScript.
+///
 /// バイナリだけを鳴らす再生役（翻訳なし）。命令・通知は [`Player`] と同じ。効果音の割り込みはない。
 #[wasm_bindgen]
 pub struct Sequencer(core::CoreSequencer);

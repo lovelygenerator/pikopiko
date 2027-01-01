@@ -77,6 +77,20 @@ pub enum Command {
         #[arg(long)]
         normalize: bool,
     },
+    /// Transpose the notes of a song by semitones (all tracks, or the ones you pick)
+    Transpose {
+        #[command(flatten)]
+        input: Input,
+        /// Semitones to move the notes (-48 to 48; negative is down)
+        #[arg(long, value_name = "N", allow_hyphen_values = true)]
+        by: String,
+        /// Transpose only these tracks (comma-separated, e.g. A,B); macro definitions stay as they are
+        #[arg(long, value_name = "A,B")]
+        tracks: Option<String>,
+        /// Overwrite the file instead of printing
+        #[arg(long)]
+        write: bool,
+    },
     /// Print the track count, duration, note range and more
     Info {
         #[command(flatten)]
@@ -150,6 +164,9 @@ pub enum Command {
         /// Only this library (@va, @va/bass)
         #[arg(value_name = "LIBRARY")]
         library: Option<String>,
+        /// Only the tones of this instrument (piano, violin, ...), to compare its variations
+        #[arg(long, value_name = "NAME")]
+        instrument: Option<String>,
         /// Print JSON
         #[arg(long)]
         json: bool,
@@ -177,7 +194,7 @@ pub enum Command {
     },
     /// Play one timbre with the audition phrase of a category and measure it
     Tone {
-        /// Category (lead, pluck, pad, chord, bell, keys, vocal, strings, guitar, bass, kick, snare, hat, crash, tom, fx, perc, brass)
+        /// Category (lead, pluck, pad, chord, bell, keys, vocal, strings, guitar, bass, kick, snare, hat, crash, tom, fx, perc, brass, wind)
         #[arg(value_name = "CATEGORY")]
         category: String,
         /// File with the timbre (@n %... or a macro line $name = ...; - for standard input)
@@ -195,6 +212,12 @@ pub enum Command {
         /// Also measure aliasing (plays the audition again at 4 times the rate)
         #[arg(long)]
         alias: bool,
+        /// Track to play the audition on (A, B, ...; default A, or the track of a library tone)
+        #[arg(long, value_name = "TRACK")]
+        track: Option<String>,
+        /// Octaves to shift the audition phrase by (-4 to 4; default 0)
+        #[arg(long, value_name = "N", allow_hyphen_values = true)]
+        octave: Option<String>,
         /// Reference sound (WAV) to compare with
         #[arg(long = "ref", value_name = "REF.wav")]
         reference: Option<String>,
@@ -214,7 +237,7 @@ pub enum Command {
     /// Play it now
     Play {
         #[command(flatten)]
-        input: Input,
+        input: PlayInput,
         /// Play only this track
         #[arg(long, value_name = "NAME")]
         track: Option<String>,
@@ -236,6 +259,15 @@ pub enum Command {
         /// How often to check the files with --watch, in milliseconds (50 to 5000, default 250)
         #[arg(long, value_name = "MS", requires = "watch")]
         watch_interval: Option<String>,
+        /// Output device: its name, part of its name, or its id (see --list-devices). Default: the default device
+        #[arg(long, value_name = "NAME")]
+        device: Option<String>,
+        /// Sample rate of the sound in Hz (8000 to 192000; default: the device's)
+        #[arg(long, value_name = "HZ")]
+        rate: Option<String>,
+        /// List the audio output devices and exit (no FILE needed)
+        #[arg(long, conflicts_with_all = ["track", "from", "looping", "loops", "watch", "device"])]
+        list_devices: bool,
     },
 }
 
@@ -251,6 +283,31 @@ pub struct Input {
     /// Folder of your own tone library (read as #include "@name/kind"; repeatable; also PIKOPIKO_TONES)
     #[arg(long, value_name = "DIR")]
     pub tones: Vec<String>,
+}
+
+/// `play` の曲の引数。`--list-devices` のときは曲を読まないので、FILE を省ける（ほかは [`Input`] と同じ）。
+#[derive(Debug, Args)]
+pub struct PlayInput {
+    /// MML file (- for standard input)
+    #[arg(value_name = "FILE", required_unless_present = "list_devices")]
+    pub file: Option<String>,
+    /// Default dialect (pikopiko / classic / classic-reversed)
+    #[arg(long, value_name = "NAME")]
+    pub dialect: Option<String>,
+    /// Folder of your own tone library (read as #include "@name/kind"; repeatable; also PIKOPIKO_TONES)
+    #[arg(long, value_name = "DIR")]
+    pub tones: Vec<String>,
+}
+
+impl PlayInput {
+    /// [`Input`] にする（FILE がなければ標準入力）。
+    pub fn into_input(self) -> Input {
+        Input {
+            file: self.file.unwrap_or_else(|| "-".into()),
+            dialect: self.dialect,
+            tones: self.tones,
+        }
+    }
 }
 
 /// `pikopiko` の使い方（表示の言語に訳したもの）。最後に、標準入力・言語の決め方・終了コードの
@@ -281,6 +338,9 @@ pub struct McpCli {
     /// Folder of reference sounds (WAV) that measure_tone can compare with (also PIKOPIKO_MCP_REF_DIR)
     #[arg(long, value_name = "DIR")]
     pub ref_dir: Option<std::path::PathBuf>,
+    /// Folder that #sample and #wavetable recordings are read from (also PIKOPIKO_MCP_SAMPLE_DIR)
+    #[arg(long, value_name = "DIR")]
+    pub sample_dir: Option<std::path::PathBuf>,
     /// Definition file of derived synths (TOML; repeatable; also PIKOPIKO_SYNTHS)
     #[arg(long, value_name = "FILE")]
     pub synth_def: Vec<String>,
@@ -314,6 +374,9 @@ pub fn mcp_command(loc: &Localizer) -> clap::Command {
         })
         .mut_arg("tones", |a| a.help(loc.fmt("mcp-arg-tones", None)))
         .mut_arg("ref_dir", |a| a.help(loc.fmt("mcp-arg-ref_dir", None)))
+        .mut_arg("sample_dir", |a| {
+            a.help(loc.fmt("mcp-arg-sample_dir", None))
+        })
         .mut_arg("synth_def", |a| a.help(loc.fmt("mcp-arg-synth_def", None)))
         .mut_arg("http", |a| a.help(loc.fmt("mcp-arg-http", None)))
         .mut_arg("token", |a| a.help(loc.fmt("mcp-arg-token", None)))

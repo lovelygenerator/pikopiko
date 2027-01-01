@@ -1,4 +1,16 @@
 ; va の音色集：キック（#include "@va/kick"）
 $kick = @5 %decay=60 %gain=264
-$kick_808 = @11 %decay=160 %drive=20 %gain=182
-$deep_kick = @11 %decay=110 %drive=30 %gain=232
+$kick_808 = @11 %decay=160 %drive=20 %gain=202
+$deep_kick = @11 %decay=110 %drive=30 %gain=251
+$punch_kick = @11 %decay=45 %penv=72 %pdecay=3 %drive=30 %gain=352
+$dist_kick = @11 %decay=70 %drive=80 %tdrive=40 %fader=110 %vel_amp=175 %gain=400
+$rock_kick = @5 %decay=58 %drive=70 %eq_type=1 %eq_freq=94 %eq_gain=30 %eq_q=8 %eq2_type=1 %eq2_freq=56 %eq2_gain=14 %eq2_q=10 %fader=128 %tdrive=15 %vel_amp=130 %gain=293
+$jazz_kick = @11 %decay=65 %penv=53 %pdecay=3 %eq_type=1 %eq_freq=52 %eq_gain=27 %eq_q=6 %rev=22 %drive=30 %fader=130 %gain=208
+$orchestral_bass_drum = @11 %decay=200 %penv=51 %pdecay=5 %cutoff=60 %rev=55 %rev_type=4 %gain=149
+$house_kick = @11 %decay=72 %penv=68 %pdecay=4 %drive=60 %eq_type=1 %eq_freq=90 %eq_gain=32 %eq_q=8 %fader=128 %tdrive=20 %vel_amp=115 %gain=118
+$techno_kick = @11 %decay=60 %penv=66 %pdecay=6 %drive=65 %tdrive=25 %eq_type=4 %eq_freq=92 %rev=18 %vel_amp=160 %gain=376
+$trance_kick = @11 %decay=65 %penv=78 %pdecay=3 %drive=75 %eq_type=3 %eq_freq=95 %eq_gain=27 %fader=128 %tdrive=25 %vel_amp=130 %gain=197
+$hardstyle_kick = @11 %decay=75 %penv=72 %pdecay=8 %drive=100 %drive_type=1 %tdrive=40 %tdrive_type=1 %tdrive_os=1 %eq_type=1 %eq_freq=70 %eq_gain=32 %eq_q=6 %vel_amp=130 %gain=171
+$trap_kick = @11 %decay=120 %penv=62 %pdecay=2 %drive=55 %ts_atk=130 %gain=269
+$lofi_kick = @5 %decay=28 %drive=40 %cutoff=62 %crush_bits=9 %crush_rate=120 %tape=60 %vel_amp=160 %gain=286
+$chip_kick = @3 %penv=84 %pdecay=3 %decay=14 %sustain=0 %release=4 %crush_bits=5 %crush_rate=160 %drive=50 %fader=120 %gain=400

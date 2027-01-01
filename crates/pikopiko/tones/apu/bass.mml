@@ -1,0 +1,7 @@
+; 2A03 の音色集：ベース（#include "@apu/bass"）。トラック C の三角波（音量は変わらず、鳴るか止まるかだけ）。o2 前後で使う
+@env apu_bass = 15
+$apu_bass = @0 @env apu_bass @vib off @arp off @detune off
+@arp apu_drop_bass = 12 0
+$apu_drop_bass = @0 @env apu_bass @vib off @arp apu_drop_bass @detune off
+@env apu_short_bass = 15:5 0
+$apu_short_bass = @0 @env apu_short_bass @vib off @arp off @detune off

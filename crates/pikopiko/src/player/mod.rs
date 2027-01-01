@@ -1,3 +1,5 @@
+//! Playback on a PC: the [`Player`] that turns a song into sound, its commands and notices.
+//!
 //! # 再生役（曲 → 音）
 //!
 //! 翻訳した曲（[`Song`]）を時間どおりに進めて音のサンプルを作る PC の再生役
@@ -45,6 +47,7 @@ mod activity;
 mod render;
 mod sfx;
 mod shots;
+mod solo;
 mod transport;
 
 use render::*;
@@ -65,7 +68,8 @@ pub struct SfxId(pub u8);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SfxError {
-    /// 効果音の曲の音源（`#synth`）が BGM と違う。
+    /// 効果音の曲の音源（`#synth`）が BGM と違う（束ねた BGM なら、その中のどの音源とも違う）。効果音が音源を束ねている、
+    /// 前に登録した効果音と違う音源を借りようとした、も含む。
     SynthMismatch,
     /// 効果音の曲をイベント列バイナリにできない（和音を使っているなど）。
     Encode,
@@ -192,12 +196,17 @@ const SCALE_ONE: u64 = 1000;
 
 /// 同時に鳴らせるショットの数。
 pub const MAX_SHOT_VOICES: usize = 8;
+/// Plays a [`Song`] on a PC. Call [`Player::render`] from your audio callback; it does not allocate. Control it with [`Command`]s (pause, tempo, seek, markers, sound effects).
+///
+/// PC で曲を鳴らす再生役。オーディオコールバックから [`Player::render`] を呼ぶ（メモリを確保しない）。一時停止・テンポ・シーク・マーカー・効果音は [`Command`] で操作する。
 pub struct Player {
     song: Arc<Song>,
     sample_rate: u32,
     synth: Routed,
     /// パラメータの番号ごとの（既定値、音源全体か）。音源の説明が分かるときだけ。
     param_info: Vec<(u8, u32, bool)>,
+    /// 効果音を登録した BGM の音源の番号（[`Song::synths`] の添字。登録する効果音はすべてこの音源）。
+    sfx_synth: Option<usize>,
     sfx: Vec<SfxEntry>,
     /// 効果音のシーケンサー（`sfx` と同じ添字）。
     sfx_seqs: Vec<Option<SfxSeq<'static>>>,
@@ -221,6 +230,12 @@ pub struct Player {
     tempo_sent: Option<u32>,
     /// 余韻の残りのフレーム数。
     tail_left: u32,
+    /// `render` がブロックを回している間か（このときだけ、音源を呼ぶだけのフレームを貯める。`Routed::hold`）。
+    holding: bool,
+    /// 今のフレームの、ブロックの中の位置（貯めたフレームの置き場）。
+    hold_at: usize,
+    /// 今のフレームを貯めたか（`mix` が書き、`render_frames_inner` が読む）。
+    held_now: bool,
     /// 音源の遅れ（`Synth::latency_frames`）を打ち消すために、まだ先に進めて捨てていないフレーム数。
     /// 曲を始める・巻き戻すときに音源の遅れの分だけ入れ、`render_frames` が先に消費する。
     preroll: u32,
@@ -235,6 +250,11 @@ pub struct Player {
     loops_done: u32,
     muted: Vec<bool>,
     solo: Option<u8>,
+    /// トラックごとの、ソロにしたとき鳴らすチャンネル（バスの送り先・送り元を含む。`solo_masks`）。
+    solo_masks: Vec<u32>,
+    /// 鳴らすチャンネルのビットマスク（`muted`・`solo` から求めたもの。毎サンプル使うので、
+    /// どちらかを変えたときだけ求め直す。[`Player::audible_mask`]）。
+    audible: u32,
     range_start: u64,
     range_end: Option<u64>,
     /// 再生中の移調（半音、`Command::SetTranspose`）。
@@ -298,6 +318,31 @@ pub(crate) fn announce_tones(synth: &mut dyn Synth, song: &Song) {
 /// 曲が 0 でない値にするパラメータを、トラックごとに重複なしで音源へ知らせる（大きなバッファの要る
 /// エフェクトを使うトラックにだけ前もって作るため）。`all_channels` なら、どのチャンネルで鳴るか
 /// 決まっていない曲（効果音）として、全部のチャンネルへ知らせる。
+/// 音源の説明から、効果音の割り込みで使う「パラメータの番号・既定値・音源全体か」の並びを作る。
+fn spec_param_info(spec: &SynthSpec) -> Vec<(u8, u32, bool)> {
+    spec.params
+        .iter()
+        .enumerate()
+        .take(256)
+        .map(|(i, p)| (i as u8, p.default, p.scope == synth::Scope::Synth))
+        .collect()
+}
+
+/// 曲 `song`（効果音）が 0 でない値にするパラメータを、チャンネル `ch` にだけ重複なしで知らせる
+/// （束ねた BGM で、効果音の音源のトラックにだけ知らせるため）。
+pub(crate) fn announce_params_on(synth: &mut dyn Synth, song: &Song, ch: usize) {
+    let mut seen: Vec<u16> = Vec::new();
+    for e in &song.events {
+        if let EventKind::Param { id, value } = e.kind {
+            if value == 0 || seen.contains(&id) {
+                continue;
+            }
+            seen.push(id);
+            synth.prepare_param(ch, id, value);
+        }
+    }
+}
+
 pub(crate) fn announce_params(synth: &mut dyn Synth, song: &Song, all_channels: bool) {
     let mut seen: Vec<(usize, u16)> = Vec::new();
     for e in &song.events {
@@ -319,11 +364,13 @@ pub(crate) fn announce_params(synth: &mut dyn Synth, song: &Song, all_channels: 
 }
 
 impl Player {
+    /// Creates a player for `song` at `sample_rate` Hz, using the built-in synths. To use every synth the song may choose, use [`crate::synth::player`].
+    ///
     /// 曲が指定した内蔵音源（`song.synths`）で再生する。内蔵にない音源なら `basic` で鳴らす。
     /// 音源を組み合わせた曲は、音源ごとに作って束ねる（[`synth::create_for_song`]）。
     pub fn new(song: Arc<Song>, sample_rate: u32) -> Self {
         let synth = synth::create_for_song(synth::BUILTIN, &song, sample_rate);
-        // 効果音の割り込みが使う既定値は、音源が 1 つの曲だけ（組み合わせた曲は効果音を登録できない）
+        // 効果音の割り込みが使う既定値は、音源が 1 つの曲だけ（組み合わせた曲は効果音を登録するときに効果音の音源から作る）
         let spec = synth::find(synth::BUILTIN, &song.primary_synth().name)
             .filter(|_| !song.has_synth_ranges());
         let mut p = Self::with_synth(song, sample_rate, synth);
@@ -351,13 +398,7 @@ impl Player {
 
     /// 効果音の割り込みで使う、パラメータの既定値と音源全体のパラメータを覚える。
     fn set_spec_info(&mut self, spec: &SynthSpec) {
-        self.param_info = spec
-            .params
-            .iter()
-            .enumerate()
-            .take(256)
-            .map(|(i, p)| (i as u8, p.default, p.scope == synth::Scope::Synth))
-            .collect();
+        self.param_info = spec_param_info(spec);
     }
 
     /// トラックごとの音源を `make_voice(トラック番号)` で作る（`basic` 相当の構成）。
@@ -389,6 +430,7 @@ impl Player {
         let n = song.tracks.len();
         let frame_hz = song.frame_hz;
         let default_tone = song.default_tone;
+        let solo_masks = solo::solo_masks(&song);
         synth.reset();
         // 使う音色を、再生の前に音源へ知らせる（音色ごとの大きな表を、音声スレッドの外で作れるように）
         announce_tones(synth.as_mut(), &song);
@@ -401,11 +443,9 @@ impl Player {
         let mut p = Player {
             song,
             sample_rate: sample_rate.max(1),
-            synth: Routed {
-                inner: synth,
-                ints: None,
-            },
+            synth: Routed::new(synth),
             param_info: Vec::new(),
+            sfx_synth: None,
             sfx: Vec::new(),
             sfx_seqs: Vec::new(),
             sfx_playing: [None; MAX_SFX],
@@ -420,6 +460,9 @@ impl Player {
             tempo_scale: SCALE_ONE,
             tempo_sent: None,
             tail_left: 0,
+            holding: false,
+            hold_at: 0,
+            held_now: false,
             preroll: 0,
             outs_routed: 0,
             last_outs: [[0.0; 2]; MAX_OUTS],
@@ -430,6 +473,8 @@ impl Player {
             loops_done: 0,
             muted: vec![false; n],
             solo: None,
+            solo_masks,
+            audible: sfx::audible_of(&vec![false; n], None),
             range_start: 0,
             range_end: None,
             transpose: 0,
@@ -547,6 +592,8 @@ impl Player {
     }
 }
 
+/// Renders the whole song into a vector of stereo frames with the built-in synths (for WAV export and sound effects).
+///
 /// 曲全体をサンプル配列に事前レンダリングする（効果音、WAV出力用）。内蔵音源で鳴らす。
 pub fn render_to_vec(song: &Song, sample_rate: u32) -> Vec<[f32; 2]> {
     let synth = synth::create_for_song(synth::BUILTIN, song, sample_rate);

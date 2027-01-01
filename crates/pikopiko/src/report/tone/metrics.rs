@@ -1,11 +1,12 @@
 //! 試聴の波形を測る（[`measure`]）と、測った結果（[`ToneMetrics`]）。帯域は 1/3 オクターブの 30 本。
 
+use super::loudness::max_momentary;
 #[cfg(feature = "serde")]
 use super::short;
 
 /// 包絡（音量の形）を取る区間の長さ（秒）。
 const FRAME_SECS: f64 = 0.010;
-/// 音量（`loud_db`）を測る窓の長さ（包絡の区間の数。400ms）。
+/// 音量（`loud_db`・`lufs`）を測る窓の長さ（包絡の区間の数。400ms）。
 const LOUD_FRAMES: usize = 40;
 /// 鳴り始め・鳴り終わりとみなす大きさ（包絡の最大からの比。-40dB）。
 const EDGE: f64 = 0.01;
@@ -48,6 +49,10 @@ pub struct ToneMetrics {
     /// 400ms の窓での最大の大きさ（左右の平均の力、dB）。短い音と長い音を比べられる音量の目安。
     #[cfg_attr(feature = "serde", serde(serialize_with = "short::one"))]
     pub loud_db: f32,
+    /// 聞こえる大きさ（LUFS）：耳の感度の重み（K 特性）を掛けて 400ms の窓で測った最大。種類の目安と
+    /// `%gain` の直し方はこの値で決める（`loud_db` は波形の力なので、低い音・明るい音で聞こえ方とずれる）。
+    #[cfg_attr(feature = "serde", serde(serialize_with = "short::one"))]
+    pub lufs: f32,
     /// 最大値（dB。0 で振幅 1）。
     #[cfg_attr(feature = "serde", serde(serialize_with = "short::one"))]
     pub peak_db: f32,
@@ -300,6 +305,7 @@ pub fn measure_at(
     let click_db = click(samples, sr, &edge_list, hold, onset * frame..release);
     ToneMetrics {
         loud_db: round(db_power(loud), 10.0) as f32,
+        lufs: round(max_momentary(samples, sr, frame, LOUD_FRAMES), 10.0) as f32,
         peak_db: round(db_amp(peak), 10.0) as f32,
         attack_ms,
         sustain: round(sustain.min(1.0), 100.0) as f32,

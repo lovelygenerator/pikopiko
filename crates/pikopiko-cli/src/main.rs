@@ -21,13 +21,14 @@ use pikopiko::synth::Scope;
 use pikopiko::{compile_with, CompileOptions, Diagnostic, Dialect, Severity};
 use pikopiko_cli::args::{Cli, Command, Input};
 use pikopiko_cli::inline::{parse_size, Inline};
+use pikopiko_cli::options;
 use pikopiko_cli::text::Texts;
 
 mod commands;
 
 use commands::{
-    build, check, dx7, fmt, info, library, library_check, play, render, synths, tone, ToneArgs,
-    ToneReference,
+    build, check, dx7, fmt, info, library, library_check, list_output_devices, play, render,
+    synths, tone, transpose, ToneArgs, ToneReference,
 };
 
 /// 文言。言語は `main` の最初に一度だけ決める（`--lang`、環境変数、OS の言語設定の順。決め方は
@@ -54,16 +55,7 @@ fn err_text<E: pikopiko::text::Localized + ?Sized>(e: &E) -> String {
 /// 利用者の音色集を読めなかった理由の文（表示の言語）。
 fn tones_error_text(e: pikopiko_cli::tones::TonesError) -> String {
     let (key, vals) = e.parts(|io| i18n().io_error(io));
-    parts_text("cli-err-tones-", key, &vals)
-}
-
-/// ライブラリの誤りの `parts`（キーの後ろの部分と値）を、前置きを付けて表示の言語の文にする。
-fn parts_text(prefix: &str, key: &str, vals: &[(&'static str, String)]) -> String {
-    let args: Vec<(&str, Arg)> = vals
-        .iter()
-        .map(|(k, v)| (*k, Arg::from(v.as_str())))
-        .collect();
-    ta(&format!("{prefix}{key}"), &args)
+    i18n().tr_parts("cli-err-tones-", key, &vals)
 }
 
 /// `--tones` と環境変数 `PIKOPIKO_TONES` の利用者の音色集を読む。組み込みと名前が重なるものは、
@@ -71,16 +63,13 @@ fn parts_text(prefix: &str, key: &str, vals: &[(&'static str, String)]) -> Strin
 fn load_user_libraries(
     args: &[String],
 ) -> Result<Vec<pikopiko::synth::tones::user::UserLibrary>, String> {
-    use pikopiko_cli::tones::load_all;
-    let env = std::env::var_os("PIKOPIKO_TONES");
-    let libs = load_all(args, env.as_deref()).map_err(tones_error_text)?;
-    for l in &libs {
-        if l.clashes(pikopiko::synth::all()) {
-            eprintln!(
-                "{}",
-                ta("cli-warn-tones-clash", &[("name", l.name.clone().into())])
-            );
-        }
+    use pikopiko_cli::tones;
+    let libs = tones::load_from_env(args, i18n(), "cli-err-tones-")?;
+    for l in tones::clashing(&libs) {
+        eprintln!(
+            "{}",
+            ta("cli-warn-tones-clash", &[("name", l.name.clone().into())])
+        );
     }
     Ok(libs)
 }
@@ -88,11 +77,7 @@ fn load_user_libraries(
 /// `--synth-def` と環境変数 `PIKOPIKO_SYNTHS` の定義ファイルから派生音源を登録する。音源の一覧が
 /// 使われはじめる前（`run` より前）に行う。
 fn register_synth_defs(args: &[String]) -> Result<(), String> {
-    let env = std::env::var_os("PIKOPIKO_SYNTHS");
-    pikopiko_cli::synthdefs::register_all(args, env.as_deref()).map_err(|e| {
-        let (key, vals) = e.parts(|io| i18n().io_error(io), |d| i18n().error(d));
-        parts_text("cli-err-synthdef-", key, &vals)
-    })
+    pikopiko_cli::synthdefs::register_from_env(args, i18n(), "cli-err-synthdef-")
 }
 
 fn main() -> ExitCode {
@@ -132,6 +117,12 @@ struct Opts {
     /// 読むのは音声デバイスを開く `audio` 機能のときだけなので、機能がなければ持たない。
     #[cfg(feature = "audio")]
     buffer: Option<u32>,
+    /// `play` の出力デバイス（`--device`。名前・名前の一部・識別子）。`None` は既定のデバイス。
+    #[cfg(feature = "audio")]
+    device: Option<String>,
+    /// `play` のサンプルレート（`--rate`）。`None` はデバイスの既定。
+    #[cfg(feature = "audio")]
+    play_rate: Option<u32>,
     /// `render` で書き出す前にかける出力の EQ（`rate` で係数を作ったもの）。
     eq: Option<pikopiko::runtime::output::EqSettings>,
     /// `render` の最後にかけるフェードアウトの長さ（秒）。
@@ -174,6 +165,10 @@ impl Opts {
             inline: None,
             #[cfg(feature = "audio")]
             buffer: None,
+            #[cfg(feature = "audio")]
+            device: None,
+            #[cfg(feature = "audio")]
+            play_rate: None,
             eq: None,
             fade: None,
             lufs: None,
@@ -197,7 +192,7 @@ fn parse_dialect(v: &str) -> Result<Dialect, String> {
     })
 }
 
-/// 範囲つきの整数（`--loops`・`--buffer`・`--rate`）。範囲の外や読めない値は `key` の文の誤り。
+/// 範囲つきの数（`--loops`・`--buffer`・`--rate`・`--fade`・`--lufs` など）。範囲の外や読めない値は `key` の文の誤り。
 fn parse_in<T: std::str::FromStr + PartialOrd>(
     v: Option<&str>,
     range: std::ops::RangeInclusive<T>,
@@ -216,7 +211,7 @@ fn parse_in<T: std::str::FromStr + PartialOrd>(
 fn parse_eq(text: &str, rate: u32) -> Result<pikopiko::runtime::output::EqSettings, String> {
     pikopiko_cli::eq::parse(text, rate).map_err(|e| {
         let (key, vals) = e.parts();
-        parts_text("cli-err-eq-", key, &vals)
+        i18n().tr_parts("cli-err-eq-", key, &vals)
     })
 }
 
@@ -274,6 +269,7 @@ fn run(command: Command) -> Result<ExitCode, String> {
         }
         Command::Library {
             library: name,
+            instrument,
             json,
             tones,
             check,
@@ -284,7 +280,7 @@ fn run(command: Command) -> Result<ExitCode, String> {
                 return library_check(&lib, json);
             }
             let libs = load_user_libraries(&tones)?;
-            library(name.as_deref(), json, &libs)?;
+            library(name.as_deref(), instrument.as_deref(), json, &libs)?;
             return Ok(ExitCode::SUCCESS);
         }
         Command::Dx7 {
@@ -303,6 +299,8 @@ fn run(command: Command) -> Result<ExitCode, String> {
             output,
             json,
             alias,
+            track,
+            octave,
             reference,
             ref_from,
             ref_to,
@@ -336,6 +334,8 @@ fn run(command: Command) -> Result<ExitCode, String> {
                 out: output.as_deref(),
                 json,
                 alias,
+                track: track.as_deref(),
+                octave: octave.as_deref(),
                 reference,
             });
         }
@@ -346,14 +346,37 @@ fn run(command: Command) -> Result<ExitCode, String> {
             width,
             normalize,
         } => {
-            let width = parse_in(width.as_deref(), 0..=1000, "cli-err-fmt-width-range")?
-                .map_or(100, |w| w as usize);
+            let width = parse_in(
+                width.as_deref(),
+                0..=options::MAX_WIDTH,
+                "cli-err-fmt-width-range",
+            )?
+            .map_or(100, |w| w as usize);
             if write && input.file == "-" {
                 return Err(t("cli-err-fmt-stdin-write"));
             }
             let o = Opts::new(&input)?;
             let src = read_source(&input.file)?;
             return fmt(&src, &input.file, &o, width, normalize, write, check);
+        }
+        Command::Transpose {
+            input,
+            by,
+            tracks,
+            write,
+        } => {
+            let by = parse_in(
+                Some(by.as_str()),
+                options::TRANSPOSE_RANGE,
+                "cli-err-transpose-by-range",
+            )?
+            .unwrap_or(0);
+            if write && input.file == "-" {
+                return Err(t("cli-err-fmt-stdin-write"));
+            }
+            let o = Opts::new(&input)?;
+            let src = read_source(&input.file)?;
+            return transpose(&src, &input.file, &o, by, tracks.as_deref(), write);
         }
         Command::Check { input, json, peak } => {
             let o = Opts {
@@ -390,24 +413,8 @@ fn run(command: Command) -> Result<ExitCode, String> {
                 rate,
                 loops: parse_in(loops.as_deref(), 1..=1000, "cli-err-loops-range")?,
                 eq: eq.as_deref().map(|e| parse_eq(e, rate)).transpose()?,
-                fade: fade
-                    .as_deref()
-                    .map(|v| {
-                        v.parse::<f64>()
-                            .ok()
-                            .filter(|s| (0.1..=60.0).contains(s))
-                            .ok_or_else(|| t("cli-err-fade-range"))
-                    })
-                    .transpose()?,
-                lufs: lufs
-                    .as_deref()
-                    .map(|v| {
-                        v.parse::<f64>()
-                            .ok()
-                            .filter(|l| (-40.0..=-5.0).contains(l))
-                            .ok_or_else(|| t("cli-err-lufs-range"))
-                    })
-                    .transpose()?,
+                fade: parse_in(fade.as_deref(), options::FADE_RANGE, "cli-err-fade-range")?,
+                lufs: parse_in(lufs.as_deref(), options::LUFS_RANGE, "cli-err-lufs-range")?,
                 stems,
                 report,
                 json,
@@ -460,7 +467,17 @@ fn run(command: Command) -> Result<ExitCode, String> {
             buffer,
             watch,
             watch_interval,
+            device,
+            rate,
+            list_devices,
         } => {
+            if list_devices {
+                return list_output_devices();
+            }
+            let input = input.into_input();
+            // 機能がなくても範囲の誤りは同じように知らせる（値は使わない）
+            #[cfg_attr(not(feature = "audio"), allow(unused_variables))]
+            let play_rate = parse_in(rate.as_deref(), 8_000..=192_000, "cli-err-rate-range")?;
             let from = match from {
                 Some(v) => Some(
                     parse_time(&v)
@@ -489,8 +506,14 @@ fn run(command: Command) -> Result<ExitCode, String> {
                 loops: parse_in(loops.as_deref(), 1..=1000, "cli-err-loops-range")?,
                 #[cfg(feature = "audio")]
                 buffer,
+                #[cfg(feature = "audio")]
+                device,
+                #[cfg(feature = "audio")]
+                play_rate,
                 ..Opts::new(&input)?
             };
+            #[cfg(not(feature = "audio"))]
+            let _ = device;
             (Kind::Play, o, input)
         }
     };
@@ -507,17 +530,7 @@ fn run(command: Command) -> Result<ExitCode, String> {
 
 #[cfg(test)]
 mod time_tests {
-    use super::{parse_size, parse_time};
-
-    #[test]
-    fn sizes() {
-        assert_eq!(parse_size("4096"), Some(4096));
-        assert_eq!(parse_size("16k"), Some(16384));
-        assert_eq!(parse_size("2K"), Some(2048));
-        assert_eq!(parse_size("0"), None);
-        assert_eq!(parse_size("k"), None);
-        assert_eq!(parse_size("-1"), None);
-    }
+    use super::parse_time;
 
     #[test]
     fn times() {

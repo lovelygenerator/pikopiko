@@ -1,0 +1,10 @@
+; SCC の音色集：キック（#include "@scc/kick"）。波形の高さを急に落とす（SCC にノイズはない）
+@env scc_kick = 15:3 13:2 10:2 6:2 3:2 0
+@arp scc_kick = 36 24 15 9 5 2 0
+$scc_kick = @0 @env scc_kick @vib off @arp scc_kick @detune off
+@env scc_short_kick = 15:2 12 8 4 0
+@arp scc_short_kick = 48 24 8 0
+$scc_short_kick = @1 @env scc_short_kick @vib off @arp scc_short_kick @detune off
+@env scc_punch_kick = 15:2 14:2 11:2 7:3 3:3 0
+@arp scc_punch_kick = 30 18 10 5 2 0
+$scc_punch_kick = @3 @env scc_punch_kick @vib off @arp scc_punch_kick @detune off

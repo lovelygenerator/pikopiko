@@ -216,16 +216,15 @@ fn dot8(sines: &[f32], gain: &[f32]) -> f32 {
     ((acc[0] + acc[4]) + (acc[1] + acc[5])) + ((acc[2] + acc[6]) + (acc[3] + acc[7]))
 }
 
-/// [`signature`] の長さ（効く設定 16 個と、強さ・サンプルレート）。
+/// [`signature`] の長さ（効く設定 15 個と、弱い音の柔らかさ・サンプルレート・長さ）。
 const SIG_LEN: usize = 18;
 
-/// [`StaticLevels`] に効く設定と、鳴らし方（強さ・サンプルレート）の値そのもの。変わったら作り直す。
+/// [`StaticLevels`] に効く設定と、鳴らし方（柔らかさ・サンプルレート）の値そのもの。変わったら作り直す。
 /// ハッシュにせず値をそのまま比べるので、取り違えて違う音になることはない。
 fn signature(pv: ParamView<'_>, md: &Mods) -> [u32; SIG_LEN] {
-    const IDS: [usize; 16] = [
+    const IDS: [usize; 15] = [
         param::ADD_N as usize,
         param::ADD_TILT as usize,
-        param::ADD_VEL as usize,
         param::ADD_HAMMER as usize,
         param::ADD_INH as usize,
         param::ADD_DTILT as usize,
@@ -244,16 +243,22 @@ fn signature(pv: ParamView<'_>, md: &Mods) -> [u32; SIG_LEN] {
     for (o, id) in sig.iter_mut().zip(IDS) {
         *o = pv.raw(id);
     }
-    sig[16] = md.vel.to_bits();
-    sig[17] = md.sr.to_bits();
+    sig[15] = note_softness(pv, md).to_bits();
+    sig[16] = md.sr.to_bits();
+    sig[17] = pv.raw(param::TONE_LEN);
     sig
+}
+
+/// 弱い音の柔らかさ：`add_vel`（加算合成だけの値）と `vel_tone`（どの作り方でも効く値）の和。
+fn note_softness(pv: ParamView<'_>, md: &Mods) -> f32 {
+    pv.get(param::ADD_VEL) / 100.0 * (1.0 - md.vel) + softness(pv.raw(param::VEL_TONE), md.vel)
 }
 
 /// 倍音ごとの音量・周波数の倍率を決め直す。`dt` は鳴らす高さの 1 サンプルあたりの位相の進み。
 fn retune(st: &mut AddState, pv: ParamView<'_>, dt: f32, md: &Mods, uni: usize, fresh: bool) {
     let count = (pv.get(param::ADD_N) as usize).clamp(1, ADD_PARTIALS);
     // 強さ連動：弱い音ほど傾きを急にして高い倍音を減らし（こもらせ）、底打ち音も小さくする
-    let soft = pv.get(param::ADD_VEL) / 100.0 * (1.0 - md.vel);
+    let soft = note_softness(pv, md);
     let tilt_key = pv.raw(param::ADD_TILT_KEY) as f32;
     let inh_key = pv.raw(param::ADD_INH_KEY) as f32;
     let key = pv.get(param::ADD_KEY) / 100.0;
@@ -284,7 +289,7 @@ fn retune(st: &mut AddState, pv: ParamView<'_>, dt: f32, md: &Mods, uni: usize, 
     let body = pv.get(param::ADD_BODY) / 100.0;
     let beat = pv.get(param::ADD_BEAT) / 100.0;
     let strike = pv.get(param::ADD_STRIKE) / 100.0;
-    let mut tau1 = (pv.get(param::ADD_DECAY) * 0.1).max(0.05);
+    let mut tau1 = (pv.get(param::ADD_DECAY) * 0.1 * tone_len(pv)).max(0.05);
     if key > 0.0 {
         // 低い音ほど長く、高い音ほど短く（1 オクターブ上がるごとに τ が 2^(-key) 倍）
         tau1 *= m::exp2((-key * oct).clamp(-4.0, 4.0));
@@ -453,7 +458,7 @@ fn retune(st: &mut AddState, pv: ParamView<'_>, dt: f32, md: &Mods, uni: usize, 
     let var = pv.get(param::ADD_THUMP_VAR) / 100.0;
     let scale = 1.0 - var * 0.9 * (1.0 - st.thump_scale);
     let thump = pv.get(param::ADD_THUMP) / 100.0
-        * (1.0 - soft)
+        * (1.0 - soft).max(0.0)
         * scale
         * THUMP_GAIN
         * m::exp(-t / THUMP_TAU);
@@ -594,6 +599,8 @@ impl ReadsParams for Additive {
         id8(param::ADD_THUMP_HZ),
         id8(param::ADD_EVEN),
         id8(param::ADD_VEL),
+        id16(param::VEL_TONE),
+        id16(param::TONE_LEN),
         id8(param::ADD_THUMP_VAR),
         id8(param::ADD_CLICK),
         id8(param::ADD_BODY),

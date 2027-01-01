@@ -1,0 +1,11 @@
+; SCC の音色集：リード（#include "@scc/lead"）。トラック A〜E の波形メモリ。o5 前後の旋律で使う。音量は曲の v で決める
+@env scc_lead = 15:2 14:2 13:4 * 12 / 10:4 8:6 6:8 4:8 2:8 1:8
+@vib scc_lead = 18 50 25
+$scc_lead = @7 @env scc_lead @vib scc_lead @arp off @detune off
+@env scc_soft_lead = 6:2 9:2 11:2 13:2 * 13 / 11:4 9:6 7:8 5:8 3:8 1:10
+@vib scc_soft_lead = 30 40 35
+@detune scc_soft_lead = * 5:4 -5:4
+$scc_soft_lead = @3 @env scc_soft_lead @vib scc_soft_lead @arp off @detune scc_soft_lead
+@env scc_echo_lead = 15 14 13 * 12 / 8:3 6:4 4:6 3:6 2:8 1:10
+@arp scc_echo_lead = * 0:6 12:1
+$scc_echo_lead = @2 @env scc_echo_lead @vib off @arp scc_echo_lead @detune off

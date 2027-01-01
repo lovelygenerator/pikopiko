@@ -1,0 +1,11 @@
+; 2A03 の音色集をまとめて読む（#include "@apu/all"）
+#include "@apu/lead"
+#include "@apu/pluck"
+#include "@apu/bell"
+#include "@apu/bass"
+#include "@apu/strings"
+#include "@apu/brass"
+#include "@apu/guitar"
+#include "@apu/perc"
+#include "@apu/fx"
+#include "@apu/drums"

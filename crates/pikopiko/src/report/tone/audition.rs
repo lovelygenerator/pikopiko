@@ -18,6 +18,19 @@ pub const AFTER_SECS: f64 = 2.0;
 /// 別のマクロの行）として、`#synth` の行の後ろにそのまま置く。`basic` や AY の音色は `@env` などの
 /// 定義を名前で呼ぶので、定義の行も一緒に渡せないと測れないため。1 行だけなら前と同じ曲になる。
 pub fn audition_mml(category: Category, synth: &str, timbre: &str) -> String {
+    audition_mml_with(category, synth, timbre, &AuditionOptions::default())
+}
+
+/// [`audition_mml`] の曲を、設定のトラック（[`AuditionOptions::track`]）と高さ
+/// （[`AuditionOptions::octave`]）で鳴らす。チップの音源のノイズのように決まったトラックでしか出ない音や、
+/// 低い音の出ない音源のベースを測るため。
+pub fn audition_mml_with(
+    category: Category,
+    synth: &str,
+    timbre: &str,
+    options: &AuditionOptions,
+) -> String {
+    let track = options.track;
     let lines: Vec<&str> = timbre
         .lines()
         .map(str::trim)
@@ -35,8 +48,13 @@ pub fn audition_mml(category: Category, synth: &str, timbre: &str) -> String {
         mml.push_str(d);
         mml.push('\n');
     }
+    // 高さは移調（`k`）で動かす。フレーズは `o` で始まるので、オクターブの記号では動かせない
+    let shift = match options.octave {
+        0 => String::new(),
+        n => format!("k{} ", i32::from(n) * 12),
+    };
     mml.push_str(&format!(
-        "$tone = {body}\nA t120 $tone {} {AFTER}\n",
+        "$tone = {body}\n{track} t120 {shift}$tone {} {AFTER}\n",
         category.phrase()
     ));
     mml
@@ -114,15 +132,61 @@ pub struct LayerGain {
 /// 重い測り方を選んだときだけ行うための口。設定を足すときは項目を足す（`#[non_exhaustive]` なので、
 /// 使う側は `AuditionOptions { alias: true, ..Default::default() }` の形で書けず、
 /// `AuditionOptions::default().with_alias(true)` で作る）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct AuditionOptions {
     /// 折り返し雑音（[`ToneMetrics::alias_db`]・[`ToneMetrics::rate_diff`]）も測る。同じ曲を 4 倍の
     /// レートでも鳴らすので、鳴らす量がおよそ 5 倍になる。
     pub alias: bool,
+    /// 試聴フレーズを鳴らすトラック（`'A'`〜。既定は `'A'`）。チップの音源のノイズのように、決まった
+    /// トラックでしか出ない音を測るとき変える（`sn76489`・`2a03`・`dmg` のノイズは `'D'`）。
+    pub track: char,
+    /// 試聴フレーズの高さをずらすオクターブ（既定は 0）。低い音の出ない音源（`sn76489` は o2a より
+    /// 下が出ない）のベースを測るとき上げる。倍音（`harm`）の基音も同じだけずらす。
+    pub octave: i8,
+}
+
+impl Default for AuditionOptions {
+    fn default() -> Self {
+        Self {
+            alias: false,
+            track: 'A',
+            octave: 0,
+        }
+    }
 }
 
 impl AuditionOptions {
+    /// 選べるオクターブのずらし（[`octave`](Self::octave)）。試聴フレーズ（o1〜o6）が音域の外へ出ないところまで。
+    pub const OCTAVES: std::ops::RangeInclusive<i8> = -4..=4;
+
+    /// 使う側が書いたトラックの名前（`D`・`d`）を、試聴で鳴らすトラック（[`track`](Self::track)）にする。
+    /// 1 文字の英字だけを受け付け、大文字にそろえる。それ以外は `None`。
+    pub fn track_from_name(name: &str) -> Option<char> {
+        let mut chars = name.trim().chars();
+        let c = chars.next()?;
+        (chars.next().is_none() && c.is_ascii_alphabetic()).then(|| c.to_ascii_uppercase())
+    }
+
+    /// 試聴フレーズを鳴らすトラック（[`AuditionOptions::track`]）。
+    pub const fn with_track(mut self, track: char) -> Self {
+        self.track = track;
+        self
+    }
+
+    /// 試聴フレーズの高さをずらすオクターブ（[`AuditionOptions::octave`]）。
+    pub const fn with_octave(mut self, octave: i8) -> Self {
+        self.octave = octave;
+        self
+    }
+
+    /// 試聴フレーズの基音（Hz。[`Category::fundamental_hz`] を [`octave`](Self::octave) だけずらす）。
+    pub fn fundamental_hz(&self, category: Category) -> Option<f64> {
+        category
+            .fundamental_hz()
+            .map(|hz| hz * 2f64.powi(i32::from(self.octave)))
+    }
+
     /// 折り返し雑音も測るか（[`AuditionOptions::alias`]）。
     pub const fn with_alias(mut self, alias: bool) -> Self {
         self.alias = alias;
@@ -155,7 +219,7 @@ pub fn audition_with(
     sample_rate: u32,
     options: AuditionOptions,
 ) -> Result<ToneReport, Vec<Diagnostic>> {
-    let mml = audition_mml(category, synth, timbre);
+    let mml = audition_mml_with(category, synth, timbre, &options);
     let (song, diags) = crate::synth::compile(&mml);
     match song {
         Some(song) => Ok(report_with(category, &song, mml, sample_rate, options)),
@@ -168,8 +232,13 @@ pub const GAIN_PARAM: &str = "gain";
 
 /// `%gain` を持たない音源で目安と比べない項目：音量・最大値（曲の `v` で決める）と帯域の割合
 /// （矩形波や LFSR のノイズの帯域の分かれ方は `va` 向けの目安と違い、音色のパラメータでは動かせない）。
-pub const NOT_FOR_FIXED_LEVEL: [Metric; 4] =
-    [Metric::LoudDb, Metric::PeakDb, Metric::Low, Metric::High];
+pub const NOT_FOR_FIXED_LEVEL: [Metric; 5] = [
+    Metric::LoudDb,
+    Metric::Lufs,
+    Metric::PeakDb,
+    Metric::Low,
+    Metric::High,
+];
 
 /// [`audition_mml`] の曲を解析した後の部分：鳴らして測り、目安と比べる（使う側が自分の設定で
 /// 解析したとき用。MCP サーバーは診断の出し方をそろえるため、解析を自分で行う）。
@@ -196,7 +265,7 @@ pub fn report_with(
         &samples,
         sample_rate,
         release,
-        category.fundamental_hz(),
+        options.fundamental_hz(category),
         &edges,
     );
     if let Some(held) = first_note_held(song) {
@@ -204,8 +273,13 @@ pub fn report_with(
         // 上がらないことや、ポリフォニックで前の音の余韻が次の音に重なって包絡が下がらないことで、
         // 音色の立ち上がりと違う値になるため）
         let samples = crate::synth::render(&held, sample_rate, 0);
-        metrics.attack_ms =
-            measure(&samples, sample_rate, release, category.fundamental_hz()).attack_ms;
+        metrics.attack_ms = measure(
+            &samples,
+            sample_rate,
+            release,
+            options.fundamental_hz(category),
+        )
+        .attack_ms;
     }
     if options.alias {
         let (alias_db, rate_diff) = alias(song, &samples, sample_rate);
@@ -218,7 +292,7 @@ pub fn report_with(
     let mut layer_gains = Vec::new();
     let (gain_db, gain_factor, gain) = match gain_param {
         Some((idx, spec)) => {
-            let db = round(f64::from(category.target_loud_db() - metrics.loud_db), 10.0);
+            let db = round(f64::from(category.target_lufs() - metrics.lufs), 10.0);
             let factor = 10f64.powf(db / 20.0);
             let info = &spec.params[idx];
             let scaled = |track: usize| {

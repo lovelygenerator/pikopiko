@@ -30,13 +30,59 @@ fn duty_is_defined_like_an_envelope_and_selected() {
     assert_eq!(sel, [Some(0), None]);
 }
 
+fn keys(src: &str) -> Vec<(&'static str, &'static str)> {
+    let (_, d) = compile_with_diagnostics(src);
+    d.iter().map(|d| (d.code, d.key)).collect()
+}
+
 #[test]
 fn diagnostics() {
     // 値が 15 を超える／読めない／未定義／重複
     assert_eq!(codes("@duty d = 16\nA @duty d c"), vec!["E0301"]);
-    assert_eq!(codes("@duty d = x\nA @duty d c"), vec!["E0221"]);
+    assert_eq!(codes("@duty d = x\nA @duty d c"), vec!["E0223"]);
     assert_eq!(codes("A @duty nothing c").len(), 1);
     assert!(!codes("@duty d = 0\n@duty d = 1\nA @duty d c").is_empty());
+}
+
+/// `@duty` の定義の誤りは `@env` の文（E0220・E0221）ではなく、ほかのエフェクトの定義と同じ
+/// E0223・E0224 で、`@duty` の名前を出す。
+#[test]
+fn definition_errors_name_duty() {
+    assert_eq!(keys("@duty x 1 2\nA c"), [("E0223", "E0223-at-line-start")]);
+    let (_, d) = compile_with_diagnostics("@duty x 1 2\nA c");
+    assert_eq!(d[0].suggestion.as_deref(), Some("A @duty x 1 2"));
+    assert_eq!(keys("@duty = 1 2\nA c"), [("E0223", "E0223-name-missing")]);
+    assert_eq!(keys("@duty off = 1 2\nA c"), [("E0224", "E0224-reserved")]);
+    assert_eq!(
+        keys("@duty d = 16\nA @duty d c"),
+        [("E0301", "E0301-duty-value")]
+    );
+    assert_eq!(
+        keys("@duty d = 1 * 2 * 3\nA @duty d c"),
+        [("E0223", "E0223-loop-twice")]
+    );
+    assert_eq!(
+        keys("@duty d = 1 / 2 / 3\nA @duty d c"),
+        [("E0223", "E0223-release-twice")]
+    );
+    // 重複はエフェクトと同じ E0410（`@env` の E0408 ではない）
+    assert_eq!(
+        keys("@duty d = 0\n@duty d = 1\nA @duty d c"),
+        [("E0410", "E0410-duplicate")]
+    );
+    // 英語の文にも `@duty` が出る
+    let (_, d) = compile_with_diagnostics("@duty x 1 2\nA c");
+    assert!(d[0].message_in("en").contains("@duty"));
+    assert!(d[0].message_in("ja").contains("@duty"));
+}
+
+/// `@env` の名前がないときは `~` ではなく `@env` の文。
+#[test]
+fn env_without_a_name_names_env() {
+    assert_eq!(
+        keys("@env = 15 9\nA c"),
+        [("E0220", "E0220-env-name-missing")]
+    );
 }
 
 /// `set_tone` と `note_on` の呼び出しを記録する音源。

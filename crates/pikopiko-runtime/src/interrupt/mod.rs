@@ -62,6 +62,8 @@ pub use channels::{SfxChannels, SfxError};
 pub use sfx::SfxSynth;
 use shadow::{Bits, ParamTable, Shadow, Slot};
 
+/// Plays sound effects over the background music on a microcontroller: borrows channels for the effect and restores the music's state afterwards.
+///
 /// 効果音の割り込みの状態（BGM の影の状態と、割り込みの枠）。
 ///
 /// `CH` はチャンネル数の上限（32 まで）、`K` はチャンネルごと・音源全体で覚えるパラメータの数。
@@ -85,6 +87,10 @@ pub struct Interrupt<const CH: usize, const K: usize> {
     slots: [Slot<K>; MAX_SFX],
     /// BGM が音色・波形メモリを書いた通し番号（[`Shadow::wave_seq`] に記録する）。
     wave_seq: u32,
+    /// 効果音に貸すチャンネルのビットマスク（[`Interrupt::set_scope`]）。既定は全部。
+    scope: u32,
+    /// 音源全体のパラメータを書き戻すときに使うチャンネル（[`Interrupt::set_scope`]）。既定は 0。
+    global_channel: u8,
 }
 
 impl<const CH: usize, const K: usize> Default for Interrupt<CH, K> {
@@ -107,6 +113,8 @@ impl<const CH: usize, const K: usize> Interrupt<CH, K> {
             held: Bits::EMPTY,
             slots: [Slot::EMPTY; MAX_SFX],
             wave_seq: 0,
+            scope: u32::MAX,
+            global_channel: 0,
         }
     }
 
@@ -121,6 +129,30 @@ impl<const CH: usize, const K: usize> Interrupt<CH, K> {
         } else {
             self.synth_wide.clear(id);
         }
+    }
+
+    /// 効果音に貸すチャンネルを、ビットマスク `channels` に絞る（既定は全部）。`global_channel` は、
+    /// 音源全体のパラメータを書き戻すときに使うチャンネル（既定は 0）。
+    ///
+    /// 何のためにあるか：複数の音源を束ねた BGM（[`crate::rack::Rack`]）で、効果音を 1 つの音源のチャンネルだけで
+    /// 鳴らすため。束ではパラメータの番号が音源ごとに違うので、
+    /// - 効果音のトラックは範囲の中のチャンネルだけに割り当てる（[`SfxChannels::AUTO`] は範囲の中の後ろから。
+    ///   範囲の外を指す割り当ては [`SfxError::BadChannels`]）。
+    /// - 音源全体のパラメータ（[`Interrupt::set_param_info`] の `synth_wide`）として扱うのは、範囲の中のチャンネルへの
+    ///   書き込みだけ。範囲の外のチャンネル（ほかの音源）への書き込みは、番号が重なってもトラック単位として影の状態に入れる
+    ///   （効果音が同じ番号を書いても止めない）。
+    /// - 音源全体のパラメータは `global_channel`（効果音の音源のチャンネル）へ書き戻す。束はチャンネルで音源を選ぶので、
+    ///   0 では別の音源に届きうる。
+    ///
+    /// 範囲の外のチャンネルの影の状態（BGM のシークで戻すため）は、今までどおり持つ。
+    pub fn set_scope(&mut self, channels: u32, global_channel: u8) {
+        self.scope = channels;
+        self.global_channel = global_channel;
+    }
+
+    /// チャンネル `ch` が範囲（[`Interrupt::set_scope`]）の中か。
+    fn in_scope(&self, ch: usize) -> bool {
+        ch >= 32 || self.scope & (1 << ch) != 0
     }
 
     /// BGM の既定の音色を知らせる（BGM が音色を書いていないチャンネルに返すときに使う）。
@@ -233,7 +265,7 @@ impl<const CH: usize, const K: usize> Interrupt<CH, K> {
                 .get(id)
                 .or_else(|| self.defaults.get(id))
             {
-                synth.set_param(0, id, v);
+                synth.set_param(usize::from(self.global_channel), id, v);
             }
         }
     }
@@ -259,7 +291,9 @@ impl<const CH: usize, const K: usize> Interrupt<CH, K> {
             return Err(SfxError::BadSlot);
         }
         let n = synth.channels().min(CH).min(32);
-        let map = channels.resolve(tracks, n).ok_or(SfxError::BadChannels)?;
+        let map = channels
+            .resolve_in(tracks, n, self.scope)
+            .ok_or(SfxError::BadChannels)?;
         // 取り替える効果音を調べる
         let mut replace = 0u8;
         for &ch in &map[..tracks] {
@@ -363,7 +397,7 @@ impl<const CH: usize, const K: usize> Interrupt<CH, K> {
                 .or_else(|| s.saved_global.get(id))
                 .or_else(|| self.defaults.get(id));
             if let Some(v) = v {
-                synth.set_param(0, id, v);
+                synth.set_param(usize::from(self.global_channel), id, v);
             }
         }
     }

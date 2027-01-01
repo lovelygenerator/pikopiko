@@ -4,9 +4,8 @@
 //! 誤りの診断を確かめる。
 #![cfg(feature = "va")]
 
+use super::util::SR;
 use pikopiko::compiler::diagnostic::Diagnostic;
-
-const SR: u32 = 48_000;
 
 fn compile(src: &str) -> (Option<pikopiko::Song>, Vec<Diagnostic>) {
     pikopiko::synth::compile(src)
@@ -110,4 +109,49 @@ fn pre_fader_send_keeps_the_reverb() {
     let pre = render("#synth va\nA t120 @3 %fader=0 %rev=80 %send_pre=1 o4 l4 v15 a");
     assert!(rms(&post) < 1e-6, "{}", rms(&post));
     assert!(rms(&pre) > 1e-3, "{}", rms(&pre));
+}
+
+/// `solo` のトラックだけをソロにした音。
+fn render_solo(src: &str, solo: u8) -> Vec<[f32; 2]> {
+    let (song, diags) = compile(src);
+    assert!(diags.is_empty(), "{diags:?}");
+    let song = std::sync::Arc::new(song.unwrap());
+    let synth = pikopiko::synth::create_for_song(pikopiko::synth::all(), &song, SR);
+    let mut p = pikopiko::Player::with_synth(song, SR, synth);
+    p.handle(pikopiko::Command::SetSolo(Some(solo)));
+    let mut out = Vec::new();
+    let mut buf = [[0.0f32; 2]; 512];
+    while !p.is_finished() {
+        let n = p.render_counted(&mut buf);
+        out.extend_from_slice(&buf[..n]);
+    }
+    out
+}
+
+/// バスへ送ったトラックをソロにすると、送り先（その先のバスも）を通った音が出る。
+#[test]
+fn soloing_a_track_keeps_its_buses_open() {
+    let src = "#synth va\n#bus glue %fader=90\n#bus drums %comp=60 %bus=glue\nA t120 @5 %bus=drums o2 l4 c c\nB @1 %bus=glue o4 l4 e g\nC @1 o5 l4 c c";
+    let alone = |line: &str| {
+        render(&format!(
+            "#synth va\n#bus glue %fader=90\n#bus drums %comp=60 %bus=glue\n{line}"
+        ))
+    };
+    let solo = render_solo(src, 0);
+    let want = alone("A t120 @5 %bus=drums o2 l4 c c");
+    let n = want.len().min(solo.len()).min(SR as usize / 2);
+    assert!(rms(&solo[..n]) > 0.01);
+    assert_eq!(solo[..n], want[..n]);
+    // バスをソロにすると、そのバスへ送るトラックの音がまとまって出る
+    let (song, _) = compile(src);
+    let glue = song.unwrap().tracks.iter().position(|t| t == "#glue");
+    let bus = render_solo(src, glue.unwrap() as u8);
+    assert!(rms(&bus) > rms(&solo), "ドラムだけより大きい");
+}
+
+/// 番号のバス（休符だけのトラック）へ送ったトラックも、ソロで消えない。
+#[test]
+fn soloing_a_track_sent_to_a_numbered_bus_is_audible() {
+    let src = "#synth va\nA t120 @1 %bus=2 o4 l4 c e\nB %comp=30 r2";
+    assert!(rms(&render_solo(src, 0)) > 0.01);
 }

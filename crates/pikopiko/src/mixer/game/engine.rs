@@ -15,7 +15,7 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use super::clip::ClipVoice;
+use super::clip::{ClipStart, ClipVoice};
 use super::gain::Gain;
 use super::lookahead::LaStream;
 use super::tap::Tap;
@@ -115,15 +115,7 @@ pub(super) enum Msg {
     MasterLimiter(bool),
     /// 出力の EQ を差し替える。係数は呼び出し側で計算済み（`Copy` の値なので確保しない）。
     OutputEq(EqSettings),
-    PlayClip {
-        id: ClipId,
-        data: Arc<[[f32; 2]]>,
-        step: f64,
-        pan: f32,
-        volume: f32,
-        bus: u8,
-        looping: bool,
-    },
+    PlayClip(ClipStart),
     ClipFade {
         id: ClipId,
         target: f32,
@@ -204,6 +196,8 @@ impl Bus {
     }
 }
 
+/// The mixer that runs on the audio thread. [`Mixer::process_stereo`] is real-time safe (no allocation, locking or I/O).
+///
 /// オーディオスレッドで動くミキサー。[`Mixer::process_stereo`] はリアルタイム安全
 /// （メモリ確保と解放、ロック、I/O をしない）。
 pub struct Mixer {
@@ -413,18 +407,9 @@ impl Mixer {
                     self.master = if v.is_finite() { v.max(0.0) } else { 0.0 };
                 }
                 Msg::OutputEq(settings) => self.eq.set(settings),
-                Msg::PlayClip {
-                    id,
-                    data,
-                    step,
-                    pan,
-                    volume,
-                    bus,
-                    looping,
-                } => {
+                Msg::PlayClip(start) => {
                     self.clip_order += 1;
-                    let voice =
-                        ClipVoice::new(id, data, step, pan, volume, bus, looping, self.clip_order);
+                    let voice = ClipVoice::new(start, self.clip_order);
                     self.add_clip(voice);
                 }
                 Msg::ClipFade {

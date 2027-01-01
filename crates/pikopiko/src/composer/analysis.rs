@@ -39,52 +39,112 @@ pub struct NoteSpan {
 /// 曲のイベントを音にする（和音は 1 音ずつ）。鳴り終わらないまま曲が終わる音は曲の終わりで切る。
 /// `spec` を渡すと、音の高さを持たない音色の音を除く。開始 tick、トラック、音の高さの順に並ぶ。
 pub fn notes(song: &Song, spec: Option<&SynthSpec>) -> Vec<NoteSpan> {
-    let mut open: Vec<Option<(ChordKeys, u64, u8, Span)>> = vec![None; 256];
-    let mut tone = vec![song.default_tone; 256];
     let mut out = Vec::new();
-    let close =
-        |out: &mut Vec<NoteSpan>, track: u8, slot: Option<(ChordKeys, u64, u8, Span)>, end: u64| {
-            if let Some((keys, start, tone, span)) = slot {
-                if spec.is_some_and(|s| s.is_unpitched(tone)) {
-                    return;
-                }
-                for &key in keys.as_slice() {
-                    out.push(NoteSpan {
-                        track,
-                        key,
-                        start,
-                        end,
-                        tone,
-                        span,
-                    });
-                }
-            }
-        };
-    for e in &song.events {
-        let t = e.track as usize;
-        match e.kind {
-            EventKind::NoteOn { key, .. } => {
-                close(&mut out, e.track, open[t].take(), e.tick);
-                open[t] = ChordKeys::new(&[key]).map(|k| (k, e.tick, tone[t], e.span));
-            }
-            EventKind::Chord { keys, .. } => {
-                close(&mut out, e.track, open[t].take(), e.tick);
-                open[t] = Some((keys, e.tick, tone[t], e.span));
-            }
-            EventKind::NoteOff => close(&mut out, e.track, open[t].take(), e.tick),
-            EventKind::Tone(v) => tone[t] = v,
-            _ => {}
+    for run in note_runs(song) {
+        if spec.is_some_and(|s| s.is_unpitched(run.tone)) {
+            continue;
         }
-    }
-    for (t, slot) in open.iter_mut().enumerate() {
-        if let Some((_, start, _, _)) = slot {
-            let end = song.length_ticks.max(*start);
-            close(&mut out, t as u8, slot.take(), end);
+        for &key in run.keys.as_slice() {
+            out.push(NoteSpan {
+                track: run.track,
+                key,
+                start: run.start,
+                end: run.end,
+                tone: run.tone,
+                span: run.span,
+            });
         }
     }
     out.retain(|n| n.end > n.start);
     out.sort_by_key(|n| (n.start, n.track, n.key));
     out
+}
+
+/// 鳴らした 1 回の音（単音か和音。和音は構成音をまとめたまま）。[`note_runs`] が返す。
+#[derive(Clone, Copy)]
+pub(crate) struct NoteRun {
+    pub(crate) track: u8,
+    pub(crate) keys: ChordKeys,
+    /// 鳴らし始めた tick。
+    pub(crate) start: u64,
+    /// 次の音・和音か音を離すイベントの tick（鳴り終わらないまま曲が終わる音は曲の終わり。始まりより
+    /// 前にはしない）。長さが 0 の音もそのまま返すので、要らなければ使う側で除く。
+    pub(crate) end: u64,
+    /// 鳴らしたときの音量。
+    pub(crate) vel: u8,
+    /// 鳴らしたときの音色。
+    pub(crate) tone: u8,
+    /// この音を生んだソース位置。
+    pub(crate) span: Span,
+}
+
+/// 曲のイベントを、トラックごとに「鳴らしてから離すまで」の音にする（調・和音の推定の [`notes`] と、
+/// 盛り上がりの `energy::hits` が共有する）。どのトラックも鳴っている音は 1 つ（和音は 1 つにまとめる）で、
+/// 次の音・和音か `NoteOff` で閉じる。返す順は閉じた順（同じ tick ならイベントの順）で、曲の終わりまで
+/// 閉じなかった音はその後にトラックの順。音色はトラックごとに `Tone` のイベントを追う（始まりは曲の既定）。
+pub(crate) fn note_runs(song: &Song) -> NoteRuns<'_> {
+    NoteRuns {
+        length_ticks: song.length_ticks,
+        events: song.events.iter(),
+        open: vec![None; 256],
+        tone: vec![song.default_tone; 256],
+        flushed: 0,
+    }
+}
+
+/// [`note_runs`] の反復子。トラックの番号（`u8`）ごとに、鳴っている音と今の音色を持つ。
+pub(crate) struct NoteRuns<'s> {
+    length_ticks: u64,
+    events: core::slice::Iter<'s, crate::compiler::song::Event>,
+    /// トラックごとの鳴っている音（`end` はまだ決まっていない）。
+    open: Vec<Option<NoteRun>>,
+    tone: Vec<u8>,
+    /// イベントを読み終えた後に、閉じなかった音を返し終えたトラックの数。
+    flushed: usize,
+}
+
+impl Iterator for NoteRuns<'_> {
+    type Item = NoteRun;
+
+    fn next(&mut self) -> Option<NoteRun> {
+        for e in self.events.by_ref() {
+            let t = usize::from(e.track);
+            let (keys, vel) = match e.kind {
+                EventKind::NoteOn { key, vel } => (ChordKeys::new(&[key]), vel),
+                EventKind::Chord { keys, vel, .. } => (Some(keys), vel),
+                EventKind::NoteOff => (None, 0),
+                EventKind::Tone(v) => {
+                    self.tone[t] = v;
+                    continue;
+                }
+                _ => continue,
+            };
+            let opened = keys.map(|keys| NoteRun {
+                track: e.track,
+                keys,
+                start: e.tick,
+                end: e.tick,
+                vel,
+                tone: self.tone[t],
+                span: e.span,
+            });
+            if let Some(closed) = core::mem::replace(&mut self.open[t], opened) {
+                return Some(NoteRun {
+                    end: e.tick,
+                    ..closed
+                });
+            }
+        }
+        while self.flushed < self.open.len() {
+            let t = self.flushed;
+            self.flushed += 1;
+            if let Some(closed) = self.open[t].take() {
+                let end = self.length_ticks.max(closed.start);
+                return Some(NoteRun { end, ..closed });
+            }
+        }
+        None
+    }
 }
 
 /// 長調か短調か。
@@ -250,28 +310,13 @@ pub fn estimate_key(hist: &[u64; 12]) -> Option<KeyEstimate> {
         let cov: i128 = (0..12)
             .map(|i| cx[(i + key.tonic as usize) % 12] * cp[i])
             .sum();
-        let denom = isqrt((varx as u128) * (varp as u128)) as i128;
+        let denom = ((varx as u128) * (varp as u128)).isqrt() as i128;
         let confidence = (cov * 1000 / denom.max(1)) as i32;
         if best.is_none_or(|b| confidence > b.confidence) {
             best = Some(KeyEstimate { key, confidence });
         }
     }
     best
-}
-
-/// 整数の平方根（切り捨て。MSRV 1.82 なので `u128::isqrt` を使わない）。
-fn isqrt(n: u128) -> u128 {
-    if n < 2 {
-        return n;
-    }
-    let mut x = 1u128 << (n.ilog2() / 2 + 1);
-    loop {
-        let y = (x + n / x) / 2;
-        if y >= x {
-            return x;
-        }
-        x = y;
-    }
 }
 
 /// 曲全体の調を推定する。`spec` を渡すと、音の高さを持たない音色の音を除く。
@@ -445,18 +490,4 @@ pub fn chord_at(notes: &[NoteSpan], tick: u64, audible: impl Fn(u8) -> bool) -> 
         .map(|n| n.key)
         .collect();
     chord_of(&keys)
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn isqrt_is_floor_sqrt() {
-        for n in (0u128..2000).chain([u64::MAX as u128, u128::MAX / 7, 10u128.pow(30)]) {
-            let r = super::isqrt(n);
-            assert!(
-                r * r <= n && (r + 1).checked_mul(r + 1).is_none_or(|v| v > n),
-                "{n}"
-            );
-        }
-    }
 }

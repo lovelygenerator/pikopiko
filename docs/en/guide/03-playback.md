@@ -69,7 +69,7 @@ The loop setting is ignored, and it writes out to the end of the song once. To m
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.3", features = ["output"] }
+pikopiko = { version = "0.4", features = ["output"] }
 ```
 
 On Linux you need the ALSA development files (on Debian / Ubuntu, `sudo apt install libasound2-dev`).
@@ -101,7 +101,8 @@ out.fade_to(stage_id, 0.5, Duration::from_millis(500))?;                    // h
 | Method | Contents |
 | --- | --- |
 | `Output::open_default()` | Opens the default output device. Dropping the `Output` stops the sound |
-| `Output::open(&OutputOptions::default().with_buffer_frames(Some(256)))` | Opens with a specified output buffer size ([Using it on smartphones and Bevy](#using-it-on-smartphones-and-bevy)). `buffer_frames()` returns the size asked for. With `with_follow_default_device(false)` it does not follow changes of the default device (it reopens only when the device becomes unusable) |
+| `Output::open(&OutputOptions::default().with_buffer_frames(Some(256)))` | Opens with a specified output buffer size ([Using it on smartphones and Bevy](#using-it-on-smartphones-and-bevy)). `buffer_frames()` returns the size asked for. With `with_follow_default_device(false)` it does not follow changes of the default device (it reopens only when the device becomes unusable). `with_sample_rate(Some(44100))` sets the sample rate to play at (by default the device's rate) |
+| `output::devices()` / `Output::open_device("name or id", &opts)` | Lists the output devices (name, id, whether it is the default, default rate and channel count) / opens the device chosen by name or id. A chosen device does not follow changes of the default device; if it becomes unusable it keeps retrying until it comes back |
 | `device_changes()` | The number of times the output device was reopened (when the default device changed or became unusable) |
 | `is_connected()` / `take_error()` | Whether sound is going to the output device now / the error when reopening failed (it retries automatically until it can open, so how to tell the user is up to the caller) |
 | `play(song)` | Play once. Removed automatically when done |
@@ -179,6 +180,23 @@ A **clip** (`Clip`) is a prepared stereo sound. Make it from an MML song with `C
 
 You can also **play a sound effect as MML** (when you want to change the tone on the spot). If you play it with `play_with` without lookahead, the delay is the same as a clip's and a `Command` takes effect at once. The load of making the sound depends on the synth, so it suits `sfx`, `sfx-hd` and the built-in synths. Layering several songs on a heavy synth can make processing fall behind, so make frequently played sounds into clips. The song slots (32) are shared with the BGM.
 
+**Voice limits and restarts**: for sound effects played as MML, `PlayOptions` can take over the management that a typical game audio engine does. You do not need to keep a table of ids and clean it up every frame.
+
+```rust
+use pikopiko::mixer::{GroupId, PlayOptions};
+
+const STEPS: GroupId = GroupId(1);   // give the group number a meaning (no names, like buses)
+let opts = PlayOptions::default()
+    .with_bus(SFX)
+    .with_group(STEPS, 4)            // up to 4 footstep voices; past that, stop the oldest
+    .with_restart(JUMP_KEY);         // if a sound with the same key is playing, stop it and start over
+out.play_with(pikopiko::synth::player(jump.clone(), rate), opts)?;
+```
+
+- The limit (`with_group(group, count)`) counts the songs playing in the same group. 0 means no limit. Songs that are being stopped (fading out) are not counted.
+- The restart key (`with_restart(key)`) stops songs with the same key in the same group (songs with no group count as one group). You choose the key values (the sound-effect number and so on). To use a name, call `with_restart_name("jump")` (the 64-bit FNV-1a of the name; the same value as `restart_key("jump")`, and it never changes between versions or platforms).
+- Stopping fades out over 5 ms (to avoid a click; change it with `with_steal_fade`, 0 stops at once). A song uses a song slot until it has faded out, so keep the sum of the group limits below 32.
+
 There are 8 **buses** (`MAX_BUSES`). For both songs and clips, you choose one bus when playing (the default is `BusId::MAIN`). A bus's volume multiplies with the per-song, per-clip and overall volumes. A paused bus, once fully lowered, stops advancing its songs and clips, and they continue from where they were on resume.
 
 **Lookahead** (`PlayOptions::lookahead`) is a mechanism that makes a song a little ahead on another thread and buffers it. The audio thread only reads the buffered sound, so the buffered amount can absorb the rare heavy moments of a heavy synth (such as `va`).
@@ -220,18 +238,181 @@ out.route_out(id, "drums", None)?;                 // back to the song's master
 
 **Song switching** (`switch`) crossfades from the song that is playing to the next one. The next song plays on the same bus as the previous song. With `SwitchAt::NextBar`, it starts playing at the start of the next bar of the previous song (by the meter `#meter`, counted from the start of the song). The decision is made on the audio thread, so it is not affected by game frame delays. The end of a song and the position where a loop returns are also regarded as boundaries. Between songs with lookahead, it may be off by about 512 frames.
 
-### Connecting to your own output
+### Playing without an output device (your own output, Wasm, the game loop)
 
-When the game engine has its own audio output, use just the mixer, which opens no device (with `default-features = false` it does not depend on cpal either).
+When the game engine has its own audio output, when the browser (Wasm) pulls sound from an AudioWorklet, or when the game loop makes the sound, use just the mixer, which opens no device. It needs only the `mixer` feature (without the `output` feature it does not depend on cpal either), and it builds for `wasm32-unknown-unknown`.
+
+```toml
+pikopiko = { version = "…", default-features = false, features = ["mixer", "fm4", "sfx"] }
+```
 
 ```rust
 let (mut handle, mut mixer) = pikopiko::mixer::mixer(48_000);
-// handle: kept on the game thread. play / send / stop are the same as Output
-// mixer:  moved to the audio thread and called in the callback
+// handle: kept by the side that plays. play / play_with / send / stop, buses and voice limits are the same as Output
+// mixer:  kept by the side that pulls the sound, called with the length you want
 mixer.process_interleaved(out_buffer, channels);  // or process_stereo(&mut [[f32; 2]])
 ```
 
-`Mixer::process_*` neither allocates nor frees memory. A song that has finished is handed back to the `handle` side and freed when you call a `handle` method (or `collect_garbage()`).
+- `Mixer::process_*` neither allocates nor frees memory. A song that has finished is handed back to the `handle` side and freed when you call a `handle` method (or `collect_garbage()`).
+- **With a single thread**, you may keep `handle` and `mixer` in the same place (keep both in the game state; every frame, play with `handle`, then pull one frame of sound from `mixer`: 800 frames at 60 fps and 48 kHz). If there is an audio thread, move only `mixer` there.
+- Lookahead (`with_lookahead`) starts a thread, so do not use it where there are no threads (Wasm in the browser and so on).
+- `Output`, which plays on an output device, derefs to `MixerHandle`. If you write the code that plays sounds to take `&mut MixerHandle`, the same code works on the desktop (`&mut *output`) and on the web (`&mut handle`), with the same mixing, final limiter and voice limits.
+
+```rust
+use pikopiko::mixer::{MixerHandle, PlayOptions};
+
+fn play_sfx(h: &mut MixerHandle, song: &std::sync::Arc<pikopiko::Song>, key: u64) {
+    let p = pikopiko::synth::player(song.clone(), h.sample_rate());
+    let _ = h.play_with(p, PlayOptions::default().with_restart(key));
+}
+
+play_sfx(&mut *output, &jump, 1);  // desktop (output feature)
+play_sfx(&mut handle, &jump, 1);   // web or your own output (mixer feature)
+```
+
+### Playing from your own wasm with an AudioWorklet
+
+This is the layout for building pikopiko into your own wasm together with a game runtime. If you only play MML from JavaScript, use the prebuilt layer `pikopiko-wasm` and its `js/pikopiko-worklet.js` (an example that translates and plays inside the AudioWorklet).
+
+Keep the game and the mixer on the main thread (or a Worker), and let the AudioWorklet only receive the sound and play it 128 frames at a time. The worklet is another thread, so you cannot keep the mixer's `handle` and `mixer` apart there (that needs a threaded wasm build with shared memory). Keep the sound you make in the queue `FrameRing` (described at the end of this section) and hand it to the worklet with `postMessage` or a `SharedArrayBuffer`. Both were checked in Chrome, Firefox and Safari's WebKit: four seconds of playback without a dropout (in Firefox, the very first run dropped one block right at the start; keep more waiting if that matters).
+
+The Rust side (`mixer` feature, exposed to JS with `wasm-bindgen`):
+
+```rust
+use pikopiko::mixer::{mixer, FrameRing, Mixer, MixerHandle};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+pub struct Game { handle: MixerHandle, mixer: Mixer, ring: FrameRing }
+
+#[wasm_bindgen]
+impl Game {
+    #[wasm_bindgen(constructor)]
+    pub fn new(sample_rate: u32) -> Game {
+        let (handle, mixer) = mixer(sample_rate);
+        Game { handle, mixer, ring: FrameRing::new(8_192) }
+    }
+    /// Call every game frame: play sounds with handle, then keep `lead` frames waiting
+    pub fn tick(&mut self, lead: usize) {
+        self.handle.collect_garbage();
+        self.ring.top_up(&mut self.mixer, lead);
+    }
+    /// Take the waiting sound as left/right (missing frames are silence; returns how many were taken)
+    pub fn pop(&mut self, left: &mut [f32], right: &mut [f32]) -> usize {
+        self.ring.pop_planar(left, right)
+    }
+    pub fn buffered(&self) -> usize { self.ring.len() }
+}
+```
+
+**The `postMessage` form** (no special setup): the worklet queues the blocks it receives and plays them, and asks for the missing amount when it runs low. The main thread takes the asked amount from the queue and sends it (the sound was already made in the game loop, so the answer goes out at once).
+
+```js
+// queue-worklet.js
+const LOW = 1024, HIGH = 2048; // when fewer than LOW frames remain, ask for up to HIGH (about 21 ms / 43 ms at 48 kHz)
+class Queue extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.q = []; this.off = 0; this.queued = 0; this.asked = false;
+    this.port.onmessage = (e) => {
+      this.q.push([e.data.l, e.data.r]); this.queued += e.data.l.length; this.asked = false;
+    };
+  }
+  process(_in, outputs) {
+    const [L, R] = outputs[0];
+    let i = 0;
+    while (i < L.length && this.q.length) {
+      const [l, r] = this.q[0];
+      const n = Math.min(L.length - i, l.length - this.off);
+      L.set(l.subarray(this.off, this.off + n), i);
+      R.set(r.subarray(this.off, this.off + n), i);
+      i += n; this.off += n; this.queued -= n;
+      if (this.off === l.length) { this.q.shift(); this.off = 0; }
+    }
+    L.fill(0, i); R.fill(0, i); // silence when short (a dropout)
+    if (this.queued < LOW && !this.asked) {
+      this.port.postMessage({ need: HIGH - this.queued });
+      this.asked = true;
+    }
+    return true;
+  }
+}
+registerProcessor("queue", Queue);
+```
+
+```js
+// main thread
+const ctx = new AudioContext();
+const game = new Game(ctx.sampleRate);
+await ctx.audioWorklet.addModule("queue-worklet.js");
+const node = new AudioWorkletNode(ctx, "queue", { outputChannelCount: [2] });
+node.port.onmessage = (e) => {
+  const l = new Float32Array(e.data.need), r = new Float32Array(e.data.need);
+  game.pop(l, r);
+  node.port.postMessage({ l, r }, [l.buffer, r.buffer]); // transfer without copying
+};
+node.connect(ctx.destination);
+function frame() { /* advance the game, play sound effects */ game.tick(2048); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+// call ctx.resume() from a user gesture (a click etc.)
+```
+
+**The `SharedArrayBuffer` form** (no messages; the main thread writes and the worklet reads): serve the page with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (it works only while `crossOriginIsolated` is true).
+
+```js
+// sab-worklet.js
+class Sab extends AudioWorkletProcessor {
+  constructor(opts) {
+    super();
+    const { sab, capacity } = opts.processorOptions;
+    this.idx = new Uint32Array(sab, 0, 2); // [written, read]; both only grow, the difference is what is waiting
+    this.l = new Float32Array(sab, 8, capacity);
+    this.r = new Float32Array(sab, 8 + 4 * capacity, capacity);
+    this.cap = capacity;
+  }
+  process(_in, outputs) {
+    const [L, R] = outputs[0];
+    const w = Atomics.load(this.idx, 0), rd = Atomics.load(this.idx, 1);
+    const n = Math.min(L.length, (w - rd) >>> 0);
+    for (let i = 0; i < n; i++) { const k = (rd + i) % this.cap; L[i] = this.l[k]; R[i] = this.r[k]; }
+    L.fill(0, n); R.fill(0, n);
+    Atomics.store(this.idx, 1, (rd + n) >>> 0);
+    return true;
+  }
+}
+registerProcessor("sab", Sab);
+```
+
+```js
+// main thread
+const CAP = 8192, LEAD = 2048;
+const sab = new SharedArrayBuffer(8 + 8 * CAP);
+const idx = new Uint32Array(sab, 0, 2);
+const L = new Float32Array(sab, 8, CAP), R = new Float32Array(sab, 8 + 4 * CAP, CAP);
+await ctx.audioWorklet.addModule("sab-worklet.js");
+const node = new AudioWorkletNode(ctx, "sab", {
+  outputChannelCount: [2], processorOptions: { sab, capacity: CAP },
+});
+node.connect(ctx.destination);
+const tl = new Float32Array(CAP), tr = new Float32Array(CAP);
+function frame() {
+  game.tick(LEAD);
+  const w = Atomics.load(idx, 0), rd = Atomics.load(idx, 1);
+  const n = Math.min(LEAD - Math.min((w - rd) >>> 0, LEAD), game.buffered());
+  if (n > 0) {
+    game.pop(tl.subarray(0, n), tr.subarray(0, n));
+    for (let i = 0; i < n; i++) { const k = (w + i) % CAP; L[k] = tl[i]; R[k] = tr[i]; }
+    Atomics.store(idx, 0, (w + n) >>> 0);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+```
+
+- `pikopiko::mixer::FrameRing` allocates once when made (`FrameRing::new(frames)`); `top_up`, `fill_from`, `push`, `pop_planar` and `pop_interleaved` do not allocate. When it runs short it fills the rest with silence and returns how many frames it took (so you can count dropouts). It has no cross-thread sharing (the JS side crosses threads).
+- The amount you keep waiting (`2048` above) is the delay before sound is heard. Keep it longer than the main thread ever stalls and the sound does not break up (2,048 frames is about 43 ms at 48 kHz). `requestAnimationFrame` stops when the tab is in the background, so to keep playing, also call `tick` from `setInterval` or a Worker.
+- To throw away old sound after a pause, call `FrameRing::clear` (and drop what the worklet has queued).
+- Inside an AudioWorklet there is no dynamic `import()`, `fetch`, `TextDecoder` or `TextEncoder`. To load wasm-bindgen glue inside a worklet, use a static `import` and put a `TextDecoder` stand-in before the glue (`js/pikopiko-text-shim.js` in `pikopiko-wasm`). Make the wasm into a `WebAssembly.Module` on the main thread and send it. The two forms above run no wasm in the worklet, so these limits do not apply to them.
 
 ### Output EQ
 
@@ -301,7 +482,7 @@ If your game already uses [kira](https://crates.io/crates/kira), you can play a 
 
 ```toml
 [dependencies]
-pikopiko = { version = "0.3", features = ["kira"] }
+pikopiko = { version = "0.4", features = ["kira"] }
 kira = "0.12"   # the same version as pikopiko's kira feature (also usable as pikopiko::player::kira::kira)
 ```
 
@@ -451,6 +632,7 @@ player.play_sfx(boom, SfxChannels::new(&[1]), 5, false).unwrap(); // borrows B
 - While paused, sound effects stop too. Sound effects keep sounding even after the BGM ends, and while they sound `is_finished()` is `false`. If the BGM seeks or loops while a sound effect sounds, the sound effect is not interrupted.
 - Mute, solo and tempo scale affect only the BGM. A sound effect plays at the tempo of its own song.
 - A sound effect is turned into an event-sequence binary internally and played. A song that cannot be made into a binary, such as one with chords, cannot be registered (`SfxError::Encode`). A song for a different synth cannot be registered either (`SfxError::SynthMismatch`).
+- **Music that combines synths** (ranged `#synth`; see [Combining synths](05-synths.md#combining-synths-pc)): write the sound effect for one of the synths in the combination (a `#synth` with no range), and it borrows only that synth's tracks (with Mega Drive-style music, one FM channel goes quiet while the effect plays). `SfxChannels::AUTO` borrows from that synth's last tracks; when you choose by number, use the music's track numbers (0 = A), and only that synth's tracks can be chosen (others give `SfxError::BadChannels`). Keep all the effects registered on one `Player` on the same synth. When the music combines the same synth twice, choose which one to borrow with `register_sfx_on(&sfx, synth_number)` (numbered in the order of the `#synth` lines, from 0).
 - If you only want to layer a sound effect over the BGM separately (on a PC, with no need for the channel-count limit), just play it as a separate song with the mixer ([Playing with the mixer (output feature)](#playing-with-the-mixer-output-feature)) or kira ([Playing with kira (kira feature)](#playing-with-kira-kira-feature)).
 
 ### Markers and meter

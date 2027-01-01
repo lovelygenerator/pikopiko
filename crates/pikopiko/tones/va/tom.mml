@@ -1,4 +1,11 @@
 ; va の音色集：タム（#include "@va/tom"）
 $tom = @9 %decay=40 %gain=125
 $low_tom = @9 %decay=50 %gain=116
-$punch_tom = @9 %decay=25 %drive=40 %gain=179
+$punch_tom = @9 %decay=25 %drive=40 %gain=171
+$syn_tom = @3 %penv=62 %pdecay=10 %decay=30 %sustain=0 %release=10 %gain=130
+$room_tom = @9 %decay=55 %rev=45 %gain=111
+$rock_tom = @9 %decay=32 %drive=35 %eq_type=1 %eq_freq=92 %eq_gain=33 %eq_q=8 %comp=15 %rev=18 %gain=133
+$jazz_tom = @9 %decay=20 %cutoff=80 %rev=25 %gain=160
+$gate_tom = @9 %decay=60 %drive=40 %comp=20 %rev=90 %rev_type=2 %rev_len=22 %gain=94
+$tom_808 = @3 %penv=54 %pdecay=8 %decay=45 %sustain=0 %release=20 %noise=5 %rev=10 %gain=111
+$chip_tom = @2 %pw=50 %penv=66 %pdecay=12 %decay=20 %sustain=0 %release=5 %cutoff=100 %crush_bits=6 %gain=126

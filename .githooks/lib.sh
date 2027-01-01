@@ -90,8 +90,12 @@ hook_push_checks() {
   # ただし、全部の機能でのテスト（pre-commit）と同じテストを走らせるだけの組み合わせは、ビルドの確認
   # （`cargo check`）にする：本体を最適化して組み直すのに 1 分ほどかかり、テストで新しく分かることがない。
   hook_step "機能を外したビルドとテスト"
-  cargo test -p pikopiko --no-default-features --quiet
-  cargo check -p pikopiko --no-default-features --features mixer --tests --quiet
+  # 内蔵の音源 `basic`・`ay`・`buzzer` は既定の機能。拡張音源を外したテストはこの 3 つを入れて走らせ、全部を
+  # 外した組み立ては、一覧と翻訳に出てこないこと・一覧の先頭で鳴ることだけを確かめる（tests/without_builtin.rs）
+  cargo test -p pikopiko --no-default-features --features basic,ay,buzzer --quiet
+  cargo test -p pikopiko --no-default-features --features fm4 --test without_builtin --quiet
+  cargo check -p pikopiko --no-default-features --quiet
+  cargo check -p pikopiko --no-default-features --features basic,ay,buzzer,mixer --tests --quiet
   cargo test -p pikopiko-cli --no-default-features --quiet
   cargo test -p pikopiko-cli --no-default-features --features mcp --quiet
   # リモート MCP（HTTP）：ビルドでき、TLS の依存を入れない
@@ -107,12 +111,16 @@ hook_push_checks() {
     echo "$HOOK_NAME: lsp 機能だけで CLI・MCP・音の出力の依存が入っている"
     exit 1
   fi
+  # pikopiko-wasm は内蔵の音源を外して組み立てられる（ワークスペースの依存が本体の既定の機能を入れない）
+  cargo check -p pikopiko-wasm --no-default-features --features fm4 --quiet
   cargo build -p pikopiko-runtime --no-default-features --quiet
   cargo build -p pikopiko-runtime --no-default-features --features sfx,libm --quiet
   # no_std ターゲットが入っていれば、ランタイム層をビルドして確かめる（公開リポジトリの CI では必ず行う）
   if rustup target list --installed 2>/dev/null | grep -q thumbv6m-none-eabi; then
     hook_step "no_std（thumbv6m-none-eabi）"
     cargo build -p pikopiko-runtime --no-default-features --features ay,buzzer,sn76489,apu2a03,scc,dmg,fm4,pcm,sfx,libm --target thumbv6m-none-eabi --quiet
+    # マイコン向けの C の口（静的ライブラリ。全部の音源を入れて組み立てる）
+    cargo build -p pikopiko-runtime-ffi --all-features --target thumbv6m-none-eabi --quiet
   fi
   # 翻訳ファイル（.ftl）の検査。ftl-check が入っていなければ飛ばす
   # 入れ方：cargo install --locked --git https://github.com/lovelygenerator/ftl-check --tag v0.1.0

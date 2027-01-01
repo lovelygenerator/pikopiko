@@ -1,7 +1,23 @@
 ; va の音色集：展開の効果音（#include "@va/fx"）
 ; noise_riser は帯域を絞ったノイズ。曲の側で %cutoff=120,%7680 のようにフィルターを動かして盛り上げる
-$noise_riser = @4 %ftype=2 %cutoff=30 %res=40 %rev=40 %drive=60 %gain=352
+$noise_riser = @4 %ftype=2 %cutoff=30 %res=40 %rev=40 %drive=60 %fader=116 %gain=400
 ; sweep_up は呼んだところから 4 小節（全音符 4 つ）かけてフィルターが開くノイズ
-$sweep_up = @4 %ftype=0 %cutoff=20 %res=30 %rev=30 %cutoff=120,%7680 %gain=139
+$sweep_up = @4 %ftype=0 %cutoff=20 %res=30 %rev=30 %cutoff=120,%7680 %gain=118
 ; down_sweep は呼んだところから 4 小節かけてフィルターが閉じるノイズ（盛り上がりの後の落ち）
-$down_sweep = @4 %ftype=0 %cutoff=120 %res=30 %rev=30 %cutoff=20,%7680 %gain=134
+$down_sweep = @4 %ftype=0 %cutoff=120 %res=30 %rev=30 %cutoff=20,%7680 %gain=114
+; saw_riser は呼んだところから 4 小節かけてフィルターが開くスーパーソウ（音程のある上昇）
+$saw_riser = @1 %cutoff=40 %res=40 %rev=40 %cutoff=127,%7680 %gain=125
+$impact_boom = @11 %decay=255 %drive=40 %rev=70 %gain=102
+$white_noise_sweep = @4 %ftype=2 %res=45 %cutoff=50 %attack=200 %width=100 %flanger=60 %fl_rate=2 %rev=50 %cutoff=118,%7680 %gain=211
+$pitch_riser = @1 %voices=9 %detune=60 %width=100 %penv=24 %pdecay=255 %attack=120 %cutoff=105 %hpf=40 %rev=45 %dly=20 %gain=124
+$tension_riser = @0 %osc2=1 %osc2_fine=80 %osc2_mix=100 %cutoff=40 %res=30 %lfo_dest=2 %lfo_depth=80 %lfo_sync=1 %rev=45 %cutoff=122,%7680 %gain=73
+$sub_drop = @3 %penv=84 %pdecay=160 %decay=255 %sustain=60 %release=60 %drive=45 %rev=25 %gain=69
+$noise_down = @4 %attack=0 %decay=180 %sustain=0 %release=80 %res=20 %width=100 %rev=70 %cutoff=125 %cutoff=30,%1920 %gain=164
+$big_impact = @19 %decay=200 %timp_thump=100 %timp_pos=90 %timp_mallet=80 %drive=70 %tdrive=30 %noise=20 %rev=90 %rev_type=4 %rev_size=100 %vel_amp=170 %gain=8
+$metal_impact = @15 %fmx_ops=4 %fmx_algo=5 %fmx1_ratio=50 %fmx1_level=100 %fmx2_ratio=137 %fmx2_level=80 %fmx3_ratio=291 %fmx3_level=60 %fmx4_ratio=173 %fmx4_level=100 %fmx4_env=200 %fmx4_decay=40 %attack=0 %decay=140 %sustain=0 %release=120 %drive=40 %rev=80 %rev_type=4 %gain=56
+$reverse_swell = @10 %attack=220 %decay=30 %sustain=100 %release=2 %hpf=60 %rev=15 %gain=369
+$wind_noise = @4 %ftype=2 %cutoff=58 %res=55 %lfo_dest=1 %lfo_depth=35 %lfo_wave=4 %lfo_rate=6 %lfo2_dest=2 %lfo2_depth=40 %lfo2_rate=2 %attack=100 %release=150 %width=100 %rev=40 %gain=380
+$ocean_noise = @4 %cutoff=70 %lfo_dest=2 %lfo_depth=85 %lfo_rate=2 %lfo2_dest=1 %lfo2_depth=35 %lfo2_rate=2 %attack=80 %release=200 %width=100 %rev=30 %gain=288
+$sci_fi_drone = @13 %wt=3 %wt_pos=20 %lfo_dest=9 %lfo_depth=60 %lfo_rate=2 %voices=5 %detune=40 %width=100 %cutoff=64 %res=35 %comb=35 %comb_fb=85 %attack=80 %release=150 %rev=60 %fader=200 %comb_track=0 %comb_hz=220 %trim=119 %gain=400
+$alarm_fx = @2 %pw=50 %lfo_dest=0 %lfo_depth=100 %lfo_wave=3 %lfo_rate=25 %cutoff=96 %release=5 %rev=25 %gain=53
+$radio_fx = @4 %ftype=2 %cutoff=88 %res=50 %lfo_dest=1 %lfo_depth=60 %lfo_wave=4 %lfo_rate=110 %ring=0 %crush_bits=5 %crush_rate=90 %release=4 %gain=166

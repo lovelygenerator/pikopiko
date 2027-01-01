@@ -44,6 +44,7 @@ pub(super) fn localized_router(lang: &str) -> ToolRouter<PikoServer> {
             "measure_tone" => texts.measure_tone,
             "get_tones" => texts.get_tones,
             "format_mml" => texts.format_mml,
+            "transpose_mml" => texts.transpose_mml,
             _ => continue,
         };
         route.attr.description = Some(Cow::Borrowed(description));
@@ -105,6 +106,17 @@ impl PikoServer {
         args: Parameters<FormatArgs>,
     ) -> Result<CallToolResult, McpError> {
         Ok(self.do_format(&args.0))
+    }
+
+    #[tool(
+        description = "transpose_mml",
+        annotations(read_only_hint = true, idempotent_hint = true, open_world_hint = false)
+    )]
+    pub(super) async fn transpose_mml(
+        &self,
+        args: Parameters<TransposeArgs>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(self.do_transpose(&args.0))
     }
 
     #[tool(

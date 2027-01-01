@@ -20,13 +20,13 @@
 //!
 //! | カーソルの手前 | 候補 |
 //! | --- | --- |
-//! | トラック行の `@`、`@e` など | コマンド `@env` `@vib` `@detune` `@arp`（正規形）と `@mark` `@bar` `@swing`、`@` の後が数字か空なら、音源の音色 `@0`… |
-//! | 行頭の `@` | 定義を始めるコマンド `@env` `@vib` `@detune` `@arp` `@shot` |
+//! | トラック行の `@`、`@e` など | コマンド `@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@wavetable` `@fm`（正規形）と `@mark` `@bar` `@swing` `@grace` `@layer2` `@layer3`、`@` の後が数字か空なら、音源の音色 `@0`… |
+//! | 行頭の `@` | 定義を始めるコマンド `@env` `@vib` `@detune` `@arp` `@duty` `@wave` `@wavetable` `@fm` `@shot` `@layer` |
 //! | トラック行の `!` | 定義済みのショットの名前（`@shot 名前 = …`、`#include` で読んだものも） |
 //! | トラック行の `@mark ` の後 | 曲のどこかで使った `@mark` の名前（トラックをまたいで同じ位置にそろえる） |
-//! | トラック行の `@env ` `@vib ` `@detune ` `@arp ` の後（省略記法 `mp ` `ep ` `en ` の後も） | 定義済みの名前。`@vib` `@detune` `@arp` では解除の `off` も |
-//! | トラック行の `mp ` `ep `（省略記法）の後 | 定義済みのビブラート・デチューンの名前 |
-//! | `$`（行頭の定義の名前を除く） | 定義済みのマクロ名（`#include` で読んだものも。音色集の音色には説明） |
+//! | トラック行の `@env ` `@vib ` `@detune ` `@arp ` `@duty ` `@wave ` `@wavetable ` `@fm ` の後（省略記法 `mp ` `ep ` `en ` の後も） | 定義済みの名前（`#include` で読んだもの・共有の定義も）。`@env` `@wavetable` と省略記法を除いて、解除の `off` も |
+//! | トラック行の `mp ` `ep ` `en `（省略記法）の後 | 定義済みのビブラート・デチューン・アルペジオの名前 |
+//! | `$`（行頭の定義の名前を除く） | 定義済みのマクロ名（`#include` で読んだものも。音色集の音色には説明）。引数つきマクロは `$名前(` まで入れ、その本文では仮引数も（`${` の後は仮引数だけ） |
 //! | トラック行・`#bus`・`#out` の行の `%`、`%mix.` | 音源のパラメータ `%名前=`（`#bus`・`#out` の行と `%mix.` の後はトラックのミキサーの値だけ）。説明つき |
 //! | `%bus=` の後 | `#bus`・`#out` で定義したバス・出口の名前（`#bus` の行では自分の名前を除く） |
 //! | `%out=` の後 | `#out` で定義した出口の名前 |
@@ -35,11 +35,25 @@
 //!
 //! コメントの中、ほかの指令行、定義の名前を書く位置では候補を出さない。名前は、打ちかけの文字で
 //! 始まるものだけを、定義した順に出す。
+//!
+//! 名前の候補は、`#include` を読む構文解析（[`crate::parse_with_options`]）の結果から取る。読み込んだ
+//! 定義も本文の定義と同じように使えるので、候補にも出す（候補の種類によって読み込んだものが出たり
+//! 出なかったりしないように、どの候補も同じ解析の結果を使う）。解析は 1 回の呼び出しで多くても 1 回。
+//! 言語サービス（[`crate::language::Analysis`]）は、解析済みの結果を使い回す。
+//!
+//! `@` のコマンドの一覧は、色付け・定義へ移動と同じ表（`compiler::commands`）から作る。
+//!
+//! 補足（[`Item::detail`]）は既定の言語（英語）の文で、[`Item::detail_key`] がその訳のキー。
+//! ほかの言語の文は [`Item::detail_in`] で引く。
 
+use core::cell::OnceCell;
 use core::ops::Range;
 
+use crate::compiler::ast::Ast;
+use crate::compiler::commands::{self, NameKind, AT_COMMANDS};
+use crate::compiler::diagnostic;
 use crate::synth::{self, SynthSpec};
-use crate::{parse_with, parse_with_options, CompileOptions};
+use crate::{parse_with_options, CompileOptions};
 
 /// 候補の種類。画面で印や説明を出し分けるのに使う。
 ///
@@ -100,11 +114,35 @@ pub struct Item {
     /// 一覧に出す文字列。
     pub label: String,
     pub kind: ItemKind,
-    /// 補足（音色の説明など、日本語）。なければ空。
+    /// 補足（音色の説明など）。既定の言語（[`crate::text::DEFAULT_LANG`]、英語）の文。なければ空。
+    /// ほかの言語では [`Item::detail_in`]。音色集・ファイルの候補の補足（音色の名前の並び）は
+    /// 言語によらない。
     pub detail: String,
-    /// `detail` をほかの言語で出すときの訳のキー（[`crate::synth::text_key`]）。なければ空。
+    /// `detail` をほかの言語で出すときの訳のキー。音色・パラメータ・音色集の音色の説明は音源の表の
+    /// キー（[`crate::synth::text_key`]）、基本のコマンド・指令・バスの説明はこのクレートの表のキー
+    /// （`complete-…`）。訳さない補足では空。
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "String::is_empty"))]
     pub detail_key: String,
+}
+
+impl Item {
+    /// 補足（[`Item::detail`]）の `lang` の言語の文。[`Item::detail_key`] を音源の表（`spec`。
+    /// 曲の音源）、このクレートの表の順に引き、どちらにもなければ `detail` のまま。表にない言語は
+    /// 基準の英語。
+    pub fn detail_in(&self, lang: &str, spec: Option<&SynthSpec>) -> String {
+        if !self.detail_key.is_empty() {
+            if let Some(t) = spec
+                .map(|s| s.text(&self.detail_key, lang))
+                .filter(|t| !t.is_empty())
+            {
+                return t.to_string();
+            }
+            if let Some(segs) = diagnostic::lookup(lang, &self.detail_key) {
+                return diagnostic::plain(segs);
+            }
+        }
+        self.detail.clone()
+    }
 }
 
 /// 補完の結果。
@@ -136,65 +174,73 @@ impl Completions {
     }
 }
 
-/// `@` で始まるコマンド（正規形）。
-pub const COMMANDS: &[&str] = &["env", "vib", "detune", "arp", "duty", "wave", "wavetable"];
+/// `@` で始まるコマンド（正規形、`@` を除く）。トラック行で書くもの（`env` `vib` … `layer3`）、定義
+/// だけに書くもの（`shot` `layer`）の順。色付け・定義へ移動・補完と同じ表から作る。
+pub const COMMANDS: &[&str] = &commands::COMMAND_NAMES;
+
+/// 何も打っていないところで出す、トラック行の基本のコマンドと説明のキー（`locales/language-*.ftl`）。
+const BASIC_COMMANDS: &[(&str, &str)] = &[
+    ("l", "complete-command-l"),
+    ("o", "complete-command-o"),
+    ("t", "complete-command-t"),
+    ("v", "complete-command-v"),
+    ("q", "complete-command-q"),
+    ("k", "complete-command-k"),
+];
+
+/// 何も打っていないところ（行頭）で出す指令と説明のキー（`locales/language-*.ftl`）。
+const DIRECTIVES: &[(&str, &str)] = &[
+    ("#synth", "complete-directive-synth"),
+    ("#include", "complete-directive-include"),
+    ("#sample", "complete-directive-sample"),
+    ("#wavetable", "complete-directive-wavetable"),
+    ("#title", "complete-directive-title"),
+    ("#composer", "complete-directive-composer"),
+    ("#copyright", "complete-directive-copyright"),
+    ("#artist", "complete-directive-artist"),
+    ("#comment", "complete-directive-comment"),
+    ("#lyrics", "complete-directive-lyrics"),
+    ("#frame", "complete-directive-frame"),
+    ("#meter", "complete-directive-meter"),
+    ("#swing", "complete-directive-swing"),
+    ("#bus", "complete-directive-bus"),
+    ("#out", "complete-directive-out"),
+    ("#dialect", "complete-directive-dialect"),
+];
+
+/// 説明のキー `key` の既定の言語の文と、キー（[`Item::detail`]・[`Item::detail_key`] にする）。
+fn detail_of(key: &str) -> (String, String) {
+    let text = diagnostic::lookup(crate::text::DEFAULT_LANG, key)
+        .map(diagnostic::plain)
+        .unwrap_or_default();
+    (text, key.to_string())
+}
 
 /// 行頭の `@` の後に出すコマンド（定義を始めるもの）。
-const DEF_COMMANDS: &[&str] = &[
-    "env",
-    "vib",
-    "detune",
-    "arp",
-    "duty",
-    "wave",
-    "wavetable",
-    "fm",
-    "shot",
-    "layer",
-];
+fn def_commands() -> impl Iterator<Item = &'static str> {
+    AT_COMMANDS.iter().filter(|c| c.defines).map(|c| c.name)
+}
 
-/// トラック行の `@` の後に出すコマンド（文法 0.6 以降に足したものを含む）。
-const TRACK_COMMANDS: &[&str] = &[
-    "env",
-    "vib",
-    "detune",
-    "arp",
-    "duty",
-    "wave",
-    "wavetable",
-    "fm",
-    "mark",
-    "bar",
-    "swing",
-    "layer2",
-    "layer3",
-];
+/// トラック行の `@` の後に出すコマンド。
+fn track_commands() -> impl Iterator<Item = &'static str> {
+    AT_COMMANDS.iter().filter(|c| c.in_track).map(|c| c.name)
+}
 
-/// 何も打っていないところで出す、トラック行の基本のコマンドと説明。
-const BASIC_COMMANDS: &[(&str, &str)] = &[
-    ("l", "音長の既定"),
-    ("o", "オクターブ"),
-    ("t", "テンポ"),
-    ("v", "音量"),
-    ("q", "ゲート"),
-    ("k", "移調"),
-];
-
-/// 何も打っていないところ（行頭）で出す指令と説明。
-const DIRECTIVES: &[(&str, &str)] = &[
-    ("#synth", "音源の選択"),
-    ("#include", "ファイルの読み込み"),
-    ("#sample", "録音の読み込み"),
-    ("#wavetable", "ウェーブテーブルの取り込み"),
-    ("#title", "曲名"),
-    ("#composer", "作曲者"),
-    ("#frame", "フレームの長さ"),
-    ("#meter", "拍子"),
-    ("#swing", "スウィング"),
-    ("#bus", "曲の中のバス"),
-    ("#out", "曲の出口"),
-    ("#dialect", "方言"),
-];
+/// コマンドが取る名前の種類の、候補の種類。名前の候補を出さないもの（ショット・層）は `None`。
+fn item_kind(k: NameKind) -> Option<ItemKind> {
+    Some(match k {
+        NameKind::Envelope => ItemKind::Envelope,
+        NameKind::Vibrato => ItemKind::Vibrato,
+        NameKind::Detune => ItemKind::Detune,
+        NameKind::Arp => ItemKind::Arp,
+        NameKind::Duty => ItemKind::Duty,
+        NameKind::Wave => ItemKind::Wave,
+        NameKind::Wavetable => ItemKind::Wavetable,
+        NameKind::Fm => ItemKind::Fm,
+        NameKind::Mark => ItemKind::Mark,
+        NameKind::Shot | NameKind::Layer => return None,
+    })
+}
 
 /// 補完の呼び方の指定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -223,6 +269,24 @@ pub fn completions_with(
     opts: &CompileOptions<'_>,
     how: &CompleteOptions,
 ) -> Completions {
+    completions_in(src, cursor, opts, how, None)
+}
+
+/// [`completions_with`] の本体。`ast` は `src` を `opts` で解析した結果（言語サービスが持っているもの）。
+/// `None` なら、候補に要るときだけ解析する。
+pub(crate) fn completions_in(
+    src: &str,
+    cursor: usize,
+    opts: &CompileOptions<'_>,
+    how: &CompleteOptions,
+    ast: Option<&Ast>,
+) -> Completions {
+    let parsed = Parsed {
+        src,
+        opts,
+        given: ast,
+        own: OnceCell::new(),
+    };
     let chars: Vec<char> = src.chars().collect();
     let cursor = cursor.min(chars.len());
     // カーソルのある行の、行頭からカーソルまで
@@ -237,7 +301,7 @@ pub fn completions_with(
     if line.contains(&';') {
         return Completions::default();
     }
-    if let Some(c) = param_completions(src, line, line_start, cursor, opts) {
+    if let Some(c) = param_completions(&parsed, line, line_start, cursor) {
         return c;
     }
     if line.first() == Some(&'#') {
@@ -259,201 +323,307 @@ pub fn completions_with(
         .iter()
         .rposition(|c| !is_name_char(*c))
         .map_or(0, |i| i + 1);
-    let word: String = line[word_start..].iter().collect();
-    let before = word_start.checked_sub(1).map(|i| line[i]);
-    let abs = |i: usize| line_start + i;
-    let explicit_here = |track_line: bool| -> Completions {
-        if how.explicit {
-            explicit_items(line, line_start, cursor, track_line, &word, word_start)
-        } else {
-            Completions::default()
-        }
+    let here = Here {
+        parsed: &parsed,
+        chars: &chars,
+        line,
+        line_start,
+        cursor,
+        word: line[word_start..].iter().collect(),
+        word_start,
+        track_line,
     };
+    let before = word_start.checked_sub(1).map(|i| line[i]);
+    let found = match before {
+        Some('@') => Some(at_items(&here)),
+        // 行頭の定義の名前は除く
+        Some('$') if word_start - 1 > 0 => Some(macro_items(&here)),
+        Some('{') if word_start > 2 && line[word_start - 2] == '$' => Some(brace_items(&here)),
+        Some('!') if track_line => Some(shot_items(&here)),
+        Some(' ') | Some('\t') if track_line => name_items(&here),
+        _ => None,
+    };
+    match found {
+        Some(c) => c,
+        None if how.explicit => explicit_items(&here),
+        None => Completions::default(),
+    }
+}
 
-    match before {
-        // `@` の直後
-        Some('@') => {
-            let at = word_start - 1;
-            let mut items = Vec::new();
-            let at_line_head = at == 0;
-            if track_line && word.chars().all(|c| c.is_ascii_digit()) {
-                let spec = synth_of(src, opts);
-                for t in spec.tones {
-                    let label = format!("@{}", t.id);
-                    if label[1..].starts_with(&word) {
-                        items.push(Item {
-                            insert: label.clone(),
-                            label,
-                            kind: ItemKind::Tone,
-                            detail: spec
-                                .tone_description(t.id, crate::text::DEFAULT_LANG)
-                                .to_string(),
-                            detail_key: synth::text_key::tone(spec.name, t.id),
-                        });
-                    }
-                }
-            }
-            if track_line || at_line_head {
-                let commands = if at_line_head {
-                    DEF_COMMANDS
-                } else {
-                    TRACK_COMMANDS
-                };
-                for c in commands {
-                    if c.starts_with(&word) {
-                        items.push(Item {
-                            insert: format!("@{c} "),
-                            label: format!("@{c}"),
-                            kind: ItemKind::Command,
-                            detail: String::new(),
-                            detail_key: String::new(),
-                        });
-                    }
-                }
-            }
-            Completions {
-                replace: abs(at)..cursor,
-                items,
-            }
+/// 補完に使う構文解析の結果。要るときに 1 回だけ、`#include` を読む形で解析する（読み込んだ定義・
+/// マクロも候補に出すため）。解析済みの結果（`given`）があれば、それを使う。
+struct Parsed<'s, 'o> {
+    src: &'s str,
+    opts: &'s CompileOptions<'o>,
+    given: Option<&'s Ast>,
+    own: OnceCell<Ast>,
+}
+
+impl<'o> Parsed<'_, 'o> {
+    fn ast(&self) -> &Ast {
+        match self.given {
+            Some(ast) => ast,
+            None => self
+                .own
+                .get_or_init(|| parse_with_options(self.src, self.opts).0),
         }
-        // `$` の直後（行頭の定義の名前は除く）
-        Some('$') if word_start - 1 > 0 => {
-            // `#include` で読んだマクロ（音色集の音色など）も出すため、読み込みの口つきで解析する
-            let (ast, _) = parse_with_options(src, opts);
-            let items = ast
-                .macros
-                .iter()
-                .filter(|m| m.name.starts_with(&word))
-                .map(|m| {
-                    let library = (m.span.source as usize)
-                        .checked_sub(1)
-                        .and_then(|i| ast.sources.get(i))
-                        .and_then(|path| library_spec(path, opts));
-                    let (detail, detail_key) = match library {
-                        Some(spec) => (
-                            spec.library_description(&m.name, crate::text::DEFAULT_LANG)
-                                .to_string(),
-                            synth::text_key::library(spec.name, &m.name),
-                        ),
-                        None => (String::new(), String::new()),
-                    };
-                    Item {
-                        insert: format!("${}", m.name),
-                        label: format!("${}", m.name),
-                        kind: ItemKind::Macro,
-                        detail,
-                        detail_key,
-                    }
-                })
-                .collect();
-            Completions {
-                replace: abs(word_start - 1)..cursor,
-                items,
-            }
-        }
-        // `!` の直後：ショットの名前
-        Some('!') if track_line => {
-            let (ast, _) = parse_with_options(src, opts);
-            let items = ast
-                .shots
-                .iter()
-                .filter(|d| d.name.starts_with(&word))
-                .map(|d| named(&d.name, ItemKind::Shot))
-                .collect();
-            Completions {
-                replace: abs(word_start)..cursor,
-                items,
-            }
-        }
-        // 空白の後：その前の語がコマンドか省略記法なら、名前
-        Some(' ') | Some('\t') if track_line => {
-            let gap_start = line[..word_start]
-                .iter()
-                .rposition(|c| *c != ' ' && *c != '\t')
-                .map_or(0, |i| i + 1);
-            let prev_end = gap_start;
-            let prev_start = line[..prev_end]
-                .iter()
-                .rposition(|c| !c.is_ascii_lowercase())
-                .map_or(0, |i| i + 1);
-            let prev: String = line[prev_start..prev_end].iter().collect();
-            let has_at = prev_start > 0 && line[prev_start - 1] == '@';
-            let kind = match (has_at, prev.as_str()) {
-                (true, "env") => Some(ItemKind::Envelope),
-                (true, "vib") => Some(ItemKind::Vibrato),
-                (true, "detune") => Some(ItemKind::Detune),
-                (true, "arp") => Some(ItemKind::Arp),
-                (true, "duty") => Some(ItemKind::Duty),
-                (true, "wave") => Some(ItemKind::Wave),
-                (true, "wavetable") => Some(ItemKind::Wavetable),
-                (true, "fm") => Some(ItemKind::Fm),
-                (false, p) if is_short_form(p, "mp") => Some(ItemKind::Vibrato),
-                (false, p) if is_short_form(p, "ep") => Some(ItemKind::Detune),
-                (false, p) if is_short_form(p, "en") => Some(ItemKind::Arp),
-                (true, "mark") => Some(ItemKind::Mark),
-                _ => None,
-            };
-            let Some(kind) = kind else {
-                return explicit_here(track_line);
-            };
-            if kind == ItemKind::Mark {
-                // 打ちかけの語自身は候補にしない
-                let others: String = chars[..abs(word_start)]
-                    .iter()
-                    .chain(chars[cursor..].iter())
-                    .collect();
-                let items = mark_names(&others)
-                    .into_iter()
-                    .filter(|n| n.starts_with(&word))
-                    .map(|n| named(&n, ItemKind::Mark))
-                    .collect();
-                return Completions {
-                    replace: abs(word_start)..cursor,
-                    items,
-                };
-            }
-            let (ast, _) = parse_with(src, &opts.dialect);
-            let names: Vec<&str> = match kind {
-                ItemKind::Envelope => ast.envelopes.iter().map(|d| d.name.as_str()).collect(),
-                ItemKind::Vibrato => ast.vibratos.iter().map(|d| d.name.as_str()).collect(),
-                ItemKind::Arp => ast.arps.iter().map(|d| d.name.as_str()).collect(),
-                ItemKind::Duty => ast.duties.iter().map(|d| d.name.as_str()).collect(),
-                ItemKind::Wave => ast.waves.iter().map(|d| d.name.as_str()).collect(),
-                ItemKind::Wavetable => ast.wavetable_defs.iter().map(|d| d.name.as_str()).collect(),
-                ItemKind::Fm => ast.fm_defs.iter().map(|d| d.name.as_str()).collect(),
-                _ => ast.detunes.iter().map(|d| d.name.as_str()).collect(),
-            };
-            let mut items: Vec<Item> = names
-                .into_iter()
-                .filter(|n| n.starts_with(&word))
-                .map(|n| Item {
-                    insert: n.to_string(),
-                    label: n.to_string(),
-                    kind,
-                    detail: String::new(),
-                    detail_key: String::new(),
-                })
-                .collect();
-            // 解除は `@` の形だけ（省略記法は `mpof` `epof` `enof`）。ウェーブテーブルには解除がない（`%wt` で別の表を選ぶ）
-            if has_at
-                && !matches!(kind, ItemKind::Envelope | ItemKind::Wavetable)
-                && "off".starts_with(&word)
-            {
+    }
+
+    /// `#synth` で選んだ音源（なければ一覧の既定 [`synth::default_of`]、知らない名前なら `basic`）。
+    /// 音源を組み合わせた曲では最初の `#synth`。
+    fn synth(&self) -> &'o SynthSpec {
+        let synths = self.opts.synths;
+        self.ast()
+            .synths
+            .first()
+            .map_or_else(
+                || synth::default_of(synths),
+                |c| synth::find(synths, &c.name),
+            )
+            .unwrap_or(synth::basic::FALLBACK)
+    }
+}
+
+/// 補完する所：カーソルのある行の、行頭からカーソルまでと、打ちかけの語。
+struct Here<'s, 'o> {
+    /// 全体のテキストと、その解析の結果。
+    parsed: &'s Parsed<'s, 'o>,
+    /// 全体のテキストの文字。
+    chars: &'s [char],
+    /// カーソルのある行の、行頭からカーソルまで。
+    line: &'s [char],
+    /// 行頭の文字の位置。
+    line_start: usize,
+    /// カーソルの文字の位置。
+    cursor: usize,
+    /// 打ちかけの語（英小文字・数字・`_`）。
+    word: String,
+    /// 打ちかけの語の始まり（行の中の位置）。
+    word_start: usize,
+    /// トラック行（行頭が英大文字）か。
+    track_line: bool,
+}
+
+impl Here<'_, '_> {
+    /// 行の中の位置 `i` を、テキストの中の文字の位置にする。
+    fn abs(&self, i: usize) -> usize {
+        self.line_start + i
+    }
+
+    /// 打ちかけの語を置き換える範囲。
+    fn word_range(&self) -> Range<usize> {
+        self.abs(self.word_start)..self.cursor
+    }
+}
+
+/// `@` の直後：トラック行で `@` の後が数字か空なら音源の音色 `@番号`、トラック行と行頭ではコマンド
+/// （行頭は定義を始めるもの）。置き換えるのは `@` から。
+fn at_items(here: &Here<'_, '_>) -> Completions {
+    let at = here.word_start - 1;
+    let word = &here.word;
+    let mut items = Vec::new();
+    let at_line_head = at == 0;
+    if here.track_line && word.chars().all(|c| c.is_ascii_digit()) {
+        let spec = here.parsed.synth();
+        for t in spec.tones {
+            let label = format!("@{}", t.id);
+            if label[1..].starts_with(word.as_str()) {
                 items.push(Item {
-                    insert: "off".into(),
-                    label: "off".into(),
-                    kind: ItemKind::Off,
-                    detail: String::new(),
-                    detail_key: String::new(),
+                    insert: label.clone(),
+                    label,
+                    kind: ItemKind::Tone,
+                    detail: spec
+                        .tone_description(t.id, crate::text::DEFAULT_LANG)
+                        .to_string(),
+                    detail_key: synth::text_key::tone(spec.name, t.id),
                 });
             }
-            Completions {
-                replace: abs(word_start)..cursor,
-                items,
+        }
+    }
+    if here.track_line || at_line_head {
+        let commands: Vec<&str> = if at_line_head {
+            def_commands().collect()
+        } else {
+            track_commands().collect()
+        };
+        for c in commands {
+            if c.starts_with(word.as_str()) {
+                items.push(command_item(&format!("@{c} "), &format!("@{c}")));
             }
         }
-        _ => explicit_here(track_line),
     }
+    Completions {
+        replace: here.abs(at)..here.cursor,
+        items,
+    }
+}
+
+/// カーソルのある行が引数つきマクロの定義なら、打ちかけの語で始まる仮引数の候補。`form` は入れる形。
+fn macro_params(here: &Here<'_, '_>, form: impl Fn(&str) -> String) -> Vec<Item> {
+    let line = here.chars[..here.line_start]
+        .iter()
+        .filter(|&&c| c == '\n')
+        .count() as u32
+        + 1;
+    let detail_key = "complete-macro-param";
+    here.parsed
+        .ast()
+        .macros
+        .iter()
+        .filter(|m| m.span.is_main() && m.span.line == line)
+        .flat_map(|m| &m.params)
+        .filter(|p| p.name.starts_with(here.word.as_str()))
+        .map(|p| Item {
+            insert: form(&p.name),
+            label: form(&p.name),
+            kind: ItemKind::Macro,
+            detail: diagnostic::lookup(crate::text::DEFAULT_LANG, detail_key)
+                .map(diagnostic::plain)
+                .unwrap_or_default(),
+            detail_key: detail_key.to_string(),
+        })
+        .collect()
+}
+
+/// `${` の直後：引数つきマクロの本文の仮引数。置き換えるのは `$` から。
+fn brace_items(here: &Here<'_, '_>) -> Completions {
+    Completions {
+        replace: here.abs(here.word_start - 2)..here.cursor,
+        items: macro_params(here, |p| format!("${{{p}}}")),
+    }
+}
+
+/// `$` の直後：定義済みのマクロ名。`#include` で読んだマクロ（音色集の音色など）も出すため、読み込みの
+/// 口つきで解析する。音色集の音色には説明を付ける。置き換えるのは `$` から。
+fn macro_items(here: &Here<'_, '_>) -> Completions {
+    let ast = here.parsed.ast();
+    let opts = here.parsed.opts;
+    let mut items = macro_params(here, |p| format!("${p}"));
+    let names = ast
+        .macros
+        .iter()
+        .filter(|m| m.name.starts_with(here.word.as_str()))
+        .map(|m| {
+            let library = (m.span.source as usize)
+                .checked_sub(1)
+                .and_then(|i| ast.sources.get(i))
+                .and_then(|path| library_spec(path, opts));
+            let (detail, detail_key) = match library {
+                Some(spec) => (
+                    spec.library_description(&m.name, crate::text::DEFAULT_LANG)
+                        .to_string(),
+                    synth::text_key::library(spec.name, &m.name),
+                ),
+                None => (String::new(), String::new()),
+            };
+            // 引数つきマクロは、続けて引数を書けるように `(` まで入れる
+            let params: Vec<&str> = m.params.iter().map(|p| p.name.as_str()).collect();
+            let (open, list) = match params.as_slice() {
+                [] => ("", String::new()),
+                list => ("(", format!("({})", list.join(", "))),
+            };
+            Item {
+                insert: format!("${}{open}", m.name),
+                label: format!("${}{list}", m.name),
+                kind: ItemKind::Macro,
+                detail,
+                detail_key,
+            }
+        });
+    items.extend(names);
+    Completions {
+        replace: here.abs(here.word_start - 1)..here.cursor,
+        items,
+    }
+}
+
+/// トラック行の `!` の直後：ショットの名前（`#include` で読んだものも）。
+fn shot_items(here: &Here<'_, '_>) -> Completions {
+    let ast = here.parsed.ast();
+    let items = ast
+        .shots
+        .iter()
+        .filter(|d| d.name.starts_with(here.word.as_str()))
+        .map(|d| named(&d.name, ItemKind::Shot))
+        .collect();
+    Completions {
+        replace: here.word_range(),
+        items,
+    }
+}
+
+/// トラック行の空白の後：その前の語がコマンド（`@env` など）か省略記法（`mp` `ep` `en`）なら、定義済みの
+/// 名前（`@mark` の後はマーカーの名前）。前の語がそれ以外なら `None`（明示的に開いたときの候補に任せる）。
+fn name_items(here: &Here<'_, '_>) -> Option<Completions> {
+    let line = here.line;
+    let word = here.word.as_str();
+    let gap_start = line[..here.word_start]
+        .iter()
+        .rposition(|c| *c != ' ' && *c != '\t')
+        .map_or(0, |i| i + 1);
+    let prev_end = gap_start;
+    let prev_start = line[..prev_end]
+        .iter()
+        .rposition(|c| !c.is_ascii_lowercase())
+        .map_or(0, |i| i + 1);
+    let prev: String = line[prev_start..prev_end].iter().collect();
+    let has_at = prev_start > 0 && line[prev_start - 1] == '@';
+    // `@コマンド` か省略記法（前に音符・休符が付いてよい）が取る名前の種類
+    let command = if has_at {
+        commands::at_command(&prev).filter(|c| c.in_track)
+    } else {
+        AT_COMMANDS
+            .iter()
+            .find(|c| c.short.is_some_and(|s| is_short_form(&prev, s)))
+    };
+    let kind = item_kind(command?.names?)?;
+    if kind == ItemKind::Mark {
+        // 打ちかけの語自身は候補にしない
+        let others: String = here.chars[..here.abs(here.word_start)]
+            .iter()
+            .chain(here.chars[here.cursor..].iter())
+            .collect();
+        let items = mark_names(&others)
+            .into_iter()
+            .filter(|n| n.starts_with(word))
+            .map(|n| named(&n, ItemKind::Mark))
+            .collect();
+        return Some(Completions {
+            replace: here.word_range(),
+            items,
+        });
+    }
+    let ast = here.parsed.ast();
+    let names: Vec<&str> = match kind {
+        ItemKind::Envelope => ast.envelopes.iter().map(|d| d.name.as_str()).collect(),
+        ItemKind::Vibrato => ast.vibratos.iter().map(|d| d.name.as_str()).collect(),
+        ItemKind::Arp => ast.arps.iter().map(|d| d.name.as_str()).collect(),
+        ItemKind::Duty => ast.duties.iter().map(|d| d.name.as_str()).collect(),
+        ItemKind::Wave => ast.waves.iter().map(|d| d.name.as_str()).collect(),
+        ItemKind::Wavetable => ast.wavetable_defs.iter().map(|d| d.name.as_str()).collect(),
+        ItemKind::Fm => ast.fm_defs.iter().map(|d| d.name.as_str()).collect(),
+        _ => ast.detunes.iter().map(|d| d.name.as_str()).collect(),
+    };
+    let mut items: Vec<Item> = names
+        .into_iter()
+        .filter(|n| n.starts_with(word))
+        .map(|n| named(n, kind))
+        .collect();
+    // 解除は `@` の形だけ（省略記法は `mpof` `epof` `enof`）。波形・ウェーブテーブル・FM の音色には解除が
+    // ない（`@wave off`・`@fm off` は E0409。内蔵のものへは音色 `@番号`、別の表は `%wt` で選ぶ）
+    if has_at
+        && !matches!(
+            kind,
+            ItemKind::Envelope | ItemKind::Wave | ItemKind::Wavetable | ItemKind::Fm
+        )
+        && "off".starts_with(word)
+    {
+        items.push(named("off", ItemKind::Off));
+    }
+    Some(Completions {
+        replace: here.word_range(),
+        items,
+    })
 }
 
 /// 名前だけの候補。
@@ -491,40 +661,35 @@ fn mark_names(src: &str) -> Vec<String> {
 
 /// 何も打っていないところ・語の頭で、明示的に開いたときの候補。トラック行は基本のコマンドと
 /// `@` のコマンド、行頭は指令と定義のコマンド。`word`（打ちかけの語）で始まるものだけを出す。
-fn explicit_items(
-    line: &[char],
-    line_start: usize,
-    cursor: usize,
-    track_line: bool,
-    word: &str,
-    word_start: usize,
-) -> Completions {
-    let replace = line_start + word_start..cursor;
-    if line.is_empty() {
-        let mut c = directive_items(&[], line_start, cursor);
-        for name in DEF_COMMANDS {
+fn explicit_items(here: &Here<'_, '_>) -> Completions {
+    let word = here.word.as_str();
+    let replace = here.word_range();
+    if here.line.is_empty() {
+        let mut c = directive_items(&[], here.line_start, here.cursor);
+        for name in def_commands() {
             c.items
                 .push(command_item(&format!("@{name} "), &format!("@{name}")));
         }
         return c;
     }
-    if !track_line {
+    if !here.track_line {
         return Completions::default();
     }
     let mut items = Vec::new();
-    for (c, detail) in BASIC_COMMANDS {
+    for (c, key) in BASIC_COMMANDS {
         if c.starts_with(word) {
+            let (detail, detail_key) = detail_of(key);
             items.push(Item {
                 insert: (*c).to_string(),
                 label: (*c).to_string(),
                 kind: ItemKind::Command,
-                detail: (*detail).to_string(),
-                detail_key: String::new(),
+                detail,
+                detail_key,
             });
         }
     }
     if word.is_empty() {
-        for name in TRACK_COMMANDS {
+        for name in track_commands() {
             items.push(command_item(&format!("@{name} "), &format!("@{name}")));
         }
     }
@@ -547,12 +712,15 @@ fn directive_items(line: &[char], line_start: usize, cursor: usize) -> Completio
     let items = DIRECTIVES
         .iter()
         .filter(|(d, _)| d.starts_with(&typed))
-        .map(|(d, detail)| Item {
-            insert: format!("{d} "),
-            label: (*d).to_string(),
-            kind: ItemKind::Directive,
-            detail: (*detail).to_string(),
-            detail_key: String::new(),
+        .map(|(d, key)| {
+            let (detail, detail_key) = detail_of(key);
+            Item {
+                insert: format!("{d} "),
+                label: (*d).to_string(),
+                kind: ItemKind::Directive,
+                detail,
+                detail_key,
+            }
         })
         .collect();
     Completions {
@@ -648,11 +816,10 @@ fn library_spec<'a>(path: &str, opts: &CompileOptions<'a>) -> Option<&'a SynthSp
 /// `%` から始まるパラメータの名前と、`%bus=` の値の候補。トラック行と `#bus`・`#out` の行だけで出す。
 /// ほかの場所なら `None`（ほかの補完に任せる）。
 fn param_completions(
-    src: &str,
+    parsed: &Parsed<'_, '_>,
     line: &[char],
     line_start: usize,
     cursor: usize,
-    opts: &CompileOptions<'_>,
 ) -> Option<Completions> {
     let first = line.first().copied()?;
     let text: String = line.iter().collect();
@@ -683,18 +850,25 @@ fn param_completions(
     if let Some((word, only_outs)) = target {
         // 送り先のバス・出口の名前（`#bus` の行では自分を除く）
         let own = bus_line.then(|| text[5..].split_whitespace().next().unwrap_or(""));
-        let (ast, _) = parse_with(src, &opts.dialect);
-        let items = ast
+        let items = parsed
+            .ast()
             .buses
             .iter()
             .filter(|b| Some(b.name.as_str()) != own && b.name.starts_with(word))
             .filter(|b| b.out || !only_outs)
-            .map(|b| Item {
-                insert: b.name.clone(),
-                label: b.name.clone(),
-                kind: ItemKind::Bus,
-                detail: if b.out { "出口" } else { "バス" }.to_string(),
-                detail_key: String::new(),
+            .map(|b| {
+                let (detail, detail_key) = detail_of(if b.out {
+                    "complete-out"
+                } else {
+                    "complete-bus"
+                });
+                Item {
+                    insert: b.name.clone(),
+                    label: b.name.clone(),
+                    kind: ItemKind::Bus,
+                    detail,
+                    detail_key,
+                }
             })
             .collect();
         return Some(Completions {
@@ -709,7 +883,7 @@ fn param_completions(
         Some(w) => (true, w),
         None => (false, typed.as_str()),
     };
-    let spec = synth_of(src, opts);
+    let spec = parsed.synth();
     let mut items: Vec<Item> = Vec::new();
     for p in spec.params {
         // `mix.pan`（チップの音源の、音源と名前が重なるミキサーの値）
@@ -760,15 +934,6 @@ fn is_name_char(c: char) -> bool {
 fn is_short_form(p: &str, short: &str) -> bool {
     p.strip_suffix(short)
         .is_some_and(|head| head.chars().all(|c| "abcdefgr".contains(c)))
-}
-
-/// `#synth` で選んだ音源（なければ、知らない名前なら `basic`）。音源を組み合わせた曲では最初の `#synth`。
-fn synth_of<'a>(src: &str, opts: &CompileOptions<'a>) -> &'a SynthSpec {
-    let (ast, _) = parse_with(src, &opts.dialect);
-    ast.synths
-        .first()
-        .and_then(|c| synth::find(opts.synths, &c.name))
-        .unwrap_or(&synth::BASIC)
 }
 
 /// 文字の位置をバイトの位置にする（末尾も可）。

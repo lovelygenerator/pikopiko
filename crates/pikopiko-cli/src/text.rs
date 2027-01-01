@@ -116,6 +116,18 @@ impl Texts {
         self.loc.fmt(key, Some(&fluent_args(args)))
     }
 
+    /// Formats an error's `parts` (the key suffix and its values) with a key prefix.
+    ///
+    /// ライブラリの誤りの `parts`（キーの後ろの部分と値）を、前置き `prefix` を付けたキーの文にする。
+    /// 例：`tr_parts("cli-err-tones-", "read", &vals)` は `cli-err-tones-read` の文。
+    pub fn tr_parts(&self, prefix: &str, key: &str, vals: &[(&str, String)]) -> String {
+        let args: Vec<(&str, Arg)> = vals
+            .iter()
+            .map(|(k, v)| (*k, Arg::from(v.as_str())))
+            .collect();
+        self.tr_args(&format!("{prefix}{key}"), &args)
+    }
+
     /// そのキーが、このクレートの `.ftl` の選ばれた言語に定義されているか（英語への戻りは数えない）。
     pub fn has(&self, key: &str) -> bool {
         self.loc.has_own(key)

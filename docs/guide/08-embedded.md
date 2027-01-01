@@ -5,13 +5,13 @@
 | 場所 | 使うクレート | 内容 |
 | --- | --- | --- |
 | PC（ビルド時） | `pikopiko` | MML → `Song` → バイナリ（`pikopiko::export::binary::encode`） |
-| ランタイム | `pikopiko-runtime` | バイナリを再生する `Sequencer`、`Synth` トレイト、音源 `synth::ay`（AY-3-8912 / YM2149、`ay` 機能）・`synth::buzzer`（`buzzer` 機能）・`synth::sn76489`（TI SN76489、`sn76489` 機能）・`synth::apu2a03`（ファミコンの APU、`apu2a03` 機能）・`synth::scc`（コナミ SCC、`scc` 機能）・`synth::dmg`（ゲームボーイの APU、`dmg` 機能）・`synth::sfx`（効果音の合成エンジン、`sfx` 機能）（`#![no_std]`、`alloc` なし） |
+| ランタイム | `pikopiko-runtime` | バイナリを再生する `Sequencer`、`Synth` トレイト、音源 `synth::ay`（AY-3-8912 / YM2149、`ay` 機能）・`synth::buzzer`（`buzzer` 機能）・`synth::sn76489`（TI SN76489、`sn76489` 機能）・`synth::apu2a03`（ファミコンの APU、`apu2a03` 機能）・`synth::scc`（コナミ SCC、`scc` 機能）・`synth::dmg`（ゲームボーイの APU、`dmg` 機能）・`synth::sfx`（効果音音源 `SfxSynth` と合成エンジン、`sfx` 機能）（`#![no_std]`、`alloc` なし） |
 
 `ay` と `buzzer` は既定の機能に入っている。使う音源だけを選ぶなら `default-features = false` にして機能を並べる：
 
 ```toml
 [dependencies]
-pikopiko-runtime = { version = "0.3", default-features = false, features = ["ay"] }
+pikopiko-runtime = { version = "0.4", default-features = false, features = ["ay"] }
 ```
 
 PC のプログラムでランタイムの部品（`envelope`・`pitch`・`binary` など）を使うときは、`pikopiko-runtime` を別に書かなくても `pikopiko::runtime` で使える（`pikopiko` と同じ版になる）。
@@ -73,7 +73,7 @@ seq.render(&mut ay, &mut buf);
 | `render(&mut synth, out)` | `out` を埋める。最初の呼び出しで音源を `reset` する |
 | `set_looping(bool)` / `set_loop_limit(Option<u32>)` | ループ再生（ループ点 `*` へ戻る） |
 | `set_audible(mask)` / `set_volume(v)` | チャンネルのミュート / 全体の音量 |
-| `restart()` / `stop()` / `is_finished()` | 頭から / 止める / 終わったか |
+| `restart()` / `stop()` / `is_finished()` | 頭から / 止める / 終わったか（曲の終わりの後、音源の余韻を鳴らしている間は `false`） |
 | `step(&mut synth)` | 1 サンプル分だけ進める（音源の `next` は呼ばない）。効果音の割り込みで使う（[効果音の割り込み（ランタイム）](#効果音の割り込みランタイム)） |
 | `set_paused(bool)` / `is_paused()` | 一時停止（止めている間は時間が進まず無音） |
 | `set_tempo_scale(倍率 × 1000)` | テンポ倍率（1000 が等倍、10〜100000） |
@@ -88,6 +88,7 @@ seq.render(&mut ay, &mut buf);
 - シークは命令列を頭から読み直すので、曲の長さに比例して時間がかかる（音を作るより十分速い）。
 - マーカーの名前はバイナリに入らない。名前から番号は PC 側の `Song::marker_index` で引いて、定数にしておく。
 - 範囲再生とトラックごとのソロは `Sequencer` にはない（ミュートとソロは `set_audible` のビットで）。
+- 曲の終わりの後も、音源の余韻（`Synth::tail_frames`。鳴り終わっていない効果音音源 `sfx` の音など）を鳴らし終えるまで鳴らす。終わりの通知 `Finished` は余韻を鳴らし終えたときに出る（`Player` の `Notice::Finished` は曲の終わりで出る）。余韻の無い音源（内蔵のチップ）では今までどおり曲の終わりで終わる。
 
 ```rust
 use pikopiko_runtime::notice::{JumpAt, NoticeMask, SeqNotice};
@@ -129,7 +130,31 @@ seq.render(&mut rack, &mut buf);
 - 表を持たないバイナリ（音源が 1 つの曲）は `header().synths` が 0。今までどおり音源を 1 つ渡せばよい。
 - 遅れのある音源（PC の拡張音源）を混ぜたときは、`Rack::delay_needed` の長さの場所を `Rack::set_delay_buffer` で渡す。マイコンの内蔵音源は遅れがないので要らない。
 - 音源のオプション（クロックなど）はバイナリに入らない。音源を作るときに決める。
-- 効果音の割り込みは、組み合わせた曲ではまだ使えない。
+- 組み合わせた曲でも効果音を割り込ませられる。効果音は 1 つの音源のトラックだけを借りる：`Interrupt::set_scope(マスク, 最初のトラック)` で、その音源のトラック（BGM の番号）のビットマスクと、音源全体のパラメータを書き戻すトラックを渡し、`set_param_info` にはその音源のパラメータを渡す。`Interrupt::render`・`start` には束（`&mut rack`）を渡す（[効果音の割り込み（ランタイム）](#効果音の割り込みランタイム)）。
+
+## 効果音音源 sfx を鳴らす
+
+`#synth sfx` の曲（[効果音音源 sfx（レトロ系）](07-sfx.md#効果音音源-sfxレトロ系)）は、`pikopiko-runtime` の `synth::sfx::SfxSynth`（`sfx` 機能、`no_std`・ヒープなし）で鳴らす。トラックごとに合成エンジンの音を 1 つ鳴らし、パン（`%pan`）と音量（`%vol`・`v`）をかけて混ぜる。
+
+```rust
+use pikopiko_runtime::binary::Sequencer;
+use pikopiko_runtime::synth::sfx::SfxSynth;
+
+static SE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/se.bin"));
+
+let mut seq: Sequencer<'_, 2> = Sequencer::new(SE, 22_050).unwrap();
+// 2 = 持てるトラックの数（状態の大きさが決まる）。チャンネルの数はバイナリのトラック数
+let mut sfx: SfxSynth<2> = SfxSynth::new(22_050, usize::from(seq.header().tracks));
+seq.render(&mut sfx, &mut buf);
+```
+
+- 状態の大きさは 1 トラックあたり約 4.6KB（前の音を 2ms で絞るため、合成エンジンの音を 2 つずつ持つ）。トラック 1 本で約 4.6KB、2 本で約 9.2KB、4 本で約 18KB、8 本で約 37KB（PC の 64 ビットで測った値）。RAM の小さいマイコンでは、使うトラックの数だけの `SfxSynth<N>` にする。
+- 同じバイト列とサンプルレートなら、PC の `Player` で鳴らした音とサンプル単位で同じになる（PC の全体のリミッターが効かない大きさなら。効くほど大きい音は PC だけが下げる）。パンは PC のトラックのミキサーと同じ値の表（17 段）を使う。
+- PC の `Player` はループで戻る直前の数ミリ秒（リミッターの先読みの分）を鳴らさずに捨て、シーク・効果音の割り込みの後はその分だけ遅れて鳴る。マイコンは遅れなく鳴らす。
+- 鳴り終わる前に曲が終わった効果音（爆発など）は、余韻として最後まで鳴らしてから `Finished` になる（最長 10 秒）。
+- PC で鳴らすときのトラックのミキサーの値（`comp`・`rev`・`fader`・`master` など）はバイナリでは使われない。`build` は W0122 で知らせる。マイコンでも効くパン・音量と合成エンジンのパラメータは知らせない。
+- 効果音の割り込み（[効果音の割り込み（ランタイム）](#効果音の割り込みランタイム)）と、ほかの音源と組み合わせた曲（`Rack`、[音源を組み合わせた曲を鳴らす](#音源を組み合わせた曲を鳴らす)）でも使える。`set_param_info` には `sfx` のパラメータの既定値（PC の `pikopiko::synth::sfx::SFX`）を渡す。
+- C の口（`pikopiko-runtime-ffi`）では、`sfx` 機能を入れて組み立て、`piko_rt_init` の `synth` に `PIKO_RT_SYNTH_SFX` を渡す（`PIKO_RT_SYNTH_AUTO` では選ばない）。入れると状態（`piko_rt_state_size`）は約 39KB（PC の 64 ビットで測った値。`sfx` のトラック 8 本分を含む）になるので、既定では入れない。
 
 ## 出力の EQ（ランタイム）
 

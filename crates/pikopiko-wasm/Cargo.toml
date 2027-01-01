@@ -1,6 +1,6 @@
 [package]
 name = "pikopiko-wasm"
-description = "JavaScript / WebAssembly bindings for pikopiko: compile MML, get diagnostics, and render audio blocks for an AudioWorklet."
+description = "JavaScript / WebAssembly bindings for pikopiko: compile MML, get diagnostics, edit notes and timbres, and render audio blocks for an AudioWorklet."
 documentation = "https://docs.rs/pikopiko-wasm"
 readme = "README.md"
 keywords = ["mml", "wasm", "webassembly", "audio", "chiptune"]
@@ -17,7 +17,11 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # 本体の音源の機能をそのまま選べる（`wasm-pack build --no-default-features --features va` など）
-default = ["va", "sfx", "sfx-hd", "sn76489", "apu2a03", "scc", "dmg", "fm4", "pcm"]
+default = ["basic", "ay", "buzzer", "va", "sfx", "sfx-hd", "sn76489", "apu2a03", "scc", "dmg", "fm4", "pcm"]
+# 内蔵の音源（本体の既定の機能と同じ。外すと #synth のない曲は一覧の先頭の音源で鳴る）
+basic = ["pikopiko/basic"]
+ay = ["pikopiko/ay"]
+buzzer = ["pikopiko/buzzer"]
 va = ["pikopiko/va"]
 sfx = ["pikopiko/sfx"]
 sfx-hd = ["pikopiko/sfx-hd"]

@@ -2,11 +2,11 @@
 //! （`@13 %wt=9 %wt_slot=n`）で鳴らす。
 #![cfg(feature = "va")]
 
+use super::util::SR;
 use pikopiko::compiler::include::Files;
 use pikopiko::CompileOptions;
 use std::path::{Path, PathBuf};
 
-const SR: u32 = 48_000;
 const N: usize = 2048;
 
 fn dir(name: &str) -> PathBuf {

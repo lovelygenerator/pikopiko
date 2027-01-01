@@ -171,6 +171,35 @@ fn notes_split_chords_and_track_tones() {
 }
 
 #[test]
+fn describe_has_chords_and_energy() {
+    // 2 小節の C（8 拍）、1 小節の Am（4 拍）。最後の 1 拍は休符で区切る
+    let song = compile("A o4 c1 c1 a2. r4\nB o4 e1 e1 >c2. r4\nC o4 g1 g1 >e2. r4").unwrap();
+    let info = describe(&song);
+    let names: Vec<(&str, u32)> = info
+        .chords
+        .iter()
+        .map(|c| (c.name.as_str(), c.beats))
+        .collect();
+    assert_eq!(names, [("C", 8), ("Am", 3)]);
+    assert_eq!(info.chords[0].tick, 0);
+    assert_eq!(info.chords[1].tick, 8 * u64::from(song.ppq));
+    assert!(
+        (info.chords[1].secs - 4.0).abs() < 1e-9,
+        "{}",
+        info.chords[1].secs
+    );
+    let energy = info.energy.unwrap();
+    assert_eq!(energy.step_ticks, 4 * u64::from(song.ppq));
+    assert_eq!(energy.values.len(), 3);
+    assert!(energy.values.iter().all(|&v| v <= 100));
+    // 音のない曲は和音なし、長さ 0 の曲は曲線もなし
+    let rest = describe(&compile("A r4").unwrap());
+    assert!(rest.chords.is_empty());
+    assert!(rest.energy.is_some());
+    assert!(describe(&compile("#title x").unwrap()).energy.is_none());
+}
+
+#[test]
 fn describe_has_the_key() {
     let info = describe(&compile("A o4 l8 a b > c d e f g+ a4 e4 c4 < a2").unwrap());
     let k = info.key.unwrap();

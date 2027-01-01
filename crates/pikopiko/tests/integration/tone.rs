@@ -23,6 +23,8 @@ fn sine_wave_numbers() {
     let s = sine(1000.0, 1.0, 0.5, 0.5, |_| 1.0);
     let m = measure(&s, SR, s.len(), Some(1000.0));
     assert!((m.loud_db + 9.0).abs() < 0.2, "{}", m.loud_db);
+    // 1kHz の正弦波は、左右同じなら最大値の dB とほぼ同じ LUFS になる（BS.1770 の基準）
+    assert!((m.lufs + 6.0).abs() < 0.2, "{}", m.lufs);
     assert!((m.peak_db + 6.0).abs() < 0.1, "{}", m.peak_db);
     assert_eq!((m.mono_loss_db, m.width), (0.0, 0.0));
     assert_eq!((m.low, m.high), (0.0, 0.0));
@@ -83,7 +85,7 @@ fn width_and_mono_loss() {
 #[test]
 fn silence_is_safe() {
     let m = measure(&[[0.0; 2]; 1000], SR, 500, Some(440.0));
-    assert_eq!(m.loud_db, -120.0);
+    assert_eq!((m.loud_db, m.lufs), (-120.0, -120.0));
     assert_eq!(m.harm, None);
     assert!(measure(&[], SR, 0, None).bands.iter().all(|b| *b == 0.0));
 }
@@ -95,7 +97,7 @@ fn categories_have_names_phrases_and_rules() {
         let rules = c.rules();
         // どの種類にも音量の目安と、最大値 -1dB 以下の目安がある
         assert!(
-            rules.iter().any(|r| r.metric == Metric::LoudDb),
+            rules.iter().any(|r| r.metric == Metric::Lufs),
             "{}",
             c.name()
         );
@@ -334,4 +336,17 @@ fn distance_is_zero_for_the_same_tone_and_grows_with_changes() {
     // report は似すぎを埋めない（比べる相手を持つ使う側が埋める）
     let r = tone::audition(Category::Lead, "basic", "@1", SR).unwrap();
     assert!(r.similar.is_empty());
+}
+
+/// 聞こえる大きさ（`lufs`）は耳の感度で重みを付ける：同じ力（`loud_db`）でも、低い音は小さく、明るい音は大きい。
+/// サンプルレートが違っても同じ値になる。
+#[test]
+fn lufs_follows_the_ear_not_the_waveform() {
+    let lufs = |hz: f64| {
+        let s = sine(hz, 1.0, 0.5, 0.5, |_| 1.0);
+        measure(&s, SR, s.len(), None).lufs
+    };
+    let (low, mid, high) = (lufs(40.0), lufs(1000.0), lufs(4000.0));
+    assert!(low < mid - 4.0, "{low} {mid}");
+    assert!(high > mid + 2.0, "{high} {mid}");
 }

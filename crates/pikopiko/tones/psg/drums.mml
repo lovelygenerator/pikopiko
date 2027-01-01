@@ -1,0 +1,6 @@
+; SN76489 の音色集：ドラムをまとめて読む（#include "@psg/drums"）
+#include "@psg/kick"
+#include "@psg/snare"
+#include "@psg/hat"
+#include "@psg/crash"
+#include "@psg/tom"

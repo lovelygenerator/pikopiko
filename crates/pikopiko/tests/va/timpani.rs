@@ -1,7 +1,7 @@
 //! `va` のティンパニ `@19`：音程が下がらない・モードの比・ロールで鳴りが途切れない・撥の硬さ・手で止める。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
+use super::util::SR;
 
 fn render(src: &str) -> Vec<f32> {
     let (song, diags) = pikopiko::synth::compile(src);

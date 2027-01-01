@@ -1,0 +1,9 @@
+; fm4 の音色集：perc（#include "@fm4/perc"）。o2〜o4 で鳴らす音程のある打楽器。離した後も響く
+; @fm の値の並び：アルゴリズム 帰還 / オペレーター 1〜4 の AR DR SR RR SL TL KS ML DT AM
+@fm fm4_timpani = 0 3 / 31 12  0  5 15 36  0  1  0  0 / 31 14  0  5 15 46  0  1  0  0 / 31 12  0  5 15 36  0  1  0  0 / 31  8  2  4 10  0  0  1  0  0
+@detune fm4_timpani = 30 15 0
+$fm4_timpani = @fm fm4_timpani @vib off @arp off @detune fm4_timpani
+@fm fm4_marimba = 4 0 / 31 16  0  6 15 30  1  4  0  0 / 31 10  4  5 10  0  1  1  0  0 / 31 18  0  6 15 40  1 10  0  0 / 31 10  4  5 10 10  1  1  0  0
+$fm4_marimba = @fm fm4_marimba @vib off @arp off @detune off
+@fm fm4_cowbell = 4 4 / 31 12  0  5 15 20  0  3  0  0 / 31 10  4  5  8  0  0  2  0  0 / 31 12  0  5 15 26  0  5  3  0 / 31 10  4  5  8  6  0  3  0  0
+$fm4_cowbell = @fm fm4_cowbell @vib off @arp off @detune off

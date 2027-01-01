@@ -49,9 +49,9 @@ fn library_works_in_other_dialects_and_reports_unknown_names() {
     assert_eq!(d[0].code, "E0601");
     assert!(d[0].message().contains("@basic, @ay, @beep"), "{d:?}");
     // 音色集を持つ音源がない一覧では、その旨を知らせる
-    #[cfg(feature = "scc")]
+    #[cfg(feature = "voice")]
     {
-        let opts = CompileOptions::default().with_synths(&[&pikopiko::synth::scc::SCC]);
+        let opts = CompileOptions::default().with_synths(&[&pikopiko::synth::voice::VOICE]);
         let (_, d) = compile_with("#include \"@va/bass\"\nA c", &opts);
         assert_eq!(d[0].code, "E0601");
         assert!(d[0].message().contains("built-in tone library"), "{d:?}");
@@ -112,10 +112,12 @@ fn library_names_do_not_collide_and_have_descriptions() {
 fn reports() -> &'static [(&'static str, ToneReport)] {
     static REPORTS: OnceLock<Vec<(&'static str, ToneReport)>> = OnceLock::new();
     REPORTS.get_or_init(|| {
-        library::tones(&VA)
+        let tones = library::tones(&VA);
+        tones
             .iter()
-            .map(|t| {
-                let r = library::report(t, 48_000)
+            .zip(library::reports(&tones, 48_000))
+            .map(|(t, r)| {
+                let r = r
                     .expect("種類が測る種類にある")
                     .unwrap_or_else(|d| panic!("{}: {d:?}", t.name));
                 (t.name, r)
@@ -126,13 +128,13 @@ fn reports() -> &'static [(&'static str, ToneReport)] {
 
 #[test]
 fn library_tones_are_within_the_loudness_target() {
-    // 試聴フレーズで鳴らして測り、音量（loud_db）と最大値（peak_db）が種類の目安に入る。
+    // 試聴フレーズで鳴らして測り、音量（lufs）と最大値（peak_db）が種類の目安に入る。
     // 音色集の音量は「混ぜたときの出発点」なので、そろっていることを約束にする
     for (name, r) in reports() {
         let bad: Vec<_> = r
             .deviations
             .iter()
-            .filter(|d| matches!(d.metric, Metric::LoudDb | Metric::PeakDb))
+            .filter(|d| matches!(d.metric, Metric::Lufs | Metric::PeakDb))
             .collect();
         assert!(bad.is_empty(), "{name}: {bad:?}（gain_db {:?}）", r.gain_db);
     }
@@ -201,21 +203,18 @@ fn completion_offers_library_files_and_their_tones() {
 #[test]
 fn library_tones_are_not_too_close_to_other_tones() {
     // 音色集の音色は、同じ種類の音色集の音色とプリセットのどれとも似すぎない（同じ音を 2 つ持たない）
+    // （プリセットは音色集から作るので、音色集どうしを比べれば足りる。`presets_are_the_library_tones`）
     use pikopiko::report::tone;
-    for t in library::tones(&VA) {
-        let c = t.category().unwrap();
-        let refs = library::references(&VA, c, 44_100);
-        let me = &refs.iter().find(|(n, _)| n == t.name).unwrap().1;
-        let close: Vec<_> = tone::similar(
-            me,
-            refs.iter()
-                .filter(|(n, _)| n != t.name)
-                .map(|(n, m)| (n.as_str(), m)),
-        )
-        .into_iter()
-        .filter(|s| s.too_close)
-        .collect();
-        assert!(close.is_empty(), "{}: {close:?}", t.name);
+    for (name, r) in reports() {
+        let others = reports()
+            .iter()
+            .filter(|(n, o)| n != name && o.category == r.category)
+            .map(|(n, o)| (*n, &o.metrics));
+        let close: Vec<_> = tone::similar(&r.metrics, others)
+            .into_iter()
+            .filter(|s| s.too_close)
+            .collect();
+        assert!(close.is_empty(), "{name}: {close:?}");
     }
 }
 
@@ -230,9 +229,9 @@ fn library_tone_measured_by_name_matches_its_report() {
     let song = song.unwrap_or_else(|| panic!("{diags:?}"));
     let by_name = pikopiko::report::tone::report(category, &song, mml, 48_000);
     assert_eq!(by_name.metrics, by_report.metrics);
-    assert_eq!(
-        by_name.gain,
-        Some(128),
-        "書いてある %gain がそのまま提案になる"
-    );
+    // 書いてある %gain がほぼそのまま提案になる（音色集は目安の真ん中に ±0.5dB で合わせてある）
+    let written = t.body.split("%gain=").nth(1).expect("%gain が書いてある");
+    let written: f32 = written.split(' ').next().unwrap().parse().unwrap();
+    let gain = by_name.gain.expect("va には %gain がある") as f32;
+    assert!((gain / written - 1.0).abs() < 0.06, "{written} → {gain}");
 }

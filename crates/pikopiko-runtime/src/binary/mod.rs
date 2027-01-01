@@ -406,6 +406,8 @@ pub const TEMPO_SCALE_MAX: u32 = 100_000;
 /// ためておける通知の数（あふれたら古いものから捨てる）。
 pub const NOTICE_CAPACITY: usize = 16;
 
+/// Plays an event-stream binary without a heap (for microcontrollers). `TRACKS` is the maximum number of tracks (default 8).
+///
 /// イベント列バイナリを鳴らすシーケンサー。ヒープを使わない。
 /// `TRACKS` は扱えるトラック数の上限（既定 8）。
 pub struct Sequencer<'a, const TRACKS: usize = 8> {
@@ -442,6 +444,8 @@ fn fingerprint(data: &[u8]) -> (u32, u32) {
 }
 
 impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
+    /// Reads the header of `data` and prepares to play it at `sample_rate` Hz. The binary is borrowed, not copied.
+    ///
     /// バイト列を検査して、再生の準備をする。
     pub fn new(data: &'a [u8], sample_rate: u32) -> Result<Self, DecodeError> {
         let mut ranges = [(0usize, 0usize); TRACKS];
@@ -580,25 +584,7 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
     /// （自己参照にならない）。鳴らす前に必ず [`Sequencer::bind`] で曲データを付け直すこと。
     /// 外したままの `render` は何も鳴らさない（無音）。
     pub fn unbind(self) -> Sequencer<'static, TRACKS> {
-        Sequencer {
-            data: &[],
-            header: self.header,
-            tables: self.tables,
-            cursors: self.cursors,
-            sample_rate: self.sample_rate,
-            tick: self.tick,
-            acc: self.acc,
-            tempo: self.tempo,
-            started: self.started,
-            finished: self.finished,
-            looping: self.looping,
-            loop_limit: self.loop_limit,
-            loops_done: self.loops_done,
-            audible: self.audible,
-            volume: self.volume,
-            fingerprint: self.fingerprint,
-            x: self.x,
-        }
+        self.with_data(&[])
     }
 
     /// 曲データを付け直す（[`Sequencer::unbind`] の逆）。進み具合は変わらない。
@@ -609,7 +595,13 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
         if fingerprint(data) != self.fingerprint {
             return None;
         }
-        Some(Sequencer {
+        Some(self.with_data(data))
+    }
+
+    /// 曲データへの参照だけを `data` に替えた同じ状態（[`Sequencer::unbind`] と [`Sequencer::bind`] が使う）。
+    /// 借用の長さが変わるので `..self` では書けず、ほかの項目を 1 つずつ写す（写し忘れはコンパイルが止める）。
+    fn with_data<'b>(self, data: &'b [u8]) -> Sequencer<'b, TRACKS> {
+        Sequencer {
             data,
             header: self.header,
             tables: self.tables,
@@ -627,7 +619,7 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
             volume: self.volume,
             fingerprint: self.fingerprint,
             x: self.x,
-        })
+        }
     }
 
     pub fn header(&self) -> &Header {
@@ -643,6 +635,8 @@ impl<'a, const TRACKS: usize> Sequencer<'a, TRACKS> {
         self.tick
     }
 
+    /// 鳴り終えたか。曲の終わりの後も、音源の余韻（[`crate::Synth::tail_frames`]）を鳴らしている間は `false`
+    /// （終わりの通知 [`SeqNotice::Finished`] もそのときに出る）。
     pub fn is_finished(&self) -> bool {
         self.finished
     }

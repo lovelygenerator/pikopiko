@@ -2,7 +2,7 @@
 //!
 //! resources は読むだけの本文で、ツールと同じ内容を先読みできる形で出す：文法の仕様
 //! （`pikopiko://spec`）、音源の説明（`pikopiko://synths`・`pikopiko://synths/<名前>`）、
-//! 音色集のファイル（`pikopiko://tones/<音源>/<名前>`）、取扱説明書の 2 ページ（`pikopiko://guide/mml`・`guide/ai`。日本語）。
+//! 音色集のファイル（`pikopiko://tones/<音源>/<名前>`）、取扱説明書の 3 ページ（`pikopiko://guide/mml`・`guide/ai`・`guide/finishing`。日本語）。
 //! 仕様・音源・音色集の中身はツール（`get_spec`・`list_synths`・`get_tones`）と同じ関数・同じ言語で作るので、二重に管理しない。tools は 10 のままで、
 //! resources を使えないクライアントも困らない。
 //!
@@ -21,9 +21,10 @@ const MIME_MML: &str = "text/plain";
 
 /// resource にする取扱説明書のページ（名前、本文）。正本は `docs/guide/` で、クレートの外を読めない
 /// ので写しをここに置く（`scripts/release.sh sync`。`tests/guide_copy.rs` が見張る）。日本語だけ。
-const GUIDES: [(&str, &str); 2] = [
+const GUIDES: [(&str, &str); 3] = [
     ("mml", include_str!("../../guide/mml.md")),
     ("ai", include_str!("../../guide/ai.md")),
+    ("finishing", include_str!("../../guide/finishing.md")),
 ];
 
 impl PikoServer {

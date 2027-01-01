@@ -37,6 +37,36 @@ pub fn coef(secs: f32, sample_rate: f32) -> f32 {
     }
 }
 
+/// [`coef`] の値を覚えておき、引数（ビット列）が前と同じなら計算し直さずに返す。
+///
+/// 時間のパラメータは曲の途中でめったに変わらないのに、係数は毎サンプル使う。同じ引数には同じ値を返すので、
+/// 毎サンプル [`coef`] を呼んでいたときと音は 1 ビットも変わらない（`exp` を計算する回数だけが減る）。
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct CoefCache {
+    /// 前に計算した引数（`secs`・`sample_rate` のビット列）。まだ計算していなければ `None`。
+    key: Option<(u32, u32)>,
+    value: f32,
+}
+
+impl CoefCache {
+    /// まだ何も覚えていない状態。
+    pub(crate) const NEW: Self = CoefCache {
+        key: None,
+        value: 0.0,
+    };
+
+    /// `coef(secs, sample_rate)` と同じ値。引数が前と違うときだけ計算し直す。
+    #[inline(always)]
+    pub(crate) fn get(&mut self, secs: f32, sample_rate: f32) -> f32 {
+        let key = (secs.to_bits(), sample_rate.to_bits());
+        if self.key != Some(key) {
+            self.value = coef(secs, sample_rate);
+            self.key = Some(key);
+        }
+        self.value
+    }
+}
+
 /// 4 点のエルミート補間：`y[1]` と `y[2]` の間の位置 `f`（0〜1）の値。直線補間より高い音域が
 /// 落ちにくい。遅延線の読み出し（[`DelayLine::tap_frac`]）とグラニュラーの読み出しが使う。
 #[inline(always)]
@@ -176,6 +206,72 @@ impl DelayLine {
     /// 中の値すべて（読み出しだけ。尾が聞こえないほど小さくなったかを走査するのに使う）。
     pub(crate) fn raw(&self) -> &[f32] {
         &self.buf
+    }
+}
+
+/// 櫛形フィルター（帰還つきの遅延線。Freeverb 型）。帰還の経路で高音を落とす（`damp`）ことができる。
+///
+/// 何のためにあるか：残響を作るリバーブ（センドのリバーブと、逆再生リバーブの膨らみ）が同じ形の櫛形フィルターを
+/// 使うので、式を 1 か所に置く（式を変えると両方の音が変わる）。遅れは遅延線の長さ（サンプル数）。
+pub(crate) struct Comb {
+    pub(crate) line: DelayLine,
+    /// 高音を落とす 1 次のローパスの状態（[`Comb::process`] だけが使う）。
+    pub(crate) store: f32,
+}
+
+impl Comb {
+    /// 遅れ `len` サンプルの櫛形フィルターを作る。
+    pub(crate) fn new(len: usize) -> Self {
+        Comb {
+            line: DelayLine::new(len),
+            store: 0.0,
+        }
+    }
+
+    /// 1 サンプル通す。`feedback` は帰還量、`damp`（0〜1）は帰還の高音の落とし方。遅延線の出口の値を返す。
+    pub(crate) fn process(&mut self, x: f32, feedback: f32, damp: f32) -> f32 {
+        let n = self.line.len();
+        let out = self.line.tap(n - 1);
+        self.store = out * (1.0 - damp) + self.store * damp;
+        self.line.push(x + self.store * feedback);
+        out
+    }
+
+    /// 高音を落とさずに 1 サンプル通す（[`Comb::process`] の `damp` が 0 の形。`store` は使わない）。
+    pub(crate) fn process_plain(&mut self, x: f32, feedback: f32) -> f32 {
+        let n = self.line.len();
+        let out = self.line.tap(n - 1);
+        self.line.push(x + out * feedback);
+        out
+    }
+
+    /// 状態を空にする。
+    pub(crate) fn clear(&mut self) {
+        self.line.clear();
+        self.store = 0.0;
+    }
+}
+
+/// オールパスフィルター（Freeverb 型。帰還量 0.5）。音の大きさを変えずに位相を散らし、残響を密にする。
+/// [`Comb`] と同じく、センドのリバーブと逆再生リバーブが共有する。
+pub(crate) struct Allpass {
+    pub(crate) line: DelayLine,
+}
+
+impl Allpass {
+    /// 遅れ `len` サンプルのオールパスを作る。
+    pub(crate) fn new(len: usize) -> Self {
+        Allpass {
+            line: DelayLine::new(len),
+        }
+    }
+
+    /// 1 サンプル通す。
+    pub(crate) fn process(&mut self, x: f32) -> f32 {
+        let n = self.line.len();
+        let buf = self.line.tap(n - 1);
+        self.line.push(x + buf * 0.5);
+        buf - x
     }
 }
 

@@ -1,0 +1,10 @@
+; DMG の音色集：キック（#include "@gb/kick"）。トラック A・B のパルスの高さを急に落とす
+@env gb_kick = 15:3 13:2 10:2 6:2 3:2 0
+@arp gb_kick = 36 24 15 9 5 2 0
+$gb_kick = @2 @env gb_kick @vib off @arp gb_kick @detune off
+@env gb_short_kick = 15:2 12 8 4 0
+@arp gb_short_kick = 48 24 8 0
+$gb_short_kick = @2 @env gb_short_kick @vib off @arp gb_short_kick @detune off
+@env gb_thin_kick = 15:2 14:2 11:2 7:3 3:3 0
+@arp gb_thin_kick = 30 18 10 5 2 0
+$gb_thin_kick = @1 @env gb_thin_kick @vib off @arp gb_thin_kick @detune off

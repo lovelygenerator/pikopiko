@@ -7,7 +7,7 @@
 //! 1 つの周波数の強さではなく重心で比べる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
+use super::util::SR;
 
 fn render(src: &str) -> Vec<f32> {
     let (song, diags) = pikopiko::synth::compile(src);
@@ -43,7 +43,7 @@ fn centroid(pcm: &[f32], lo: f32, hi: f32) -> Option<f32> {
         weighted += e * hz;
         hz += 2.0;
     }
-    (sum > 1e-7).then(|| weighted / sum)
+    (sum > 1e-7).then_some(weighted / sum)
 }
 
 /// `lo`〜`hi`（Hz）の範囲のエネルギーの合計。

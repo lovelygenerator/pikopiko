@@ -1,8 +1,9 @@
 #![cfg(feature = "va")]
+use super::util::render;
 use pikopiko::synth::va::engine::{param, tone};
 use pikopiko::synth::va::VA;
 
-const DEMOS: [&str; 26] = [
+const DEMOS: [&str; 29] = [
     include_str!("../../songs/va/demo_trance.mml"),
     include_str!("../../songs/va/demo_hyper180.mml"),
     include_str!("../../songs/va/demo_presets.mml"),
@@ -10,6 +11,7 @@ const DEMOS: [&str; 26] = [
     include_str!("../../songs/va/demo_future_bass_full.mml"),
     include_str!("../../songs/va/demo_trance_full.mml"),
     include_str!("../../songs/va/demo_future_bass_structured.mml"),
+    include_str!("../../songs/va/demo_future_bass_finished.mml"),
     include_str!("../../songs/va/demo_hitech190.mml"),
     include_str!("../../songs/va/demo_hitech190_full.mml"),
     include_str!("../../songs/va/demo_hard_bounce.mml"),
@@ -28,6 +30,8 @@ const DEMOS: [&str; 26] = [
     include_str!("../../songs/va/demo_artcore_glass_requiem.mml"),
     include_str!("../../songs/va/demo_kaiju_appears.mml"),
     include_str!("../../songs/va/demo_kaiju_battle.mml"),
+    include_str!("../../songs/va/demo_kaiju_battle_dread.mml"),
+    include_str!("../../songs/va/demo_kaiju_battle_dread_slow.mml"),
     include_str!("../../songs/va/demo_drum_bus.mml"),
 ];
 
@@ -279,12 +283,6 @@ fn brightness(pcm: &[[f32; 2]]) -> (f32, f32) {
     (rms, diff / rms.max(1e-9))
 }
 
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), 48_000, 0)
-}
-
 #[test]
 fn filter_types_shape_the_noise() {
     let noise = |extra: &str| {
@@ -423,7 +421,8 @@ fn every_preset_compiles_and_sounds() {
         assert!(diags.is_empty(), "{}: {diags:?}", p.name);
         let pcm = pikopiko::synth::render(&song.unwrap(), 48_000, 0);
         let peak = pcm.iter().flatten().fold(0.0f32, |m, s| m.max(s.abs()));
-        assert!(peak > 0.02 && peak <= 1.0, "{}: peak {peak}", p.name);
+        // 1 拍だけ鳴らすので、4 小節かけて大きくなる上昇音（`sweep_up` など）はまだ小さい
+        assert!(peak > 0.01 && peak <= 1.0, "{}: peak {peak}", p.name);
     }
     // 一覧のマクロをまとめて貼っても誤りにならない（使わないマクロ・定義・層の警告 W0101・W0105・W0118 だけ）
     let src = format!(

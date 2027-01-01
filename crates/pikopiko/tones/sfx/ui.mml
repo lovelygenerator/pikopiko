@@ -3,3 +3,4 @@ $select = @6
 $confirm = @6 %freq=84 %arp=55 %arp_time=4 %sustain=6 %decay=12
 $cancel = @6 %freq=76 %slide=55 %sustain=5 %decay=10
 $cursor = @6 %wave=4 %freq=91 %sustain=2 %decay=3 %vol=60
+$error_buzz = @6 %wave=0 %freq=40 %duty=30 %sustain=12 %decay=8

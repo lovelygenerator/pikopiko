@@ -1,6 +1,6 @@
 [package]
 name = "pikopiko-visualizer"
-description = "Audio visualizer math: spectrum bars, bass pulse, level meter and oscilloscope trigger. No drawing, no UI dependencies."
+description = "Audio visualizer math: spectrum bars, bass pulse, level and loudness (LUFS) meters, stereo field, beat position and oscilloscope trigger. No drawing, no UI dependencies."
 documentation = "https://docs.rs/pikopiko-visualizer"
 readme = "README.md"
 keywords = ["audio", "visualizer", "spectrum", "fft", "meter"]
@@ -25,3 +25,9 @@ pikopiko = { workspace = true, features = ["mixer"], optional = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# テストは MML を `basic` で鳴らす（本体はワークスペースの依存で既定の機能を入れない）
+pikopiko = { workspace = true, features = ["mixer", "basic"] }
+# tests/realtime.rs：更新が確保しないことを数えるアロケータ（テスト専用の testing 機能）
+pikopiko-runtime = { workspace = true, features = ["testing"] }

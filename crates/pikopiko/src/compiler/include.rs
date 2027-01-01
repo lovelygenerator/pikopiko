@@ -4,7 +4,8 @@
 //! [`crate::CompileOptions::include`] に渡して行う。ファイルから読むなら [`Files`]、
 //! 名前と本文の組から引くなら（ファイルを読まない環境、テスト）[`Sources`]。
 //!
-//! 読み込まれる側に書けるのは定義だけ（マクロ `$名前 = …`、`@env` `@vib` `@detune` `@arp` の定義）と、
+//! 読み込まれる側に書けるのは定義だけ（マクロ `$名前 = …`、`@env` `@vib` `@detune` `@arp` `@duty`
+//! `@wave` `@fm` `@wavetable` `@shot` `@layer` の定義と、組み込みの録音を指す `#sample スロット "@pcm/…"`）と、
 //! コメント・空行・入れ子の `#include`。
 //!
 //! ```
@@ -164,6 +165,66 @@ impl Include for Files {
             .to_string_lossy()
             .into_owned();
         Ok(Included { name, text })
+    }
+}
+
+/// `#sample`・`#wavetable` の録音を、決めたフォルダーの中からだけ読む口。`#include` などほかの読み込みは
+/// 中に包んだ口（`inner`）に任せる。
+///
+/// 曲に書いたパスはフォルダーからの相対で、中のサブフォルダーまでは読める。`..`・絶対パス・ドライブの印（`:`）・
+/// `\`、リンクでフォルダーの外へ出るものは E0601（外から来た曲にサーバーなどの任意のファイルを読ませないため。
+/// MCP サーバーが使う）。誤りの文には曲に書いたパスだけを出し、フォルダーの場所は出さない。フォルダーが
+/// `None` なら、録音は読めない（E0601。フォルダーを指定するよう案内する文）。
+pub struct SampleFolder<'a> {
+    inner: &'a dyn Include,
+    dir: Option<&'a Path>,
+}
+
+impl<'a> SampleFolder<'a> {
+    pub fn new(inner: &'a dyn Include, dir: Option<&'a Path>) -> Self {
+        SampleFolder { inner, dir }
+    }
+}
+
+impl Include for SampleFolder<'_> {
+    fn load(&self, path: &str, from: Option<&str>) -> Result<Included, Message> {
+        self.inner.load(path, from)
+    }
+
+    fn load_library(&self, name: &str) -> Option<Result<Included, Message>> {
+        self.inner.load_library(name)
+    }
+
+    fn list(&self, dir: &str) -> Vec<String> {
+        self.inner.list(dir)
+    }
+
+    fn libraries(&self) -> Vec<(String, Vec<String>)> {
+        self.inner.libraries()
+    }
+
+    fn load_bytes(&self, path: &str) -> Result<std::sync::Arc<[u8]>, Message> {
+        use std::path::Component;
+        let Some(dir) = self.dir else {
+            return Err(msg!("E0601-sample-no-dir", path = path));
+        };
+        let outside = || msg!("E0601-sample-outside", path = path);
+        let plain = !path.is_empty()
+            && !path.contains(['\\', ':'])
+            && Path::new(path)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_)));
+        if !plain {
+            return Err(outside());
+        }
+        let read_failed =
+            |e: std::io::Error| msg!("E0601-read-failed", path = path, error = e.to_string());
+        let root = std::fs::canonicalize(dir).map_err(read_failed)?;
+        let full = std::fs::canonicalize(root.join(path)).map_err(read_failed)?;
+        if !full.starts_with(&root) {
+            return Err(outside());
+        }
+        std::fs::read(&full).map(Into::into).map_err(read_failed)
     }
 }
 

@@ -59,6 +59,21 @@ fn no_text_is_left_for_comments_that_are_gone() {
     if cfg!(feature = "fm4") {
         sources.push(include_str!("../../locales/synths-fm4-en.ftl"));
     }
+    if cfg!(feature = "sn76489") {
+        sources.push(include_str!("../../locales/synths-sn76489-en.ftl"));
+    }
+    if cfg!(feature = "apu2a03") {
+        sources.push(include_str!("../../locales/synths-2a03-en.ftl"));
+    }
+    if cfg!(feature = "scc") {
+        sources.push(include_str!("../../locales/synths-scc-en.ftl"));
+    }
+    if cfg!(feature = "dmg") {
+        sources.push(include_str!("../../locales/synths-dmg-en.ftl"));
+    }
+    if cfg!(feature = "pcm") {
+        sources.push(include_str!("../../locales/synths-pcm-en.ftl"));
+    }
     let mut want: Vec<String> = Vec::new();
     for spec in specs() {
         for f in spec.tone_files {

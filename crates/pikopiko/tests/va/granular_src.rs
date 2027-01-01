@@ -1,9 +1,8 @@
 //! `va` のグラニュラーの録音素材（`%gr_src`）と、和音の音ごとの粒（`%gr_voices`）。
 #![cfg(feature = "va")]
 
+use super::util::SR;
 use pikopiko::synth::va::{DrumSample, VaSynth};
-
-const SR: u32 = 48_000;
 
 /// 1 周期が 100 サンプル（480Hz）のサイン波を 1 秒。
 fn sine() -> Vec<f32> {

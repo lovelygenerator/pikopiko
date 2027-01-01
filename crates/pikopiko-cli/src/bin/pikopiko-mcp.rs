@@ -137,7 +137,8 @@ fn run_http(
     })
 }
 
-/// 引数からサーバーの設定を作る。`--max-seconds` は正の数だけ（誤りは使い方の誤り）。
+/// 引数からサーバーの設定を作る。`--max-seconds` は正の数だけ（誤りは使い方の誤り）。利用者の音色集が
+/// 組み込みと名前が重なるときは、組み込みが優先されることを標準エラー出力で知らせる（CLI・LSP と同じ）。
 fn config(cli: McpCli, texts: &Texts) -> Result<Config, String> {
     let mut config = Config::default().with_lang(texts.lang());
     if let Some(dir) = cli.out_dir {
@@ -146,6 +147,10 @@ fn config(cli: McpCli, texts: &Texts) -> Result<Config, String> {
     config.ref_dir = cli
         .ref_dir
         .or_else(|| std::env::var_os("PIKOPIKO_MCP_REF_DIR").map(std::path::PathBuf::from))
+        .filter(|d| !d.as_os_str().is_empty());
+    config.sample_dir = cli
+        .sample_dir
+        .or_else(|| std::env::var_os("PIKOPIKO_MCP_SAMPLE_DIR").map(std::path::PathBuf::from))
         .filter(|d| !d.as_os_str().is_empty());
     if let Some(v) = cli.max_seconds {
         config.max_render_secs = v
@@ -163,24 +168,14 @@ fn config(cli: McpCli, texts: &Texts) -> Result<Config, String> {
                 texts.tr_args("mcp-err-bad-inline", &[("value", Arg::from(v.as_str()))])
             })?;
     }
-    let synths_env = std::env::var_os("PIKOPIKO_SYNTHS");
-    pikopiko_cli::synthdefs::register_all(&cli.synth_def, synths_env.as_deref()).map_err(|e| {
-        let (key, vals) = e.parts(|io| texts.io_error(io), |d| texts.error(d));
-        let args: Vec<(&str, Arg)> = vals
-            .iter()
-            .map(|(k, v)| (*k, Arg::from(v.as_str())))
-            .collect();
-        texts.tr_args(&format!("mcp-err-synthdef-{key}"), &args)
-    })?;
-    let env = std::env::var_os("PIKOPIKO_TONES");
-    config.tones = pikopiko_cli::tones::load_all(&cli.tones, env.as_deref()).map_err(|e| {
-        let (key, vals) = e.parts(|io| texts.io_error(io));
-        let args: Vec<(&str, Arg)> = vals
-            .iter()
-            .map(|(k, v)| (*k, Arg::from(v.as_str())))
-            .collect();
-        texts.tr_args(&format!("mcp-err-tones-{key}"), &args)
-    })?;
+    pikopiko_cli::synthdefs::register_from_env(&cli.synth_def, texts, "mcp-err-synthdef-")?;
+    config.tones = pikopiko_cli::tones::load_from_env(&cli.tones, texts, "mcp-err-tones-")?;
+    for l in pikopiko_cli::tones::clashing(&config.tones) {
+        eprintln!(
+            "pikopiko-mcp: {}",
+            texts.tr_args("mcp-warn-tones-clash", &[("name", l.name.clone().into())])
+        );
+    }
     Ok(config)
 }
 

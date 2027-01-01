@@ -2,9 +2,8 @@
 //! 元の高さ・オクターブ・1 回だけと繰り返し・開始位置・スロット・登録の誤りを確かめる。
 #![cfg(feature = "va")]
 
+use super::util::SR;
 use pikopiko::synth::va::{DrumSample, SampleError, VaSynth};
-
-const SR: u32 = 48_000;
 
 /// 1 周期が 100 サンプル（480Hz）のサイン波を `secs` 秒。
 fn sine(secs: f32) -> Vec<f32> {

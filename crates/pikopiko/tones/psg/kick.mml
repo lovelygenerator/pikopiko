@@ -1,0 +1,7 @@
+; SN76489 の音色集：キック（#include "@psg/kick"）。トラック D のノイズ。音の高さは効かない。ノイズの種類と速さも決める
+@env psg_kick = 15:2 13:2 10:2 6:2 3:2 0
+$psg_kick = @0 %noise_mode=0 %noise_rate=2 @env psg_kick @vib off @arp off @detune off
+@env psg_short_kick = 15:2 11 6 2 0
+$psg_short_kick = @0 %noise_mode=0 %noise_rate=1 @env psg_short_kick @vib off @arp off @detune off
+@env psg_noise_kick = 15:2 14 11 8 5 2 0
+$psg_noise_kick = @0 %noise_mode=1 %noise_rate=2 @env psg_noise_kick @vib off @arp off @detune off

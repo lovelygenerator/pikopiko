@@ -18,6 +18,11 @@ pub(crate) fn track_channel(name: &str) -> u8 {
         .map_or(0, |b| b - b'A')
 }
 
+/// チャンネルの番号（`A` = 0）のトラック名の文字。[`track_channel`] の逆（0〜25 で `A`〜`Z`）。
+pub(crate) fn track_letter(channel: u8) -> char {
+    char::from(b'A' + channel)
+}
+
 /// 曲のトラック名の並び（`A` から、書いたトラックのいちばん後ろの名前まで、抜けも含める）。
 /// [`Song::tracks`] の添字がそのままチャンネルの番号になる。
 fn song_track_names(ast: &Ast) -> Vec<String> {
@@ -27,16 +32,18 @@ fn song_track_names(ast: &Ast) -> Vec<String> {
         .map(|t| track_channel(&t.name) as usize + 1)
         .max()
         .unwrap_or(0);
-    (0..n)
-        .map(|i| char::from(b'A' + i as u8).to_string())
-        .collect()
+    (0..n).map(|i| track_letter(i as u8).to_string()).collect()
 }
 
 /// `in_shot` はショットの中身を展開しているとき（中ではショットを鳴らせない）。
 ///
-/// 段階：音源を決める → トラックを展開する（`expand_tracks`）→ 使っていない定義を知らせる
-/// （`unused_definition_warnings`）→ ショットの中身を展開する（`expand_shots`）→ ループ点を
-/// 確かめる（`check_loop_point`）→ 誤りがなければ `Song` を組み立てる（`build_song`）。
+/// 段階：音源を決める（`resolve_lanes`）→ 録音の `on=` を確かめて録音と表を音源に配る
+/// （`check_sample_tracks`・`give_assets`）→ 録音と表の中身を確かめる（`check_assets`）→ トラック名と
+/// 範囲を確かめる（`check_track_names`・`check_lanes`）→ 歌詞を歌える音源か確かめる
+/// （`check_lyrics_synths`）→ バスを決める（`buses::plan`）→ トラックを展開する（`expand_tracks`）→
+/// 使っていない定義を知らせる（`unused_definition_warnings`）→ ショットの中身を展開する
+/// （`expand_shots`）→ ループ点を確かめる（`check_loop_point`）→ バスの数が収まるか確かめる
+/// （`check_bus_room`・`check_number_buses`）→ 誤りがなければ `Song` を組み立てる（`build_song`）。
 pub(super) fn expand_impl(
     ast: &Ast,
     synths: &[&SynthSpec],
@@ -44,109 +51,38 @@ pub(super) fn expand_impl(
 ) -> (Option<Song>, Vec<Diagnostic>) {
     let mut diags = Vec::new();
     let mut lanes = resolve_lanes(ast, synths, &mut diags);
-    // 録音（`#sample`）は、`on=トラック` があればそのトラックを受け持つ音源だけに、なければ全部に渡す。
-    // どの音源も受け持たないトラックを指したら E0228（本文のときだけ）
     let lane_of = track_lanes(&lanes);
-    for a in ast.samples.iter().filter(|_| !in_shot) {
-        if let Some(t) = a.on {
-            if lane_of[usize::from(t)] == NO_SYNTH {
-                diags.push(Diagnostic::error(
-                    codes::BAD_DIRECTIVE_VALUE,
-                    a.span,
-                    msg!("E0228-sample-on", track = ((b'A' + t) as char).to_string()),
-                ));
-            }
-        }
-    }
-    for (i, l) in lanes.iter_mut().enumerate() {
-        l.config.samples = ast
-            .samples
-            .iter()
-            // ショットの中身は別の音源で鳴らすので、`on=` によらず全部を渡す
-            .filter(|a| {
-                in_shot
-                    || a.on
-                        .is_none_or(|t| usize::from(lane_of[usize::from(t)]) == i)
-            })
-            .cloned()
-            .collect();
-        l.config.wavetables = ast.wavetables.clone();
-    }
-    let spec = lanes[0].spec;
-    // 取り込んだ表が使うメモリの合計（`@wavetable` の表も、展開しながらここへ足す）
-    let mut wavetable_bytes = 0usize;
     if !in_shot {
-        // 録音と取り込む表の中身を、それを使う音源に調べてもらう（ショットは同じ録音を持つので、本文の
-        // ときだけ）。同じ音源を 2 つのレーンで使っても 1 回だけ調べる
-        let mut checked: Vec<&str> = Vec::new();
-        for l in &lanes {
-            if checked.contains(&l.spec.name) {
-                continue;
-            }
-            checked.push(l.spec.name);
-            if let Some(check) = l.spec.check_sample {
-                for a in &ast.samples {
-                    if let Err(m) = check(&a.path, &a.data) {
-                        diags.push(Diagnostic::error(codes::BAD_SAMPLE, a.span, m));
-                    }
-                }
-            }
-            // 表が使うメモリの合計が上限を超えたら、そこから先は誤り
-            if let Some(check) = l.spec.check_wavetable {
-                for a in &ast.wavetables {
-                    match check(a) {
-                        Ok(bytes)
-                            if wavetable_bytes + bytes > crate::synth::WAVETABLE_MEMORY_LIMIT =>
-                        {
-                            diags.push(Diagnostic::error(
-                                codes::BAD_WAVETABLE,
-                                a.span,
-                                msg!(
-                                    "E0605-memory",
-                                    path = a.label(),
-                                    max = crate::synth::WAVETABLE_MEMORY_LIMIT >> 20
-                                ),
-                            ));
-                        }
-                        Ok(bytes) => wavetable_bytes += bytes,
-                        Err(m) => diags.push(Diagnostic::error(codes::BAD_WAVETABLE, a.span, m)),
-                    }
-                }
-            }
-        }
+        check_sample_tracks(ast, &lane_of, &mut diags);
     }
+    give_assets(ast, &mut lanes, &lane_of, in_shot);
+    let spec = lanes[0].spec;
+    // 取り込んだ表が使うメモリの合計（`@wavetable` の表も、展開しながらここへ足す）。ショットは
+    // 同じ録音を持つので、調べるのは本文のときだけ
+    let wavetable_bytes = if in_shot {
+        0
+    } else {
+        check_assets(ast, &lanes, &mut diags)
+    };
     let lane_map = track_lanes(&lanes);
     let single = lanes.len() == 1 && lanes[0].range.is_none();
-    // チャンネルは名前で決まるので、音源のチャンネルより後ろの名前のトラックは使えない
-    // （範囲つきの曲は、範囲の大きさで確かめる。`check_lanes`）
     if single {
-        if let Some(t) = ast
-            .tracks
-            .iter()
-            .find(|t| track_channel(&t.name) as usize >= spec.max_tracks)
-        {
-            let last = char::from(b'A' + spec.max_tracks.clamp(1, 26) as u8 - 1).to_string();
-            diags.push(Diagnostic::error(
-                codes::TOO_MANY_TRACKS,
-                t.span,
-                msg!(
-                    "E0503-name",
-                    synth = spec.name,
-                    max = spec.max_tracks,
-                    last = last,
-                    name = t.name.clone()
-                ),
-            ));
-        }
+        check_track_names(ast, spec, &mut diags);
     }
     check_lanes(ast, &lanes, &lane_map, &mut diags);
+    if !in_shot {
+        check_lyrics_synths(ast, &lanes, &lane_map, &mut diags);
+    }
     let key_range = lanes[0].key_range;
-    // 音源をまたぐ送りはまだ使えないので、バスと出口は音源が 1 つの曲だけ（`check_lanes` が止める）
-    let bus_plan = if lanes.len() == 1 {
-        buses::plan(ast, spec, !in_shot, &mut diags)
-    } else {
-        None
-    };
+    // バスと出口の値は先頭の音源のパラメータで書く。範囲つきの曲では、PC の曲全体のミキサーが送りを受ける
+    let mut bus_plan = buses::plan(ast, lanes[0].spec, !in_shot, &mut diags);
+    if let Some(plan) = &mut bus_plan {
+        for l in &lanes[1..] {
+            if let Some(i) = buses::mixer_param_index(l.spec, "bus") {
+                plan.send_ids.push(i as u16);
+            }
+        }
+    }
     let mut ex = Expander::new(ast, spec, key_range, diags, in_shot);
     ex.lane_specs = lanes.iter().map(|l| (l.spec, l.key_range)).collect();
     ex.track_lane = lane_map;
@@ -167,20 +103,15 @@ pub(super) fn expand_impl(
     unused_definition_warnings(&mut ex);
     let mut shot_songs = expand_shots(&mut ex, synths);
     let loop_tick = check_loop_point(&mut ex, &tracks);
-    if let Some(plan) = &ex.bus_plan {
-        // 層の隠れたトラックと使うバスを足しても、ミキサーが送れる数に収まるか
-        let mut layer_pairs: Vec<(u8, u8)> = ex
-            .layer_sels
+    check_bus_room(&mut ex, single);
+    if !single {
+        let ids: Vec<Option<u16>> = ex
+            .lane_specs
             .iter()
-            .filter(|s| s.def.is_some())
-            .map(|s| (s.track, s.slot))
+            .map(|l| buses::mixer_param_index(l.0, "bus").map(|i| i as u16))
             .collect();
-        layer_pairs.sort_unstable();
-        layer_pairs.dedup();
-        let tracks = song_track_names(ast).len() + layer_pairs.len();
-        let used = plan.used(&ex.events);
-        let span = ast.buses[0].span;
-        buses::check_room(plan, &used, tracks, ex.spec_of(0), span, &mut ex.diags);
+        let bus_id = |lane: u8| ids.get(usize::from(lane)).copied().flatten();
+        check_number_buses(&ex.events, &ex.track_lane, &bus_id, &mut ex.diags);
     }
     let mut diags = std::mem::take(&mut ex.diags);
     diags.sort_by_key(|d| (d.span.source, d.span.line, d.span.col));
@@ -191,6 +122,163 @@ pub(super) fn expand_impl(
     }
     let song = build_song(ex, lanes, &tracks, loop_tick, &mut shot_songs, &mut diags);
     (Some(song), diags)
+}
+
+/// 録音（`#sample`）の `on=トラック` が、どの音源も受け持たないトラックを指していないか（E0228）。
+/// 本文のときだけ呼ぶ。
+fn check_sample_tracks(ast: &Ast, lane_of: &[u8], diags: &mut Vec<Diagnostic>) {
+    for a in &ast.samples {
+        if let Some(t) = a.on {
+            if lane_of[usize::from(t)] == NO_SYNTH {
+                diags.push(Diagnostic::error(
+                    codes::BAD_DIRECTIVE_VALUE,
+                    a.span,
+                    msg!("E0228-sample-on", track = track_letter(t).to_string()),
+                ));
+            }
+        }
+    }
+}
+
+/// 録音（`#sample`）と取り込む表（`#wavetable`）を音源の設定に配る。録音は、`on=トラック` があれば
+/// そのトラックを受け持つ音源だけに、なければ全部に渡す（ショットの中身は別の音源で鳴らすので、
+/// `on=` によらず全部）。表は全部の音源に渡す。
+fn give_assets(ast: &Ast, lanes: &mut [Lane<'_>], lane_of: &[u8], in_shot: bool) {
+    for (i, l) in lanes.iter_mut().enumerate() {
+        l.config.samples = ast
+            .samples
+            .iter()
+            .filter(|a| {
+                in_shot
+                    || a.on
+                        .is_none_or(|t| usize::from(lane_of[usize::from(t)]) == i)
+            })
+            .cloned()
+            .collect();
+        l.config.wavetables = ast.wavetables.clone();
+    }
+}
+
+/// 録音と取り込む表の中身を、それを使う音源に調べてもらう（同じ音源を 2 つのレーンで使っても 1 回
+/// だけ）。表が使うメモリの合計が上限を超えたら、そこから先の表は誤り（E0605）。返すのは表が使う
+/// メモリの合計（`@wavetable` の表は展開しながらここへ足す）。本文のときだけ呼ぶ。
+fn check_assets(ast: &Ast, lanes: &[Lane<'_>], diags: &mut Vec<Diagnostic>) -> usize {
+    let mut wavetable_bytes = 0usize;
+    let mut checked: Vec<&str> = Vec::new();
+    for l in lanes {
+        if checked.contains(&l.spec.name) {
+            continue;
+        }
+        checked.push(l.spec.name);
+        if let Some(check) = l.spec.check_sample {
+            for a in &ast.samples {
+                if let Err(m) = check(&a.path, &a.data) {
+                    diags.push(Diagnostic::error(codes::BAD_SAMPLE, a.span, m));
+                }
+            }
+        }
+        if let Some(check) = l.spec.check_wavetable {
+            for a in &ast.wavetables {
+                match check(a) {
+                    Ok(bytes) if wavetable_bytes + bytes > crate::synth::WAVETABLE_MEMORY_LIMIT => {
+                        diags.push(Diagnostic::error(
+                            codes::BAD_WAVETABLE,
+                            a.span,
+                            msg!(
+                                "E0605-memory",
+                                path = a.label(),
+                                max = crate::synth::WAVETABLE_MEMORY_LIMIT >> 20
+                            ),
+                        ));
+                    }
+                    Ok(bytes) => wavetable_bytes += bytes,
+                    Err(m) => diags.push(Diagnostic::error(codes::BAD_WAVETABLE, a.span, m)),
+                }
+            }
+        }
+    }
+    wavetable_bytes
+}
+
+/// 音源が 1 つで範囲のない曲で、音源のチャンネルより後ろの名前のトラックを書いていないか（E0503。
+/// チャンネルは名前で決まるので、`B` までの音源に `C` は書けない）。範囲つきの曲は、範囲の大きさで
+/// 確かめる（`check_lanes`）。最初の 1 つだけ知らせる。
+fn check_track_names(ast: &Ast, spec: &SynthSpec, diags: &mut Vec<Diagnostic>) {
+    if let Some(t) = ast
+        .tracks
+        .iter()
+        .find(|t| track_channel(&t.name) as usize >= spec.max_tracks)
+    {
+        let last = track_letter(spec.max_tracks.clamp(1, 26) as u8 - 1).to_string();
+        diags.push(Diagnostic::error(
+            codes::TOO_MANY_TRACKS,
+            t.span,
+            msg!(
+                "E0503-name",
+                synth = spec.name,
+                max = spec.max_tracks,
+                last = last,
+                name = t.name.clone()
+            ),
+        ));
+    }
+}
+
+/// 歌詞（`#lyrics`）を、歌える音源（パラメータ `lyric` を持つ音源）のトラックにだけ書いたか（E0508）。
+/// 本文のときだけ呼ぶ。
+fn check_lyrics_synths(
+    ast: &Ast,
+    lanes: &[Lane<'_>],
+    lane_map: &[u8],
+    diags: &mut Vec<Diagnostic>,
+) {
+    for l in &ast.lyrics {
+        let lane = lane_map[usize::from(l.track)];
+        let sings = lanes
+            .get(usize::from(lane))
+            .is_some_and(|x| lyrics_param(x.spec).is_some());
+        if !sings {
+            let name = lanes.get(usize::from(lane)).map_or("-", |x| x.spec.name);
+            diags.push(Diagnostic::error(
+                codes::SYNTH_CANNOT_SING,
+                l.span,
+                msg!(
+                    "E0508-lyrics",
+                    track = track_letter(l.track).to_string(),
+                    synth = name
+                ),
+            ));
+        }
+    }
+}
+
+/// `#bus` を使う曲で、層の隠れたトラックと使うバスを足しても、ミキサーが送れる数に収まるか
+/// （`buses::check_room`）。バスのない曲では何もしない。
+fn check_bus_room(ex: &mut Expander<'_>, single: bool) {
+    let Some(plan) = &ex.bus_plan else {
+        return;
+    };
+    let mut layer_pairs: Vec<(u8, u8)> = ex
+        .layer_sels
+        .iter()
+        .filter(|s| s.def.is_some())
+        .map(|s| (s.track, s.slot))
+        .collect();
+    layer_pairs.sort_unstable();
+    layer_pairs.dedup();
+    let ast = ex.ast;
+    let tracks = song_track_names(ast).len() + layer_pairs.len();
+    let used = plan.used(&ex.events);
+    let span = ast.buses[0].span;
+    buses::check_room(
+        plan,
+        &used,
+        tracks,
+        ex.spec_of(0),
+        !single,
+        span,
+        &mut ex.diags,
+    );
 }
 
 impl<'a> Expander<'a> {
@@ -476,6 +564,10 @@ fn build_song(
         &mut loop_tick,
     );
     events.sort_by_key(|e| (e.tick, rank(&e.kind)));
+    if !ex.in_shot && !ast.lyrics.is_empty() {
+        let param_of = |t: u8| lyrics_param(spec_of(t)).map(|i| i as u16);
+        lyrics::apply(&mut events, &ast.lyrics, &param_of, length_ticks, diags);
+    }
     let before = before_ramps;
     let mut names = song_track_names(ast);
     apply_layers(
@@ -498,7 +590,8 @@ fn build_song(
             diags,
         );
     }
-    let track_synths = song_track_lanes(&names, &track_lane);
+    let ranged = lanes.len() > 1 || lanes[0].range.is_some();
+    let track_synths = song_track_lanes(&names, &track_lane, ranged);
     let multi = lanes.len() > 1;
     let all_tones = track_tones(&events, names.len(), &|t| spec_of(t).default_tone);
     let all_params = track_params(&events, names.len());
@@ -514,12 +607,7 @@ fn build_song(
         } else {
             &events
         };
-        unpitched_warnings(lane_spec, &config, mine, names.len(), diags);
-        duty_warnings(lane_spec, mine, diags);
-        wave_warnings(lane_spec, mine, diags);
-        fm_warnings(lane_spec, mine, diags);
-        empty_sample_slot_warnings(lane_spec, &config, mine, diags);
-        pcm_slot_warnings(lane_spec, &config, mine, diags);
+        synth_warnings(lane_spec, &config, mine, names.len(), diags);
         // 音源のチャンネルの順に並べ直す（音源が 1 つの曲では、トラックの番号のまま）
         let channels = lane_tracks(&track_synths, i);
         config.track_tones = channels.iter().map(|&t| all_tones[t].clone()).collect();
@@ -592,6 +680,7 @@ pub(super) fn expand_shot(
             range: None,
         }],
         macros: ast.macros.clone(),
+        expansions: ast.expansions.clone(),
         envelopes: ast.envelopes.clone(),
         vibratos: ast.vibratos.clone(),
         detunes: ast.detunes.clone(),
@@ -602,6 +691,8 @@ pub(super) fn expand_shot(
         wavetable_defs: ast.wavetable_defs.clone(),
         shots: Vec::new(),
         layers: Vec::new(),
+        // 歌詞は本体の曲のトラックのもの
+        lyrics: Vec::new(),
         tracks: vec![crate::compiler::ast::Track {
             name: "A".into(),
             nodes,
@@ -665,6 +756,8 @@ pub(super) struct ShotRefs {
     pub(super) waves: Vec<String>,
     pub(super) fms: Vec<String>,
     pub(super) wavetables: Vec<String>,
+    /// 中を見た引数つきマクロの呼び出し（`Ast::expansions` の添字）。
+    expansions: Vec<u32>,
 }
 
 impl ShotRefs {
@@ -676,6 +769,17 @@ impl ShotRefs {
                         self.macros.push(name.clone());
                         if let Some(m) = ast.macros.iter().find(|m| &m.name == name) {
                             self.collect(ast, &m.nodes);
+                        }
+                    }
+                }
+                Node::MacroCall { name, index, .. } => {
+                    if !self.macros.contains(name) {
+                        self.macros.push(name.clone());
+                    }
+                    if !self.expansions.contains(index) {
+                        self.expansions.push(*index);
+                        if let Some(e) = ast.expansions.get(*index as usize) {
+                            self.collect(ast, &e.nodes);
                         }
                     }
                 }
@@ -714,11 +818,7 @@ pub(super) fn resolve_synth<'a>(
     synths: &[&'a SynthSpec],
     diags: &mut Vec<Diagnostic>,
 ) -> (&'a SynthSpec, SynthConfig) {
-    let fallback: &'a SynthSpec = synths
-        .iter()
-        .copied()
-        .find(|c| c.name == synth::BASIC.name)
-        .unwrap_or(synths.first().copied().unwrap_or(&synth::BASIC));
+    let fallback: &'a SynthSpec = synth::default_of(synths).unwrap_or(synth::basic::FALLBACK);
     let Some(d) = d else {
         return (fallback, SynthConfig::defaults(fallback));
     };
@@ -864,4 +964,9 @@ fn localize_layer_links(
             *value = ch as u32 + 1;
         }
     }
+}
+
+/// 歌える音源のパラメータ `lyric` の番号（歌詞の音節を渡す口。ない音源は歌詞を受けない）。
+pub(super) fn lyrics_param(spec: &SynthSpec) -> Option<usize> {
+    spec.params.iter().position(|p| p.name == "lyric")
 }

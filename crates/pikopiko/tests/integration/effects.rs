@@ -103,6 +103,18 @@ fn errors_use_the_effect_codes() {
     assert_eq!(codes("@detune d = 0\nA c"), vec!["W0105"]);
 }
 
+/// 定義していない名前の誤りは、解除のある効果だけ `off` での解除を案内する（波形・FM の音色には解除がない）。
+#[test]
+fn undefined_message_mentions_off_only_where_it_exists() {
+    let message = |src: &str| {
+        let (_, d) = compile_with_diagnostics(src);
+        d.iter().find(|d| d.code == "E0409").unwrap().message()
+    };
+    assert!(message("A @vib nope c").contains("@vib off"));
+    assert!(!message("A @wave nope c").contains("off"));
+    assert!(!message("A @fm nope c").contains("off"));
+}
+
 #[test]
 fn undefined_name_gets_a_suggestion() {
     let (_, d) = compile_with_diagnostics("@vib wobble = 0 50 20\nA @vib wobbl c");

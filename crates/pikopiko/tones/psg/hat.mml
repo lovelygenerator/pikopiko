@@ -1,0 +1,7 @@
+; SN76489 の音色集：ハイハット（#include "@psg/hat"）。トラック D のノイズ。ノイズの種類と速さも決める
+@env psg_hat = 12 8 5 3 1 0
+$psg_hat = @0 %noise_mode=1 %noise_rate=0 @env psg_hat @vib off @arp off @detune off
+@env psg_open_hat = 12 10 9 8 7:2 6:2 5:3 4:3 3:4 2:4 1:5 0
+$psg_open_hat = @0 %noise_mode=1 %noise_rate=0 @env psg_open_hat @vib off @arp off @detune off
+@env psg_tick_hat = 13 3 0
+$psg_tick_hat = @0 %noise_mode=0 %noise_rate=0 @env psg_tick_hat @vib off @arp off @detune off

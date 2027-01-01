@@ -172,6 +172,30 @@ pub fn load_all(
     load_dirs(&resolve_dirs(args, env))
 }
 
+/// Loads the tone libraries from `--tones` and `PIKOPIKO_TONES`, with a localized error.
+///
+/// `--tones` の指定 `args` と環境変数 `PIKOPIKO_TONES` の音色集を [`load_all`] で読む。読めなければ、
+/// `prefix`（`cli-err-tones-` など）に誤りのキーを続けた表示の言語の文。3 つの実行ファイルが、
+/// 環境変数の読み方と文の作り方を同じにするための口。
+pub fn load_from_env(
+    args: &[String],
+    texts: &crate::text::Texts,
+    prefix: &str,
+) -> Result<Vec<UserLibrary>, String> {
+    let env = std::env::var_os("PIKOPIKO_TONES");
+    load_all(args, env.as_deref()).map_err(|e| {
+        let (key, vals) = e.parts(|io| texts.io_error(io));
+        texts.tr_parts(prefix, key, &vals)
+    })
+}
+
+/// Libraries whose name clashes with a built-in tone library (the built-in one wins).
+///
+/// 組み込みの音色集と名前が重なる音色集。組み込みが優先されて読めないので、使う側が知らせる。
+pub fn clashing(libs: &[UserLibrary]) -> impl Iterator<Item = &UserLibrary> {
+    libs.iter().filter(|l| l.clashes(pikopiko::synth::all()))
+}
+
 /// 音色集のフォルダーの「変わったか」を見分けるしるし：`pikopiko-tones.toml` と `*.mml` の
 /// （パス、更新時刻、大きさ）を、パスの順に並べたもの。中身は読まず、`stat` だけで作る。
 /// 読めないファイル・フォルダーは、その旨のしるし（`None`）になる（消えた・できたも変化として見える）。

@@ -73,6 +73,18 @@ pub(super) struct ParamsKey {
     chord_n: usize,
 }
 
+impl ParamsKey {
+    /// 世代 `gen`・サンプルレートのまま、エフェクトの量への揺れ（EQ の周波数・歪み・グラニュラー）がない入力か。
+    /// テンポと音の高さは見ない（かかっているエフェクトの中身を決めるだけで、かけるかどうかは変えない）。
+    pub(super) fn is_steady(&self, gen: u32, sample_rate: f32) -> bool {
+        let [eq, drive, _bpm, _note, grain @ ..] = self.mods;
+        self.gen == gen
+            && self.sample_rate == sample_rate.to_bits()
+            && [eq, drive] == [0; 2]
+            && grain == [0; 3]
+    }
+}
+
 impl<'a> Params<'a> {
     /// パラメータの値だけ（揺れなし）。
     pub(crate) const fn new(values: &'a [u32]) -> Self {

@@ -8,7 +8,10 @@
 //! - 大きさは減衰量（10 ビット、0 = 最大、1023 = 無音）で持つ。1 単位は約 0.094dB（1/64 オクターブ）。
 //!   TL は 1 単位 0.75dB（減衰量 8 単位）。
 //! - エンベロープはアタック・ディケイ・サステイン・リリースの 4 段で、レート（0〜63）の表で進む
-//!   （FM 音源の一般的な形。SSG-EG は持たない）。
+//!   （FM 音源の一般的な形）。
+//! - SSG-EG（[`Operator::ssg`]、0〜15。8 以上で効く）は FM 音源の一般的な 8 つの形：減衰量が
+//!   [`SSG_EDGE`]（約 48dB）に届くたびに、アタックからやり直す（くり返し）・上下を返す（往復）・
+//!   止める（保持）。値の下の 3 ビットは「保持・往復・逆向きで始める」。効かせない（0〜7）ときは今までと同じ動き。
 
 use super::tables::{EG_STEPS, EXP, LOG_SIN};
 
@@ -17,6 +20,12 @@ pub(super) const FIELDS: usize = crate::PATCH_OP_FIELDS.len();
 
 /// 減衰量の最大（無音）。
 pub(super) const ATT_MAX: u16 = 1023;
+
+/// SSG-EG がくり返す境目の減衰量（約 48dB）。FM 音源の一般的な値。
+pub(super) const SSG_EDGE: u16 = 512;
+
+/// SSG-EG を効かせるビット（[`Operator::ssg`] の 8）。
+const SSG_ON: u8 = 8;
 
 /// オペレーターの出力の最大の大きさ（符号つき 14 ビットに収まる）。
 pub(super) const OUT_MAX: i32 = 8191;
@@ -114,6 +123,13 @@ pub(super) struct Operator {
     pub(super) vol_tl: u8,
     /// LFO の音量の揺れで足す減衰量（エンベロープの単位。AM が 1 のときだけ 0 以外）。
     pub(super) am_att: u8,
+    /// SSG-EG の形（0〜15。8 以上で効く。下の 3 ビットは 4 = 逆向きで始める・2 = 往復・1 = 保持）。
+    /// 音色ではなくチャンネルの値（`%ssg1`〜`%ssg4`）で決める。
+    pub(super) ssg: u8,
+    /// SSG-EG の向きを返しているか（往復の形で、境目に届くたびに入れ替わる）。
+    ssg_flip: bool,
+    /// SSG-EG の保持の形で止まっているか（離すまでエンベロープを進めない）。
+    ssg_held: bool,
 }
 
 impl Operator {
@@ -126,6 +142,9 @@ impl Operator {
         keycode: 0,
         vol_tl: 0,
         am_att: 0,
+        ssg: 0,
+        ssg_flip: false,
+        ssg_held: false,
     };
 
     /// 鳴らし始める：アタックへ。アタックのレートが 62 以上で、鳴り終わっていればすぐ最大の大きさ。
@@ -138,6 +157,8 @@ impl Operator {
         if silent {
             self.phase = 0;
         }
+        self.ssg_flip = false;
+        self.ssg_held = false;
         self.stage = Stage::Attack;
         // 最速のアタックは、止まった状態からはすぐ最大にする。鳴っている途中からは、大きさが飛ぶと
         // プチノイズになるので、最速の段（1 拍で残りの半分）で近づける（約 0.5ms）
@@ -148,9 +169,73 @@ impl Operator {
     }
 
     /// 離す：リリースへ（鳴っていなければ何もしない）。
+    ///
+    /// SSG-EG で向きを返して聞かせている（[`Self::ssg_inverted`]）ときは、聞こえている大きさから
+    /// リリースを始める（大きさが飛ばないように）。
     pub(super) fn key_off(&mut self) {
         if self.stage != Stage::Off {
+            if self.ssg_inverted() {
+                self.att = SSG_EDGE - self.att.min(SSG_EDGE);
+            }
+            self.ssg_held = false;
             self.stage = Stage::Release;
+        }
+    }
+
+    /// SSG-EG の形を変える。効かせない値にしたら、返した向きと保持をやめる。
+    pub(super) fn set_ssg(&mut self, ssg: u8) {
+        self.ssg = ssg.min(15);
+        if self.ssg & SSG_ON == 0 {
+            self.ssg_flip = false;
+            self.ssg_held = false;
+        }
+    }
+
+    /// SSG-EG が効いているか。
+    fn ssg_on(&self) -> bool {
+        self.ssg & SSG_ON != 0
+    }
+
+    /// SSG-EG で、エンベロープの向きを返して聞かせているか（逆向きで始める形と往復の向きの組み合わせ）。
+    /// リリースの間は返さない。
+    fn ssg_inverted(&self) -> bool {
+        self.ssg_on()
+            && matches!(self.stage, Stage::Attack | Stage::Decay | Stage::Sustain)
+            && (self.ssg_flip ^ (self.ssg & 4 != 0))
+    }
+
+    /// 聞かせる減衰量：SSG-EG で向きを返しているときは、境目（[`SSG_EDGE`]）から折り返した値。
+    fn heard_att(&self) -> u16 {
+        if self.ssg_inverted() {
+            SSG_EDGE - self.att.min(SSG_EDGE)
+        } else {
+            self.att
+        }
+    }
+
+    /// SSG-EG：減衰量が境目に届いたときの動き（ディケイ・サステインの間だけ呼ぶ）。
+    ///
+    /// 保持の形は、そこで止める（聞かせる大きさが「大きいまま」なら境目、「小さいまま」なら無音）。
+    /// そうでなければアタックからやり直し、往復の形なら向きを返す（のこぎり波・三角波の形の大きさになる）。
+    fn ssg_edge(&mut self) {
+        if self.ssg & 2 != 0 {
+            self.ssg_flip = !self.ssg_flip;
+        }
+        if self.ssg & 1 != 0 {
+            self.ssg_held = true;
+            if self.ssg_flip ^ (self.ssg & 4 != 0) {
+                // 向きを返して境目に止める：聞かせる大きさは最大
+                self.att = SSG_EDGE;
+            } else {
+                // 小さいまま止める：一般的な「鳴り終わって止まる」形にするため無音にする
+                self.att = ATT_MAX;
+            }
+            return;
+        }
+        self.stage = Stage::Attack;
+        if self.rate(self.p.ar) >= 62 {
+            self.att = 0;
+            self.stage = Stage::Decay;
         }
     }
 
@@ -182,7 +267,7 @@ impl Operator {
             Stage::Release => self.rate(self.p.rr * 2 + 1),
             Stage::Off => return,
         };
-        if rate == 0 {
+        if self.ssg_held || rate == 0 {
             return;
         }
         let (row, shift) = if rate < 48 {
@@ -195,7 +280,12 @@ impl Operator {
         if counter & ((1 << shift) - 1) != 0 {
             return;
         }
-        let step = u16::from(EG_STEPS[row][((counter >> shift) & 7) as usize]);
+        let mut step = u16::from(EG_STEPS[row][((counter >> shift) & 7) as usize]);
+        // SSG-EG が効いているときは、境目より上（大きい側）で 4 倍の速さで下がる（FM 音源の一般的な動き。
+        // くり返しが音の速さの揺れとして聞こえる）
+        if self.ssg_on() && self.stage != Stage::Attack && self.att < SSG_EDGE {
+            step *= 4;
+        }
         match self.stage {
             Stage::Attack => {
                 // 減衰量が 0 に近いほどゆっくり近づく（指数の形）
@@ -211,8 +301,16 @@ impl Operator {
                 if self.att >= self.sustain_level() {
                     self.stage = Stage::Sustain;
                 }
+                if self.ssg_on() && self.att >= SSG_EDGE {
+                    self.ssg_edge();
+                }
             }
-            Stage::Sustain => self.att = (self.att + step).min(ATT_MAX),
+            Stage::Sustain => {
+                self.att = (self.att + step).min(ATT_MAX);
+                if self.ssg_on() && self.att >= SSG_EDGE {
+                    self.ssg_edge();
+                }
+            }
             Stage::Release => {
                 self.att = (self.att + step).min(ATT_MAX);
                 if self.att >= ATT_MAX {
@@ -231,7 +329,7 @@ impl Operator {
         if self.stage == Stage::Off {
             return 0;
         }
-        let total = u32::from(self.att)
+        let total = u32::from(self.heard_att())
             + (u32::from(self.p.tl) << 3)
             + (u32::from(self.vol_tl) << 3)
             + u32::from(self.am_att);

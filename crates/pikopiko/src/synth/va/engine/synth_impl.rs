@@ -73,7 +73,7 @@ impl Synth for VaSynth {
         if let Some(c) = self.channels.get_mut(ch) {
             if c.tone != tone && (c.stage != Stage::Idle || c.poly.active) {
                 // 鳴っている途中で音色を変えると波形が途切れる
-                c.declick_pending = true;
+                c.joint.splice = Splice::FromZero;
             }
             if c.tone != tone {
                 c.sample = None;
@@ -231,6 +231,14 @@ impl Synth for VaSynth {
         self.mixer.outs()
     }
 
+    fn route_bus(&mut self, track: usize, slot: Option<u8>) -> bool {
+        self.mixer.route_bus(track, slot)
+    }
+
+    fn bus_sends(&self) -> &[[f32; 2]] {
+        self.mixer.bus_sends()
+    }
+
     fn latency_frames(&self) -> u32 {
         self.mixer.latency_frames()
     }
@@ -239,11 +247,7 @@ impl Synth for VaSynth {
         self.frames = self.frames.wrapping_add(1);
         let sr = self.sample_rate;
         let bpm = self.bpm;
-        let smoothing = Smoothing {
-            declick: dsp::coef(DECLICK_SECS, sr),
-            lfo: dsp::coef(LFO_SLEW_SECS, sr),
-            expr: dsp::coef(EXPR_SLEW_SECS, sr),
-        };
+        let smoothing = self.smoothing();
         let has_layers = self.has_layers;
         if has_layers {
             // 層のトラックを先に鳴らして、親の層の入力に足す（`layer.rs`）
@@ -261,15 +265,7 @@ impl Synth for VaSynth {
                 }
             }
             slot.skip = false;
-            c.advance_pitch();
-            let [mut l, mut r] = Self::voice(c, sr, bpm, &smoothing);
-            // 表情（`expr`）の音量。エフェクトの前に掛ける（弱く弾けば `tdrive` の歪みも浅くなる）。
-            // 既定（100）では係数が 1 のままなので掛けない（音を 1 サンプルも変えない）
-            Self::expr_step(c, &smoothing);
-            if c.expr_gain != 1.0 {
-                l *= c.expr_gain;
-                r *= c.expr_gain;
-            }
+            let [mut l, mut r] = Self::track_frame(c, sr, bpm, &smoothing);
             if has_layers {
                 // 層の音は表情を掛けた後に足す（層ごとに表情を掛けてある）
                 let [a, b] = self.layer_in[i];
@@ -288,65 +284,200 @@ impl Synth for VaSynth {
                     return None;
                 }
                 let c = &channels[i];
-                let mut fp = Params::new(&c.params);
-                if c.mods.has(LFO_EQ_FREQ) {
-                    // ワウ：LFO で EQ の 1 バンド目の周波数を揺らす（`cutoff` と同じ ±64）
-                    fp = fp.with_eq_freq_mod(c.mods.sum[LFO_EQ_FREQ] * 64.0);
-                }
-                if c.mods.has(LFO_DRIVE) {
-                    // 歪みの量を LFO・スロットで動かす（深さ 100 で ±50）
-                    fp = fp.with_drive_mod(c.mods.sum[LFO_DRIVE] * 50.0);
-                }
-                if c.mods.has(LFO_GR_POS) || c.mods.has(LFO_GR_SIZE) || c.mods.has(LFO_GRAIN) {
-                    // グラニュラーの読む位置・粒の長さ・かかり具合を LFO・スロットで動かす
-                    fp = fp.with_grain_mod([
-                        c.mods.sum[LFO_GR_POS] * 50.0,
-                        c.mods.sum[LFO_GR_SIZE],
-                        c.mods.sum[LFO_GRAIN] * 50.0,
-                    ]);
-                }
-                if c.raw(param::GRAIN) > 0 || c.raw(param::HARM) > 0 || c.raw(param::STUT) > 0 {
-                    // グラニュラーは拍（`gr_sync`）と鳴らしている音の高さ（`gr_track`）を読む
-                    fp = fp.with_grain_ctx(bpm, c.freq);
-                    let src = c.raw(param::GR_SRC) as usize;
-                    if src > 0 {
-                        // 録音から粒を読む（`#sample` のスロット番号 + 1。空なら粒は鳴らない）
-                        fp = fp.with_grain_src(
-                            samples
-                                .get(src - 1)
-                                .and_then(|s| s.as_ref())
-                                .map(DrumSample::grain_source),
-                        );
-                    }
-                    if c.raw(param::GR_VOICES) > 0 {
-                        let (hz, n) = grain_voices(c);
-                        fp = fp.with_chord_hz(hz, n);
-                    }
-                }
-                let modv = |id: usize| if c.mods.has(id) { c.mods.sum[id] } else { 0.0 };
-                // 共鳴に応える弦は、ダンパーが上がっている弦（ペダルを踏んでいれば全部、そうでなければ鍵を押さえている弦）
-                let reso_free = if c.raw(param::RESO) == 0 {
-                    0
-                } else if c.poly.pedal {
-                    send::ALL_FREE
-                } else {
-                    c.held_strings()
-                };
-                Some(Strip {
-                    input: slot.input,
-                    params: &c.params,
-                    fx: Some(fp),
-                    pan_mod: modv(LFO_PAN),
-                    rev_mod: modv(LFO_REV),
-                    dly_mod: modv(LFO_DLY),
-                    onset: slot.onset,
-                    reso_free,
-                })
+                let sway = Sway::of(c);
+                Some(strip_for(c, slot, &sway, bpm, samples, || grain_voices(c)))
             },
             &self.synth_params,
             audible,
             bpm,
         )
+    }
+
+    fn next_block(&mut self, audible: u32, out: &mut [[f32; 2]]) {
+        self.render_block(audible, None, out);
+    }
+
+    fn next_block_with(&mut self, audible: u32, input: &[[f32; 2]], out: &mut [[f32; 2]]) {
+        self.render_block(audible, Some(input), out);
+    }
+}
+
+impl VaSynth {
+    /// 1 フレームぶんの、なめらかにつなぐ係数（`next` と `render_block` が同じ値を使う）。
+    pub(super) fn smoothing(&self) -> Smoothing {
+        let sr = self.sample_rate;
+        Smoothing {
+            declick: dsp::coef(DECLICK_SECS, sr),
+            lfo: dsp::coef(LFO_SLEW_SECS, sr),
+            expr: dsp::coef(EXPR_SLEW_SECS, sr),
+        }
+    }
+
+    /// 1 トラックの 1 フレームの音：音程を進め、声を作り、表情（`expr`）の音量を掛ける（層の音を足す前）。
+    /// 表情はエフェクトの前に掛ける（弱く弾けば `tdrive` の歪みも浅くなる）。既定（100）では係数が 1 のままなので
+    /// 掛けない（音を 1 サンプルも変えない）。
+    #[inline(always)]
+    pub(super) fn track_frame(c: &mut Channel, sr: f32, bpm: f32, k: &Smoothing) -> [f32; 2] {
+        c.advance_pitch();
+        let [mut l, mut r] = Self::voice(c, sr, bpm, k);
+        Self::expr_step(c, k);
+        if c.expr_gain != 1.0 {
+            l *= c.expr_gain;
+            r *= c.expr_gain;
+        }
+        [l, r]
+    }
+}
+
+/// トラックのミキサーへ渡す、LFO・スロットの揺れの行き先（[`Sway`] の並び）。
+const SWAY_DESTS: [usize; 8] = [
+    LFO_EQ_FREQ,
+    LFO_DRIVE,
+    LFO_GR_POS,
+    LFO_GR_SIZE,
+    LFO_GRAIN,
+    LFO_PAN,
+    LFO_REV,
+    LFO_DLY,
+];
+
+/// トラックのミキサーがフレームごとに読む、トラックの動く値：LFO・スロットの揺れ（ミキサーの行き先の分）、
+/// 鳴らしている音の高さ（グラニュラー）、共鳴に応える弦。
+///
+/// 何のためにあるか：[`VaSynth::render_block`] はトラックごとに何フレームかまとめて音を作ってからミキサーに
+/// 渡すので、ミキサーが読むときにはトラックの状態がブロックの終わりまで進んでいる。フレームごとの値をここに
+/// 写しておけば、1 フレームずつ作る `next` と同じ値をミキサーに渡せる。`next` も同じ形を通す（同じ式で同じ値）。
+#[derive(Clone, Copy, Default)]
+pub(super) struct Sway {
+    /// 揺れがあるか（ビット k が `SWAY_DESTS[k]`）。
+    on: u8,
+    /// 揺れの値（`SWAY_DESTS` の並び。`Mods::sum` をそのまま写す）。
+    sum: [f32; 8],
+    /// 鳴らしている音の高さ（Hz、`Channel::freq`）。
+    freq: f32,
+    /// 共鳴に応える弦（`reso` が 0 なら 0）。
+    reso_free: u128,
+}
+
+impl Sway {
+    /// トラック `c` の今の値を写す。
+    #[inline(always)]
+    pub(super) fn of(c: &Channel) -> Sway {
+        let mut s = Sway {
+            freq: c.freq,
+            ..Sway::default()
+        };
+        for (k, &d) in SWAY_DESTS.iter().enumerate() {
+            if c.mods.has(d) {
+                s.on |= 1 << k;
+            }
+            s.sum[k] = c.mods.sum[d];
+        }
+        // 共鳴に応える弦は、ダンパーが上がっている弦（ペダルを踏んでいれば全部、そうでなければ鍵を押さえている弦）
+        s.reso_free = if c.raw(param::RESO) == 0 {
+            0
+        } else if c.poly.pedal {
+            send::ALL_FREE
+        } else {
+            c.held_strings()
+        };
+        s
+    }
+
+    /// どの行き先にも揺れがないか。
+    #[inline(always)]
+    pub(super) fn is_still(&self) -> bool {
+        self.on == 0
+    }
+
+    /// 行き先 `dest`（`SWAY_DESTS` の 1 つ）に揺れがあるか。
+    #[inline(always)]
+    fn has(&self, dest: usize) -> bool {
+        SWAY_DESTS
+            .iter()
+            .position(|&d| d == dest)
+            .is_some_and(|k| self.on & (1 << k) != 0)
+    }
+
+    /// 行き先 `dest` の揺れの値（`Mods::sum` のまま。揺れがあるかは見ない）。
+    #[inline(always)]
+    fn sum(&self, dest: usize) -> f32 {
+        SWAY_DESTS
+            .iter()
+            .position(|&d| d == dest)
+            .map_or(0.0, |k| self.sum[k])
+    }
+
+    /// 行き先 `dest` の揺れ（揺れがなければ 0）。
+    #[inline(always)]
+    fn get(&self, dest: usize) -> f32 {
+        if self.has(dest) {
+            self.sum(dest)
+        } else {
+            0.0
+        }
+    }
+}
+
+/// トラック `c` をミキサーへ渡す形にする。`slot` は音源の作った音、`sway` はそのフレームの動く値。
+/// `voices` は鳴っている音の高さ（`gr_voices` を使うときだけ呼ぶ）。
+#[inline(always)]
+pub(super) fn strip_for<'a>(
+    c: &'a Channel,
+    slot: StripIn,
+    sway: &Sway,
+    bpm: f32,
+    samples: &'a [Option<DrumSample>; SAMPLE_SLOTS],
+    voices: impl FnOnce() -> ([f32; 8], usize),
+) -> Strip<'a> {
+    let mut fp = Params::new(&c.params);
+    if sway.has(LFO_EQ_FREQ) {
+        // ワウ：LFO で EQ の 1 バンド目の周波数を揺らす（`cutoff` と同じ ±64）
+        fp = fp.with_eq_freq_mod(sway.sum(LFO_EQ_FREQ) * 64.0);
+    }
+    if sway.has(LFO_DRIVE) {
+        // 歪みの量を LFO・スロットで動かす（深さ 100 で ±50）
+        fp = fp.with_drive_mod(sway.sum(LFO_DRIVE) * 50.0);
+    }
+    if sway.has(LFO_GR_POS) || sway.has(LFO_GR_SIZE) || sway.has(LFO_GRAIN) {
+        // グラニュラーの読む位置・粒の長さ・かかり具合を LFO・スロットで動かす
+        fp = fp.with_grain_mod([
+            sway.sum(LFO_GR_POS) * 50.0,
+            sway.sum(LFO_GR_SIZE),
+            sway.sum(LFO_GRAIN) * 50.0,
+        ]);
+    }
+    if c.raw(param::GRAIN) > 0
+        || c.raw(param::HARM) > 0
+        || c.raw(param::STUT) > 0
+        || c.raw(param::COMB) > 0
+    {
+        // グラニュラーは拍（`gr_sync`）と鳴らしている音の高さ（`gr_track`）、コムは音の高さ（`comb_track`）を読む
+        fp = fp.with_grain_ctx(bpm, sway.freq);
+        let src = c.raw(param::GR_SRC) as usize;
+        if src > 0 {
+            // 録音から粒を読む（`#sample` のスロット番号 + 1。空なら粒は鳴らない）
+            fp = fp.with_grain_src(
+                samples
+                    .get(src - 1)
+                    .and_then(|s| s.as_ref())
+                    .map(DrumSample::grain_source),
+            );
+        }
+        if c.raw(param::GR_VOICES) > 0 {
+            let (hz, n) = voices();
+            fp = fp.with_chord_hz(hz, n);
+        }
+    }
+    Strip {
+        input: slot.input,
+        params: &c.params,
+        fx: Some(fp),
+        pan_mod: sway.get(LFO_PAN),
+        rev_mod: sway.get(LFO_REV),
+        dly_mod: sway.get(LFO_DLY),
+        onset: slot.onset,
+        reso_free: sway.reso_free,
     }
 }
 

@@ -1,4 +1,6 @@
-//! cpal でオーディオデバイスを開き、[`Mixer`](crate::mixer::Mixer) の出力を流す。
+//! Audio output (`output` feature): opens a device with cpal and plays the game mixer.
+//!
+//! cpal でオーディオデバイスを開き、[`Mixer`] の出力を流す。
 //!
 //! 既定の出力デバイスが変わったら（ヘッドホンの抜き差し、OS の設定での出力先の切り替えなど）、
 //! または開いているデバイスが使えなくなったら、新しい既定のデバイスで開き直し、同じミキサーで鳴らし続ける。
@@ -43,6 +45,8 @@ use crate::mixer::{mixer, Mixer, MixerHandle};
 pub enum OutputError {
     /// 出力デバイスが見つからない。
     NoDevice,
+    /// 名前か識別子で指定した出力デバイスが見つからない（[`Output::open_device`]）。
+    DeviceNotFound(String),
     /// デバイスがこの形式のサンプルに対応していない。
     UnsupportedFormat(SampleFormat),
     /// cpal からのエラー。
@@ -53,6 +57,7 @@ impl crate::text::Localized for OutputError {
     fn text_key(&self) -> &'static str {
         match self {
             OutputError::NoDevice => "err-output-no-device",
+            OutputError::DeviceNotFound(_) => "err-output-device-not-found",
             OutputError::UnsupportedFormat(_) => "err-output-format",
             OutputError::Backend(e) => backend_key(e.kind()),
         }
@@ -68,6 +73,7 @@ impl crate::text::Localized for OutputError {
             }
             OutputError::Backend(_) => {}
             OutputError::NoDevice => {}
+            OutputError::DeviceNotFound(name) => f("name", Str(name)),
         }
     }
 
@@ -108,7 +114,8 @@ impl From<cpal::Error> for OutputError {
 }
 
 /// デバイスを開くときの設定。既定（`Default`）はデバイスの既定の設定で、既定のデバイスの変化に追従する。
-/// 作るときは `..Default::default()` で残りを埋める（フィールドは増えることがある）。
+/// フィールドは増えることがあるので（`#[non_exhaustive]`）、外のクレートからは構造体の式では作れない。
+/// `OutputOptions::default().with_buffer_frames(Some(256))` のように、既定から `with_…` で変えて作る。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct OutputOptions {
@@ -120,11 +127,15 @@ pub struct OutputOptions {
     /// 既定の出力デバイスが変わったら、新しいデバイスで開き直すか（既定は `true`）。`false` でも、
     /// 開いているデバイスが使えなくなったときは既定のデバイスで開き直す。
     pub follow_default_device: bool,
+    /// ミキサーのサンプルレート（Hz）。`None` は最初に開くデバイスの既定のレート。デバイスがこのレートで
+    /// 開けないときは、コールバックの中で補間してデバイスのレートに合わせる。
+    pub sample_rate: Option<u32>,
 }
 
 pikopiko_runtime::with_setters!(impl OutputOptions {
     with_buffer_frames => buffer_frames: Option<u32>,
     with_follow_default_device => follow_default_device: bool,
+    with_sample_rate => sample_rate: Option<u32>,
 });
 
 impl Default for OutputOptions {
@@ -132,6 +143,7 @@ impl Default for OutputOptions {
         OutputOptions {
             buffer_frames: None,
             follow_default_device: true,
+            sample_rate: None,
         }
     }
 }
@@ -141,6 +153,7 @@ impl OutputOptions {
     pub const LOW_LATENCY: OutputOptions = OutputOptions {
         buffer_frames: Some(256),
         follow_default_device: true,
+        sample_rate: None,
     };
 }
 
@@ -154,6 +167,45 @@ pub fn buffer_size(requested: Option<u32>, supported: &SupportedBufferSize) -> B
         }
         (Some(n), SupportedBufferSize::Unknown) => BufferSize::Fixed(n),
     }
+}
+
+/// 出力デバイスの情報（[`devices`]）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DeviceInfo {
+    /// 表示の名前（[`Output::open_device`] に渡せる）。
+    pub name: String,
+    /// OS のデバイスの識別子（名前が重なるときに [`Output::open_device`] に渡す）。得られなければ `None`。
+    pub id: Option<String>,
+    /// いまの既定の出力デバイスか。
+    pub is_default: bool,
+    /// 既定のサンプルレート（Hz）とチャンネル数。問い合わせられなければ `None`。
+    pub default_sample_rate: Option<u32>,
+    pub channels: Option<u16>,
+}
+
+/// Lists the audio output devices.
+///
+/// 出力デバイスの一覧（OS の並び順）。デバイスを開かずに問い合わせるだけ。
+pub fn devices() -> Result<Vec<DeviceInfo>, OutputError> {
+    let host = cpal::default_host();
+    let default_id = host
+        .default_output_device()
+        .and_then(|d| d.id().ok())
+        .map(|i| i.to_string());
+    let mut out = Vec::new();
+    for d in host.output_devices()? {
+        let id = d.id().ok().map(|i| i.to_string());
+        let config = d.default_output_config().ok();
+        out.push(DeviceInfo {
+            name: d.to_string(),
+            is_default: id.is_some() && id == default_id,
+            id,
+            default_sample_rate: config.as_ref().map(|c| c.sample_rate()),
+            channels: config.as_ref().map(|c| c.channels()),
+        });
+    }
+    Ok(out)
 }
 
 /// 見張りのスレッドと共有する値。
@@ -179,6 +231,8 @@ const RETRY_MAX: Duration = Duration::from_secs(1);
 /// 開いた直後に、出力の遅れの知らせを使わないコールバックの回数（切り替えの直後は時刻が落ち着かないため）。
 const LATENCY_SETTLE_CALLBACKS: u32 = 8;
 
+/// An open audio output device. It derefs to [`MixerHandle`], stops the sound when dropped, and reopens when the default output device changes.
+///
 /// 開いた出力デバイス。[`MixerHandle`] のメソッドがそのまま使える（`Deref`）。
 /// 落とすと（drop）音が止まる。既定の出力デバイスが変わると開き直して鳴らし続ける（[`OutputOptions`]）。
 pub struct Output {
@@ -204,6 +258,20 @@ impl Output {
     /// # }
     /// ```
     pub fn open(opts: &OutputOptions) -> Result<Output, OutputError> {
+        Output::open_with(None, opts)
+    }
+
+    /// Opens the output device with this name or id (see [`devices`]).
+    ///
+    /// 名前か識別子（[`devices`] の `name`・`id`）で選んだ出力デバイスを開く。識別子が同じもの、なければ名前が
+    /// 同じもの（大文字と小文字は区別しない）を開く。見つからなければ [`OutputError::DeviceNotFound`]。
+    /// 既定のデバイスが変わっても付いていかない（`follow_default_device` は見ない）。使えなくなったら、
+    /// 同じデバイスが戻るまで開き直しをやり直す。
+    pub fn open_device(device: &str, opts: &OutputOptions) -> Result<Output, OutputError> {
+        Output::open_with(Some(device.to_string()), opts)
+    }
+
+    fn open_with(device: Option<String>, opts: &OutputOptions) -> Result<Output, OutputError> {
         let shared = Arc::new(Shared {
             stop: AtomicBool::new(false),
             lost: AtomicBool::new(false),
@@ -218,7 +286,7 @@ impl Output {
         let s = shared.clone();
         let thread = std::thread::Builder::new()
             .name("pikopiko-output".into())
-            .spawn(move || watch(opts, s, tx))
+            .spawn(move || watch(opts, device.as_deref(), s, tx))
             .map_err(|_| OutputError::NoDevice)?;
         match rx.recv() {
             Ok(Ok(handle)) => Ok(Output {
@@ -386,7 +454,7 @@ type OpenFailure = (OutputError, Option<Box<Mixer>>);
 /// あった。実際の機器として開く方式は、昔から使われている開き方で、切り替えの見張りは見張りのスレッドが
 /// 行う（[`default_changed`]）。
 #[cfg(target_os = "windows")]
-fn pick_device(host: &cpal::Host) -> Option<cpal::Device> {
+fn pick_default(host: &cpal::Host) -> Option<cpal::Device> {
     let default = host.default_output_device()?;
     let id = default.id().ok();
     if let (Some(id), Ok(mut devices)) = (id, host.output_devices()) {
@@ -399,21 +467,43 @@ fn pick_device(host: &cpal::Host) -> Option<cpal::Device> {
 
 /// 開くデバイスを選ぶ（既定のデバイス）。
 #[cfg(not(target_os = "windows"))]
-fn pick_device(host: &cpal::Host) -> Option<cpal::Device> {
+fn pick_default(host: &cpal::Host) -> Option<cpal::Device> {
     host.default_output_device()
+}
+
+/// 開くデバイスを選ぶ。`device` があれば、識別子が同じもの、なければ名前が同じもの（大文字と小文字は区別しない）。
+fn pick_device(host: &cpal::Host, device: Option<&str>) -> Result<cpal::Device, OutputError> {
+    let Some(want) = device else {
+        return pick_default(host).ok_or(OutputError::NoDevice);
+    };
+    let not_found = || OutputError::DeviceNotFound(want.to_string());
+    let all: Vec<cpal::Device> = host.output_devices().map_err(|_| not_found())?.collect();
+    let by_id = all
+        .iter()
+        .position(|d| d.id().ok().is_some_and(|i| i.to_string() == want));
+    let by_name = || {
+        all.iter()
+            .position(|d| d.to_string().eq_ignore_ascii_case(want))
+    };
+    by_id
+        .or_else(by_name)
+        .map(|i| all.into_iter().nth(i).expect("位置は一覧の中"))
+        .ok_or_else(not_found)
 }
 
 /// 既定のデバイスでストリームを開き、ミキサーを渡して鳴らし始める。開けたら世代を返す。
 /// 包みに入れたあとで失敗したときのミキサーは `back` の相手（見張りのスレッドの受け口）に戻る。
 fn open_generation(
     host: &cpal::Host,
+    device: Option<&str>,
     mixer: Box<Mixer>,
     back: rtrb::Producer<Box<Mixer>>,
     opts: OutputOptions,
     shared: &Arc<Shared>,
 ) -> Result<Generation, OpenFailure> {
-    let Some(device) = pick_device(host) else {
-        return Err((OutputError::NoDevice, Some(mixer)));
+    let device = match pick_device(host, device) {
+        Ok(d) => d,
+        Err(e) => return Err((e, Some(mixer))),
     };
     let (stream, rate) = start(&device, &opts, shared, mixer, back)?;
     Ok(Generation {
@@ -427,14 +517,13 @@ fn open_generation(
 /// cpal の呼び出しはすべてこのスレッドで行う（cpal がスレッドに結び付けて作るものがあるため）。
 fn watch(
     opts: OutputOptions,
+    device: Option<&str>,
     shared: Arc<Shared>,
     ready: mpsc::SyncSender<Result<MixerHandle, OutputError>>,
 ) {
     let host = cpal::default_host();
     // 最初のデバイスのレートでミキサーを作る
-    let first = pick_device(&host)
-        .ok_or(OutputError::NoDevice)
-        .and_then(|d| Ok(d.default_output_config()?));
+    let first = pick_device(&host, device).and_then(|d| Ok(d.default_output_config()?));
     let supported = match first {
         Ok(c) => c,
         Err(e) => {
@@ -442,9 +531,9 @@ fn watch(
             return;
         }
     };
-    let (handle, m) = mixer(supported.sample_rate());
+    let (handle, m) = mixer(opts.sample_rate.unwrap_or(supported.sample_rate()));
     let (back_tx, mut back_rx) = rtrb::RingBuffer::<Box<Mixer>>::new(1);
-    let generation = match open_generation(&host, Box::new(m), back_tx, opts, &shared) {
+    let generation = match open_generation(&host, device, Box::new(m), back_tx, opts, &shared) {
         Ok(g) => g,
         Err((e, _)) => {
             let _ = ready.send(Err(e));
@@ -472,7 +561,12 @@ fn watch(
         let lost = shared.lost.swap(false, Ordering::AcqRel);
         let need = match &current {
             None => true,
-            Some(g) => lost || (opts.follow_default_device && default_changed(&host, g)),
+            // 名前で選んだデバイスは、既定のデバイスが変わっても付いていかない
+            Some(g) => {
+                lost || (device.is_none()
+                    && opts.follow_default_device
+                    && default_changed(&host, g))
+            }
         };
         if !need {
             continue;
@@ -491,7 +585,7 @@ fn watch(
         };
         let (tx, rx) = rtrb::RingBuffer::new(1);
         back_rx = rx;
-        match open_generation(&host, m, tx, opts, &shared) {
+        match open_generation(&host, device, m, tx, opts, &shared) {
             Ok(g) => {
                 current = Some(g);
                 retry = RETRY_FIRST;

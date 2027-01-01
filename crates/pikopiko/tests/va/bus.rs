@@ -3,13 +3,7 @@
 //! 後ろへ向かない指定は無視されること、割れないことを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+use super::util::render;
 
 fn rms(pcm: &[[f32; 2]]) -> f32 {
     (pcm.iter().map(|f| f[0] * f[0] + f[1] * f[1]).sum::<f32>() / (2 * pcm.len()) as f32).sqrt()

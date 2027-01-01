@@ -120,14 +120,14 @@ impl VaSynth {
         }
         if c.poly.active {
             // ポリフォニックの音からの切り替え：鳴っていた音を止め、途切れるところをなめらかにする
-            c.declick_pending = true;
+            c.joint.splice = Splice::FromZero;
             for v in &mut c.poly.voices {
                 v.stage = Stage::Idle;
                 v.level = 0.0;
                 v.gate = false;
             }
             c.poly.active = false;
-            c.poly.declick = [0.0; 2];
+            c.poly.joint = Joint::default();
             // 形が変わったので、つないだ音でも新しい音として鳴らす
             c.gate = false;
         }
@@ -149,6 +149,13 @@ impl VaSynth {
         c.legato_glide = LegatoGlide::default();
         c.gate = true;
         c.poly.held = false;
+        let struck = c.is_drum() || matches!(c.class(), ToneClass::Timpani | ToneClass::String);
+        if c.stage != Stage::Idle && !struck {
+            // 鳴っている音に続けて弾く：音量・変調のエンベロープと、弾いた強さ・高さで決まる変調が一度に変わる
+            // （ドラムとティンパニは下で決める。物理モデルの弦は、鳴っている振動に弾いた分を重ねるので途切れず、
+            // つなぐ分を足すとはじいた瞬間の山と重なって大きくなりすぎる）
+            c.joint.continue_note();
+        }
         c.stage = Stage::Attack;
         for (lp, lfo) in LFOS.iter().zip([&mut c.lfo, &mut c.lfo2]) {
             if c.params[lp.key as usize] > 0 {
@@ -160,19 +167,27 @@ impl VaSynth {
             // ティンパニは鳴っている膜を叩き足す（共振器を残すので途切れず、なめらかにする必要もない）。
             // 違う高さに移ったときだけ、前の太鼓の響きを止めて新しく鳴らす
             if c.drum.timp_key != key {
-                c.declick_pending = c.stage != Stage::Idle;
+                if c.stage != Stage::Idle {
+                    c.joint.splice = Splice::FromZero;
+                }
                 c.drum.timp.clear();
                 c.drum.timp_key = key;
             }
             Self::drum_start(c);
             c.sample = None;
-            let (vel, force, var) = (c.drum.vel, vel_gain(c.vel), c.drum.var);
+            let (vel, force, var) = (
+                c.drum.vel,
+                vel_gain(c.vel, c.raw(param::VEL_AMP)),
+                c.drum.var,
+            );
             c.drum
                 .timp
                 .strike(ParamView::of::<Timpani>(&c.params), vel, force, var);
         } else if c.is_drum() {
             // 前の音が鳴っていれば、途切れるところをなめらかにする
-            c.declick_pending = c.stage != Stage::Idle;
+            if c.stage != Stage::Idle {
+                c.joint.splice = Splice::FromZero;
+            }
             c.osc.phases = [0.0; MAX_VOICES];
             strike_phases(c.tone, &mut c.osc.phases);
             c.drum.filt.clear();

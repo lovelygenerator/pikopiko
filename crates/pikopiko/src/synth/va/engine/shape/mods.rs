@@ -416,6 +416,24 @@ impl VaSynth {
         k: &Smoothing,
         needed: bool,
     ) -> f32 {
+        Self::run_lfo_for(lfo, prev, pv, lp, sr, bpm, k, needed, 1)
+    }
+
+    /// LFO を `frames` サンプル（1 以上）進め、最後のサンプルの値を返す。[`VaSynth::run_lfo`] を続けて呼んだ
+    /// ときと同じ値・同じ状態になる。値が前の値によらない波形は、途中の値を求めずに位相だけを進める。
+    #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::synth::va::engine) fn run_lfo_for(
+        lfo: &mut Lfo,
+        prev: f32,
+        pv: ParamView<'_>,
+        lp: &LfoParams,
+        sr: f32,
+        bpm: f32,
+        k: &Smoothing,
+        needed: bool,
+        frames: usize,
+    ) -> f32 {
         let wave = pv.raw(lp.wave as usize);
         let hz = match pv.raw(lp.sync as usize) {
             0 => pv.raw(lp.rate as usize) as f32 * 0.1,
@@ -423,18 +441,25 @@ impl VaSynth {
         };
         let offset = pv.raw(usize::from(lp.phase)) as f32 / 100.0;
         let once = pv.raw(usize::from(lp.once)) > 0;
-        if !needed && !matches!(wave, dsp::lfo_wave::SQUARE | dsp::lfo_wave::RANDOM) {
+        if matches!(wave, dsp::lfo_wave::SQUARE | dsp::lfo_wave::RANDOM) {
+            // 段差のある波形は、ほんの少し(LFO_SLEW_SECS)なめらかにする(ゲートのプチノイズ対策)
+            let mut value = prev;
+            for _ in 0..frames {
+                let raw = lfo.next(wave, hz, sr, offset, once);
+                value += (raw - value) * k.lfo;
+            }
+            return value;
+        }
+        for _ in 1..frames {
+            lfo.advance(wave, hz, sr, once);
+        }
+        if needed {
+            lfo.next(wave, hz, sr, offset, once)
+        } else {
             // 値が使われない（深さが 0 で、スロットのソースにも選ばれていない）正弦・三角・のこぎり波は、
             // 値が位相だけで決まるので、位相を進めるだけにする（使い始めたときの値は同じ）
             lfo.advance(wave, hz, sr, once);
-            return prev;
-        }
-        let raw = lfo.next(wave, hz, sr, offset, once);
-        if matches!(wave, dsp::lfo_wave::SQUARE | dsp::lfo_wave::RANDOM) {
-            // 段差のある波形は、ほんの少し(LFO_SLEW_SECS)なめらかにする(ゲートのプチノイズ対策)
-            prev + (raw - prev) * k.lfo
-        } else {
-            raw
+            prev
         }
     }
 }

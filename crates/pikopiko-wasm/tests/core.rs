@@ -268,3 +268,53 @@ fn sequencer_notices_are_json_like_the_player() {
     assert!(s.command("play", 0.0, 0.0));
     assert!(!s.is_finished());
 }
+
+#[test]
+fn notes_and_note_edits_go_through_json() {
+    let src = "A o4 l8 c d4 r2 [e f]2";
+    let list: serde_json::Value =
+        serde_json::from_str(&core::notes_json(src, &opts("")).unwrap()).unwrap();
+    assert_eq!(list[1]["key"], 62);
+    assert_eq!(list[1]["editable"], true);
+    assert_eq!(list[2]["editable"], false);
+    let span = list[1]["span"].to_string();
+    let op = format!(r#"{{"op":"length","span":{span},"ticks":20160}}"#);
+    assert_eq!(
+        core::edit_note(src, &op, &opts("")).unwrap(),
+        "A o4 l8 c d2 r4 [e f]2"
+    );
+    let op = r#"{"op":"insert","track":"A","tick":15120,"key":72,"ticks":5040}"#;
+    assert_eq!(
+        core::edit_note(src, op, &opts("")).unwrap(),
+        "A o4 l8 c d4 >c8< r4. [e f]2"
+    );
+    let span = list[1]["span"].to_string();
+    let op = format!(r#"{{"op":"pitch","span":{span},"key":65}}"#);
+    assert_eq!(
+        core::edit_note(src, &op, &opts("")).unwrap(),
+        "A o4 l8 c f4 r2 [e f]2"
+    );
+    // 断った理由は言語の文
+    let span = list[2]["span"].to_string();
+    let op = format!(r#"{{"op":"delete","span":{span}}}"#);
+    let en = core::edit_note(src, &op, &opts("")).unwrap_err();
+    let ja = core::edit_note(src, &op, &opts(r#"{"lang":"ja"}"#)).unwrap_err();
+    assert!(en.is_ascii() && !ja.is_ascii(), "{en} / {ja}");
+    assert!(core::edit_note(src, r#"{"op":"nope"}"#, &opts("")).is_err());
+}
+
+#[test]
+fn tokens_timbres_and_timbre_params_go_through_json() {
+    let toks: serde_json::Value = serde_json::from_str(&core::tokens_json("A c4")).unwrap();
+    assert!(toks.as_array().unwrap().len() >= 2);
+    assert!(toks[0]["bytes"]["start"].is_u64());
+    let src = "#synth sfx\n$jump = @5 %freq=62\nA $jump o4 c4";
+    let list: serde_json::Value =
+        serde_json::from_str(&core::timbres_json(src, &opts("")).unwrap()).unwrap();
+    assert_eq!(list[0]["target"]["macro"], "jump");
+    assert_eq!(list[0]["tone"], 5);
+    let out =
+        core::set_timbre_params(src, r#"{"macro":"jump"}"#, r#"{"freq":70}"#, &opts("")).unwrap();
+    assert_eq!(out, "#synth sfx\n$jump = @5 %freq=70\nA $jump o4 c4");
+    assert!(core::set_timbre_params(src, r#"{"track":"Z"}"#, "{}", &opts("")).is_err());
+}

@@ -1,0 +1,6 @@
+; 2A03 の音色集：ドラムをまとめて読む（#include "@apu/drums"）
+#include "@apu/kick"
+#include "@apu/snare"
+#include "@apu/hat"
+#include "@apu/crash"
+#include "@apu/tom"

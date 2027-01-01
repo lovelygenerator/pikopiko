@@ -25,7 +25,7 @@ pub struct Comparison {
     /// クリック（`click_db`）の項を足したもの（どちらかで測れていない項は数えない）。音量は数えない。
     #[cfg_attr(feature = "serde", serde(serialize_with = "short::one"))]
     pub distance: f32,
-    /// 音量の差（dB、`loud_db` の差）。正ならこちらが大きい。直すのは `%gain` なので距離には入れない。
+    /// 聞こえる大きさの差（dB、`lufs` の差）。正ならこちらが大きい。直すのは `%gain` なので距離には入れない。
     #[cfg_attr(feature = "serde", serde(serialize_with = "short::one"))]
     pub gain_db: f32,
     /// 帯域ごとの割合の差（dB、[`BANDS`] 本、0.1 で丸める）。それぞれ全体の力で割ってから比べるので、
@@ -154,7 +154,7 @@ pub fn compare(ours: &ToneMetrics, reference: &ToneMetrics) -> Comparison {
         .collect();
     Comparison {
         distance: round(distance, 1000.0) as f32,
-        gain_db: round(f64::from(ours.loud_db - reference.loud_db), 10.0) as f32,
+        gain_db: round(f64::from(ours.lufs - reference.lufs), 10.0) as f32,
         bands_db,
         diffs,
     }

@@ -7,7 +7,7 @@ use super::*;
 
 /// 音色の一覧（番号順）。中身は音色の一覧（`ids.rs` の `tones!`）の番号だけなので、そこから作る。
 const TONES: [ToneInfo; tone::COUNT] = {
-    let mut list = [ToneInfo { id: 0 }; tone::COUNT];
+    let mut list = [ToneInfo::new(0); tone::COUNT];
     let mut i = 0;
     while i < tone::COUNT {
         list[i].id = i as u8;

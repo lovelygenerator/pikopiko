@@ -1,0 +1,7 @@
+; SN76489 の音色集：クラッシュ（#include "@psg/crash"）。トラック D のノイズ。離した後も響く（@env の / の後ろ）
+@env psg_crash = 15:2 14:2 / 13:2 12:3 11:4 10:5 9:6 8:7 7:8 6:9 5:10 4:11 3:12 2:14 1:16
+$psg_crash = @0 %noise_mode=1 %noise_rate=0 @env psg_crash @vib off @arp off @detune off
+@env psg_dark_crash = 15:2 14:3 / 13:3 12:4 11:6 10:8 9:10 8:12 7:14 6:16 5:18 4:20 3:22 2:24 1:28
+$psg_dark_crash = @0 %noise_mode=1 %noise_rate=1 @env psg_dark_crash @vib off @arp off @detune off
+@env psg_splash = 15 13 / 11:3 9:5 7:6 5:8 3:9 2:10 1:12
+$psg_splash = @0 %noise_mode=1 %noise_rate=0 @env psg_splash @vib off @arp off @detune off

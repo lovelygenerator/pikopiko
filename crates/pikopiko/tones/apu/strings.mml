@@ -1,0 +1,9 @@
+; 2A03 の音色集：ストリングス（#include "@apu/strings"）。トラック A・B のパルス。o4 前後の旋律で使う
+@env apu_strings = 4:2 6:2 8:2 10:2 12:2 13:2 * 14 / 12:4 10:6 8:8 6:8 4:8 2:10 1:10
+@vib apu_strings = 30 45 25
+$apu_strings = @1 @env apu_strings @vib apu_strings @arp off @detune off
+@env apu_solo_strings = 8:2 11:2 13:2 * 14 / 11:4 8:6 6:8 4:8 2:10 1:10
+@vib apu_solo_strings = 15 55 35
+$apu_solo_strings = @0 @env apu_solo_strings @vib apu_solo_strings @arp off @detune off
+@env apu_tremolo_strings = 6:2 9:2 12:2 * 14:2 10:2 / 9:4 7:6 5:8 3:8 1:10
+$apu_tremolo_strings = @2 @env apu_tremolo_strings @vib off @arp off @detune off

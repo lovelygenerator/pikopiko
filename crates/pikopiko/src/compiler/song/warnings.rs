@@ -1,5 +1,6 @@
 //! 展開のあとで出す警告：使っていない定義（`unused_definition_warnings`）、音程を持たない音色
 //! （ノイズだけ・ブザー音）で音程を書いたとき（`unpitched_warnings`）や、トラックの長さのずれ。
+//! 音源ごとの検査（その音源で効かない書き方。`synth_warnings` にまとめ、展開は音源ごとにそれを呼ぶ）。
 //! 診断の文に入れる音長の書き方（`notation_ticks`・`rest_text`）もここに置く。
 //!
 //! 警告は曲を作ることを止めない（`Song` は返る）。
@@ -58,7 +59,7 @@ impl BuzzParams {
 /// - バズ音：`%env=1` のトラックで、ハードウェアエンベロープが繰り返し形（`%env_shape` 8・10・12・14）
 ///   かつ音として聞こえる速さ（[`BUZZ_MIN_HZ`] 以上）で繰り返すとき。音の高さはエンベロープの
 ///   周期で決まり、ビブラートなどが動かす周期レジスタの音はほとんど聞こえない
-pub(super) fn unpitched_warnings(
+fn unpitched_warnings(
     spec: &SynthSpec,
     config: &SynthConfig,
     events: &[Event],
@@ -157,62 +158,88 @@ pub(super) fn unpitched_warnings(
     }
 }
 
+/// 音源ごとの検査をまとめて行う（音源を組み合わせた曲では、`events` はその音源のトラックだけ）。
+/// どれも音を変えない警告で、音源の性質（[`SynthSpec`]）と設定から、その音源で効かない書き方を知らせる。
+/// 新しい音源ごとの警告はここに並べる。
+pub(super) fn synth_warnings(
+    spec: &SynthSpec,
+    config: &SynthConfig,
+    events: &[Event],
+    tracks: usize,
+    diags: &mut Vec<Diagnostic>,
+) {
+    unpitched_warnings(spec, config, events, tracks, diags);
+    duty_warnings(spec, events, diags);
+    wave_warnings(spec, events, diags);
+    fm_warnings(spec, events, diags);
+    empty_sample_slot_warnings(spec, config, events, diags);
+    pcm_slot_warnings(spec, config, events, diags);
+    reverse_reverb_warnings(spec, config, events, diags);
+}
+
+/// 曲で最初に `hit` に当たったイベントの位置に、警告を 1 つだけ出す（同じ注意を何度も並べない。
+/// 動作は変えない警告のための共通の形）。文は当たったときだけ作る。
+fn warn_first(
+    events: &[Event],
+    hit: impl Fn(&EventKind) -> bool,
+    code: &'static str,
+    message: impl FnOnce() -> crate::compiler::diagnostic::Message,
+    diags: &mut Vec<Diagnostic>,
+) {
+    if let Some(e) = events.iter().find(|e| hit(&e.kind)) {
+        diags.push(Diagnostic::warning(code, e.span, message()));
+    }
+}
+
 /// 音色の番号がデューティ比・波形の選択ではない音源（[`SynthSpec::duty_tones`] が `false`）で
 /// 音色エンベロープ `@duty` を選んだとき、曲で最初の 1 か所だけ警告する（W0114）。
 /// `@duty off` は警告しない。
-pub(super) fn duty_warnings(spec: &SynthSpec, events: &[Event], diags: &mut Vec<Diagnostic>) {
+fn duty_warnings(spec: &SynthSpec, events: &[Event], diags: &mut Vec<Diagnostic>) {
     if spec.duty_tones {
         return;
     }
-    let first = events
-        .iter()
-        .find(|e| matches!(e.kind, EventKind::Duty(Some(_))));
-    if let Some(e) = first {
-        diags.push(Diagnostic::warning(
-            codes::DUTY_ON_TONE_SYNTH,
-            e.span,
-            msg!("W0114-duty", synth = spec.name),
-        ));
-    }
+    warn_first(
+        events,
+        |k| matches!(k, EventKind::Duty(Some(_))),
+        codes::DUTY_ON_TONE_SYNTH,
+        || msg!("W0114-duty", synth = spec.name),
+        diags,
+    );
 }
 
 /// 波形メモリを持たない音源（[`SynthSpec::wave_memory`] が `false`）で `@wave` を選んだとき、
 /// 曲で最初の 1 か所だけ警告する（W0116）。動作は変えない（音源は波形を受け取らず、音は変わらない）。
-pub(super) fn wave_warnings(spec: &SynthSpec, events: &[Event], diags: &mut Vec<Diagnostic>) {
+fn wave_warnings(spec: &SynthSpec, events: &[Event], diags: &mut Vec<Diagnostic>) {
     if spec.wave_memory {
         return;
     }
-    let first = events.iter().find(|e| matches!(e.kind, EventKind::Wave(_)));
-    if let Some(e) = first {
-        diags.push(Diagnostic::warning(
-            codes::WAVE_WITHOUT_MEMORY,
-            e.span,
-            msg!("W0116-wave", synth = spec.name),
-        ));
-    }
+    warn_first(
+        events,
+        |k| matches!(k, EventKind::Wave(_)),
+        codes::WAVE_WITHOUT_MEMORY,
+        || msg!("W0116-wave", synth = spec.name),
+        diags,
+    );
 }
 
 /// FM 音源の音色（`@fm`）を受け取らない音源（`SynthSpec::fm_patches` が偽）で `@fm` を使ったとき、
 /// 曲で最初の 1 か所だけ警告する（W0116）。動作は変えない（音源は音色を受け取らず、音は変わらない）。
-pub(super) fn fm_warnings(spec: &SynthSpec, events: &[Event], diags: &mut Vec<Diagnostic>) {
+fn fm_warnings(spec: &SynthSpec, events: &[Event], diags: &mut Vec<Diagnostic>) {
     if spec.fm_patches {
         return;
     }
-    let first = events
-        .iter()
-        .find(|e| matches!(e.kind, EventKind::FmPatch(_)));
-    if let Some(e) = first {
-        diags.push(Diagnostic::warning(
-            codes::WAVE_WITHOUT_MEMORY,
-            e.span,
-            msg!("W0116-fm", synth = spec.name),
-        ));
-    }
+    warn_first(
+        events,
+        |k| matches!(k, EventKind::FmPatch(_)),
+        codes::WAVE_WITHOUT_MEMORY,
+        || msg!("W0116-fm", synth = spec.name),
+        diags,
+    );
 }
 
 /// 録音を鳴らす音源 `pcm` で、音色（`@n`）が `#sample` のないスロットを選んだとき、スロットごとに最初の
 /// 1 か所だけ警告する（W0115）。空のスロットを選んだチャンネルは鳴らない。
-pub(super) fn pcm_slot_warnings(
+fn pcm_slot_warnings(
     spec: &SynthSpec,
     config: &SynthConfig,
     events: &[Event],
@@ -242,7 +269,7 @@ pub(super) fn pcm_slot_warnings(
 /// そのスロットに `#sample` がないとき、スロットごとに最初の 1 か所だけ警告する（W0115）。
 /// 空のスロットを読むグラニュラーは何も鳴らさず元の音だけを通す。
 /// `gr_src` を持たない音源では何もしない。
-pub(super) fn empty_sample_slot_warnings(
+fn empty_sample_slot_warnings(
     spec: &SynthSpec,
     config: &SynthConfig,
     events: &[Event],
@@ -273,6 +300,35 @@ pub(super) fn empty_sample_slot_warnings(
             msg!("W0115-slot", value = value, slot = slot),
         ));
     }
+}
+
+/// 逆再生リバーブの量（`%rrev`）を 0 より大きくしたのに、音源のオプション `rrev_lead`（先読みの長さ）が
+/// ない・0 のとき、曲で最初の 1 か所だけ警告する（W0126）。先読みがないと逆再生リバーブの仕組みは作られず、
+/// `%rrev` は何もしない。動作は変えない（書いた曲の音はそのまま）。
+///
+/// 対象は `rrev_lead` をオプションに持つ音源だけ（`va`）。`rrev` を受け取るだけで働かせない音源
+/// （効果音の音源）は、取扱説明書に「働かない」と書いてあるので出さない。
+fn reverse_reverb_warnings(
+    spec: &SynthSpec,
+    config: &SynthConfig,
+    events: &[Event],
+    diags: &mut Vec<Diagnostic>,
+) {
+    if !spec.options.iter().any(|o| o.name == "rrev_lead")
+        || config.get_u32("rrev_lead").unwrap_or(0) > 0
+    {
+        return;
+    }
+    let Some(id) = spec.param_index("rrev") else {
+        return;
+    };
+    warn_first(
+        events,
+        |k| matches!(*k, EventKind::Param { id: pid, value } if usize::from(pid) == id && value > 0),
+        codes::REVERSE_REVERB_WITHOUT_LEAD,
+        || msg!("W0126-rrev", synth = spec.name),
+        diags,
+    );
 }
 
 /// 内部の tick を、MML に書く tick（全音符 = 1920）で表した文字列にする（診断の文用）。
@@ -382,93 +438,83 @@ pub(super) fn unused_definition_warnings(ex: &mut Expander<'_>) {
             ));
         }
     }
-    for (i, e) in ast.envelopes.iter().enumerate() {
-        if ex.env_map[i].is_none() && e.span.is_main() && !in_shots.envelopes.contains(&e.name) {
-            ex.diags.push(Diagnostic::warning(
-                codes::UNUSED_ENVELOPE,
-                e.span,
-                msg!("W0104-unused", name = e.name),
-            ));
-        }
-    }
-    for (i, e) in ast.vibratos.iter().enumerate() {
-        if ex.vib_map[i].is_none() && e.span.is_main() && !in_shots.vibratos.contains(&e.name) {
-            ex.diags.push(Diagnostic::warning(
-                codes::UNUSED_EFFECT,
-                e.span,
-                msg!("W0105-unused-vib", name = e.name),
-            ));
-        }
-    }
-    for (i, e) in ast.detunes.iter().enumerate() {
-        if ex.detune_map[i].is_none() && e.span.is_main() && !in_shots.detunes.contains(&e.name) {
-            ex.diags.push(Diagnostic::warning(
-                codes::UNUSED_EFFECT,
-                e.span,
-                msg!("W0105-unused-detune", name = e.name),
-            ));
-        }
-    }
-    for (i, e) in ast.arps.iter().enumerate() {
-        if ex.arp_map[i].is_none() && e.span.is_main() && !in_shots.arps.contains(&e.name) {
-            ex.diags.push(Diagnostic::warning(
-                codes::UNUSED_EFFECT,
-                e.span,
-                msg!("W0105-unused-arp", name = e.name),
-            ));
-        }
-    }
-    for (i, e) in ast.duties.iter().enumerate() {
-        if ex.duty_map[i].is_none() && e.span.is_main() && !in_shots.duties.contains(&e.name) {
-            ex.diags.push(Diagnostic::warning(
-                codes::UNUSED_EFFECT,
-                e.span,
-                msg!("W0105-unused-duty", name = e.name),
-            ));
-        }
-    }
-    for (i, e) in ast.waves.iter().enumerate() {
-        if ex.wave_map[i].is_none()
-            && !ex.waves_in_tables[i]
-            && e.span.is_main()
-            && !in_shots.waves.contains(&e.name)
-        {
-            ex.diags.push(Diagnostic::warning(
-                codes::UNUSED_EFFECT,
-                e.span,
-                msg!("W0105-unused-wave", name = e.name),
-            ));
-        }
-    }
+    let diags = &mut ex.diags;
+    warn_unused(
+        diags,
+        &ast.envelopes,
+        |i| ex.env_map[i].is_some(),
+        &in_shots.envelopes,
+        codes::UNUSED_ENVELOPE,
+        |name| msg!("W0104-unused", name = name),
+    );
+    warn_unused(
+        diags,
+        &ast.vibratos,
+        |i| ex.vib_map[i].is_some(),
+        &in_shots.vibratos,
+        codes::UNUSED_EFFECT,
+        |name| msg!("W0105-unused-vib", name = name),
+    );
+    warn_unused(
+        diags,
+        &ast.detunes,
+        |i| ex.detune_map[i].is_some(),
+        &in_shots.detunes,
+        codes::UNUSED_EFFECT,
+        |name| msg!("W0105-unused-detune", name = name),
+    );
+    warn_unused(
+        diags,
+        &ast.arps,
+        |i| ex.arp_map[i].is_some(),
+        &in_shots.arps,
+        codes::UNUSED_EFFECT,
+        |name| msg!("W0105-unused-arp", name = name),
+    );
+    warn_unused(
+        diags,
+        &ast.duties,
+        |i| ex.duty_map[i].is_some(),
+        &in_shots.duties,
+        codes::UNUSED_EFFECT,
+        |name| msg!("W0105-unused-duty", name = name),
+    );
+    // 使った `@wavetable` に並べた波形は、`@wave` で選ばなくても使ったことにする
+    warn_unused(
+        diags,
+        &ast.waves,
+        |i| ex.wave_map[i].is_some() || ex.waves_in_tables[i],
+        &in_shots.waves,
+        codes::UNUSED_EFFECT,
+        |name| msg!("W0105-unused-wave", name = name),
+    );
     // 帰還 7 の FM 音色は雑音が多く、音割れのように聞こえる（W0123）。曲に書いたものだけ（音色集の
     // スネアなど、わざと雑音にするものは読み込んだ側なので出さない）
     for e in &ast.fm_defs {
         if e.span.is_main() && e.values[1] == 7 {
-            ex.diags.push(Diagnostic::warning(
+            diags.push(Diagnostic::warning(
                 codes::FM_FEEDBACK_NOISE,
                 e.span,
                 msg!("W0123-fm", name = e.name),
             ));
         }
     }
-    for (i, e) in ast.fm_defs.iter().enumerate() {
-        if ex.fm_map[i].is_none() && e.span.is_main() && !in_shots.fms.contains(&e.name) {
-            ex.diags.push(Diagnostic::warning(
-                codes::UNUSED_EFFECT,
-                e.span,
-                msg!("W0105-unused-fm", name = e.name),
-            ));
-        }
-    }
-    for (i, e) in ast.wavetable_defs.iter().enumerate() {
-        if !ex.wavetable_used[i] && e.span.is_main() && !in_shots.wavetables.contains(&e.name) {
-            ex.diags.push(Diagnostic::warning(
-                codes::UNUSED_EFFECT,
-                e.span,
-                msg!("W0105-unused-wavetable", name = e.name),
-            ));
-        }
-    }
+    warn_unused(
+        diags,
+        &ast.fm_defs,
+        |i| ex.fm_map[i].is_some(),
+        &in_shots.fms,
+        codes::UNUSED_EFFECT,
+        |name| msg!("W0105-unused-fm", name = name),
+    );
+    warn_unused(
+        diags,
+        &ast.wavetable_defs,
+        |i| ex.wavetable_used[i],
+        &in_shots.wavetables,
+        codes::UNUSED_EFFECT,
+        |name| msg!("W0105-unused-wavetable", name = name),
+    );
     for (i, s) in ast.shots.iter().enumerate() {
         if ex.shot_map[i].is_none() && s.span.is_main() {
             ex.diags.push(Diagnostic::warning(
@@ -476,6 +522,24 @@ pub(super) fn unused_definition_warnings(ex: &mut Expander<'_>) {
                 s.span,
                 msg!("W0111-unused", name = s.name),
             ));
+        }
+    }
+}
+
+/// 曲の本文に書いたのに使っていない定義の警告を、定義の書いた順に出す。`used(i)` が偽で、読み込んだ
+/// 定義ではなく（`#include` の音色集の使わない定義は普通なので）、ショットの中からも参照していない
+/// （`in_shot` に名前がない）定義だけ。文は種類ごとに違うので `message(名前)` で作る。
+fn warn_unused<D: NamedDef>(
+    diags: &mut Vec<Diagnostic>,
+    defs: &[D],
+    used: impl Fn(usize) -> bool,
+    in_shot: &[String],
+    code: &'static str,
+    message: impl Fn(&str) -> crate::compiler::diagnostic::Message,
+) {
+    for (i, d) in defs.iter().enumerate() {
+        if !used(i) && d.span().is_main() && !in_shot.iter().any(|n| n == d.name()) {
+            diags.push(Diagnostic::warning(code, d.span(), message(d.name())));
         }
     }
 }

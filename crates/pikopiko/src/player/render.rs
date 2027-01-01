@@ -77,6 +77,8 @@ pub(super) fn render_inner(
 }
 
 impl Player {
+    /// Fills `out` with stereo frames (-1.0 to 1.0). Real-time safe: no allocation, locking or I/O.
+    ///
     /// `out` を埋める。リアルタイム安全（メモリ確保、ロック、I/O、パニックをしない）。
     pub fn render(&mut self, out: &mut [[f32; 2]]) {
         self.render_counted(out);
@@ -168,13 +170,29 @@ impl Player {
         let mut produced = 0;
         // テンポは 1/1000 BPM なので、分母も 1000 倍する（整数の比のまま、誤差なし）
         let denom = 60 * self.sample_rate as u64 * SCALE_ONE * 1000;
-        for (i, frame) in out.iter_mut().enumerate() {
-            self.last_outs = [[0.0; 2]; MAX_OUTS];
-            if self.render_frame(frame, sfx, denom) {
-                produced += 1;
+        // 音源を呼ぶだけのフレームは貯めて、まとめて作る（`Routed::hold`）。`HOLD` フレームずつ回す
+        for (c, chunk) in out.chunks_mut(HOLD).enumerate() {
+            let mut held = [false; HOLD];
+            self.holding = true;
+            for (j, frame) in chunk.iter_mut().enumerate() {
+                let i = c * HOLD + j;
+                self.last_outs = [[0.0; 2]; MAX_OUTS];
+                self.hold_at = j;
+                self.held_now = false;
+                if self.render_frame(frame, sfx, denom) {
+                    produced += 1;
+                }
+                held[j] = self.held_now;
+                if let Some(dst) = outs.get_mut(i * stride..(i + 1) * stride) {
+                    dst.copy_from_slice(&self.last_outs[..stride]);
+                }
             }
-            if let Some(dst) = outs.get_mut(i * stride..(i + 1) * stride) {
-                dst.copy_from_slice(&self.last_outs[..stride]);
+            self.holding = false;
+            self.synth.flush();
+            for (j, frame) in chunk.iter_mut().enumerate() {
+                if held[j] {
+                    *frame = self.finish(self.synth.made(j), None);
+                }
             }
         }
         produced
@@ -293,6 +311,14 @@ impl Player {
     /// 音源から 1 サンプルを作る（BGM のミュート・ソロと全体の音量を効かせる）。
     pub(super) fn mix(&mut self) -> [f32; 2] {
         let audible = self.audible_mask();
+        if self.holding && self.outs_routed == 0 {
+            // 音源を呼ぶだけのフレーム：貯めておき、ブロックの終わりにまとめて作る（`render_frames_inner`）。
+            // ショットの音は今のフレームの分を作って一緒に貯める（音源が受け取らなければ、作るときに足す）
+            let input = (!self.shot_pcm.is_empty()).then(|| self.mix_shots(audible));
+            self.synth.hold(self.hold_at, audible, input);
+            self.held_now = true;
+            return [0.0, 0.0];
+        }
         // ショットは音源の仕上げ（リミッターなど）の前に入れてもらう。音源が受け取らなければ後で足す
         let mut shots = None;
         if !self.shot_pcm.is_empty() {
@@ -301,17 +327,23 @@ impl Player {
                 shots = Some(frame);
             }
         }
-        let [mut l, mut r] = self.synth.next(audible);
-        if let Some([sl, sr]) = shots {
-            l += sl;
-            r += sr;
-        }
+        let frame = self.synth.next(audible);
         if self.outs_routed != 0 {
             // 出口へ分けた音（つないだ出口だけ。全体の音量は掛け、±1 には収めない）
             let v = self.volume;
             for (dst, src) in self.last_outs.iter_mut().zip(self.synth.outs()) {
                 *dst = [src[0] * v, src[1] * v];
             }
+        }
+        self.finish(frame, shots)
+    }
+
+    /// 音源の作ったフレームに、音源が受け取らなかったショットを足し、全体の音量を掛けて ±1 に収める。
+    #[inline]
+    fn finish(&self, [mut l, mut r]: [f32; 2], shots: Option<[f32; 2]>) -> [f32; 2] {
+        if let Some([sl, sr]) = shots {
+            l += sl;
+            r += sr;
         }
         [
             (l * self.volume).clamp(-1.0, 1.0),
@@ -379,7 +411,22 @@ impl Player {
         k
     }
 
+    /// 今の位置までに届いたイベントを処理する。
+    #[inline]
     pub(super) fn process_events(&mut self) {
+        // ほとんどのサンプルには届いたイベントがない。そのときは呼び出しごと飛ばす（結果は同じ）
+        if self
+            .song
+            .events
+            .get(self.next_event)
+            .is_some_and(|e| e.tick <= self.tick)
+        {
+            self.process_due_events();
+        }
+    }
+
+    /// 今の位置までに届いたイベントを全部処理する（[`Player::process_events`] の本体）。
+    fn process_due_events(&mut self) {
         let mut changed = false;
         while let Some(e) = self.song.events.get(self.next_event) {
             if e.tick > self.tick {

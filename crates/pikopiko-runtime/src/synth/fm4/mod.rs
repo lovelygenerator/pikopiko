@@ -24,9 +24,13 @@
 //! - LFO は音源全体で 1 つ（[`param::LFO`]、0 = 止める、1〜8 = 速さの段。約 4〜72Hz）。チャンネルごとに
 //!   音量の揺れ（[`param::AMS`]、0〜3。音色の AM が 1 のオペレーターだけ）と音程の揺れ（[`param::PMS`]、
 //!   0〜7）の深さを選ぶ。止めた LFO は揺れの 0 の位置で止まり、揺れない。LFO の形は三角波で、128 段で進む。
+//! - SSG-EG はオペレーターごとのチャンネルの値（[`param::SSG1`]〜、0〜15。8 以上で効く。FM 音源の一般的な
+//!   8 つの形）。音色（[`Patch`]）には入れない（音色の並びとイベント列バイナリの形を変えないため。MML の
+//!   ドライバーでも音色とは別の命令で書く流儀がある）。
+//! - オペレーターごとの音程のずれ（[`param::SD1`]〜、セント。FM 音源の「3 チャンネル目の特殊モード」の
+//!   代わり）。架空のチップなので、3 チャンネル目に限らずどのチャンネルでも使える。ずらしたオペレーターは、
+//!   ずらした高さで F ナンバーとブロック（とキーコード）を決める。全部 0 なら今までと同じ音。
 //! - `next` で確保しない。
-//!
-//! まだ持たないもの：SSG-EG、3 チャンネル目の特殊モード。
 
 #![forbid(unsafe_code)]
 
@@ -38,8 +42,8 @@ pub use op::OpParams;
 pub use patch::Patch;
 
 use super::common::{mix, spread, PAN_CENTER, PAN_MAX};
-use crate::pitch::pitch_ratio;
-use crate::{key_to_hz, Synth};
+use crate::pitch::{hz_q16, hz_to_q16, key_range_where};
+use crate::Synth;
 use op::{Operator, OUT_MAX};
 use tables::DETUNE;
 
@@ -64,6 +68,14 @@ pub mod param {
     pub const PMS: u8 = 3;
     /// 出力の分解能（音源全体。9〜14 ビット。14 は落とさない）。
     pub const BITS: u8 = 4;
+    /// オペレーター 1 の SSG-EG の形（0〜15。0〜7 は効かせない、8〜15 は FM 音源の一般的な 8 つの形）。
+    /// オペレーター 2〜4 は続く番号（[`SSG1`] + 1〜3）。
+    pub const SSG1: u8 = 5;
+    /// オペレーター 1 の音程のずれ（0〜4800、2400 が 0 セント。1 = 1 セント）。オペレーター 2〜4 は
+    /// 続く番号（[`SD1`] + 1〜3）。
+    pub const SD1: u8 = 9;
+    /// [`SD1`] の値で 0 セントになる値（中央）。
+    pub const SD_CENTER: u32 = 2400;
 }
 
 /// LFO の速さ（ミリヘルツ）。添字が [`param::LFO`] の値（0 は止める）。FM 音源の一般的な 8 段と同じ速さ。
@@ -151,9 +163,12 @@ struct Channel {
     ams: u8,
     /// 音程の揺れの深さ（[`param::PMS`]）。
     pms: u8,
-    /// 今の音の F ナンバーとブロック（音程の揺れの前）。
-    fnum: u16,
-    block: u8,
+    /// 今の音の F ナンバーとブロック（音程の揺れの前）。オペレーターごと（[`param::SD1`] でずらした
+    /// 高さ。ずらさなければ 4 つとも同じ）。
+    fnum: [u16; 4],
+    block: [u8; 4],
+    /// オペレーターごとの音程のずれ（セント、±2400）。
+    sd: [i16; 4],
 }
 
 impl Channel {
@@ -167,11 +182,14 @@ impl Channel {
         fb: [0; 2],
         ams: 0,
         pms: 0,
-        fnum: 0,
-        block: 0,
+        fnum: [0; 4],
+        block: [0; 4],
+        sd: [0; 4],
     };
 }
 
+/// The `fm4` synth: a fictional 4-operator FM chip with six channels, integer-only.
+///
 /// `fm4` の本体。モジュールの説明を参照。
 pub struct Fm4Synth {
     clock: u32,
@@ -235,21 +253,27 @@ impl Fm4Synth {
     }
 
     /// 周波数（Hz）を F ナンバー（11 ビット）とブロック（3 ビット）に直す（チップの音程の量子化）。
-    /// 返すのは `(fnum, block)`。
+    /// 返すのは `(fnum, block)`。中では Q16.16 に直して `fnum_block_q16` と同じ整数の式で求める。
     pub fn fnum_block(&self, hz: f64) -> (u16, u8) {
-        // チップの 1 サンプル（144 クロック）あたりの位相の増分（20 ビットで 1 周期）の 2 倍 = fnum << block
-        let two_inc = hz * (1u64 << 21) as f64 * 144.0 / self.clock as f64;
-        let mut x = if two_inc.is_nan() || two_inc <= 0.0 {
-            0
-        } else {
-            two_inc as u64
-        };
+        self.fnum_block_q16(hz_to_q16(hz))
+    }
+
+    /// Q16.16 の周波数（[`crate::pitch::hz_q16`]）を F ナンバーとブロックに直す。整数だけで計算する
+    /// （ビブラートで毎フレーム呼ばれるので、マイコンで浮動小数点を使わない）。
+    fn fnum_block_q16(&self, hz_q16: u64) -> (u16, u8) {
+        let mut x = self.two_inc(hz_q16);
         let mut block = 0u8;
         while x >= 2048 << block && block < 7 {
             block += 1;
         }
         x >>= block;
         ((x as u16).min(2047), block)
+    }
+
+    /// チップの 1 サンプル（144 クロック）あたりの位相の増分（20 ビットで 1 周期）の 2 倍（= `fnum << block`）。
+    /// 周波数 × 2^21 × 144 ÷ クロックを、Q16.16 の周波数から求める（2^21 ÷ 2^16 = 32）。切り捨て。
+    fn two_inc(&self, hz_q16: u64) -> u64 {
+        hz_q16.saturating_mul(144 * 32) / u64::from(self.clock)
     }
 
     /// F ナンバーとブロックから、エンベロープのキースケールとデチューンに使うキーコード（0〜31）。
@@ -262,11 +286,23 @@ impl Fm4Synth {
         (block << 2) | ((b10 as u8) << 1) | n3 as u8
     }
 
-    /// チャンネルの音の高さから F ナンバーとブロックを決め、位相の増分を作り直す。
+    /// チャンネルの音の高さから、オペレーターごとの F ナンバーとブロックを決め、位相の増分を作り直す。
+    /// ずらさないオペレーターは、チャンネルの高さの値をそのまま使う（今までと同じ値）。
     fn update_pitch(&mut self, ch: usize) {
         let c = &self.ch[ch];
-        let hz = key_to_hz(c.key) * pitch_ratio(c.pitch_q8);
-        let (fnum, block) = self.fnum_block(hz);
+        let (key, pitch, sd) = (c.key, c.pitch_q8, c.sd);
+        let plain = self.fnum_block_q16(hz_q16(key, pitch));
+        let mut fnum = [0u16; 4];
+        let mut block = [0u8; 4];
+        for i in 0..4 {
+            let (f, b) = if sd[i] == 0 {
+                plain
+            } else {
+                self.fnum_block_q16(hz_q16(key, pitch.saturating_add(i32::from(sd[i]) << 8)))
+            };
+            fnum[i] = f;
+            block[i] = b;
+        }
         let c = &mut self.ch[ch];
         c.fnum = fnum;
         c.block = block;
@@ -279,12 +315,14 @@ impl Fm4Synth {
         let (clock, sr) = (self.clock, self.sr);
         let pm = lfo_pm(self.lfo_step);
         let c = &mut self.ch[ch];
-        let kc = Self::keycode(c.fnum, c.block);
-        // F ナンバーの揺れ：2^(セント/1200) − 1 ≒ セント × ln2 / 1200（0.1 セントの単位で 17312 ≒ 12000 / ln2）
-        let delta = i32::from(c.fnum) * PMS_DEPTH[usize::from(c.pms & 7)] * pm / (32 * 17_312);
-        let fnum = (i32::from(c.fnum) + delta).max(0) as u32;
-        let base = (fnum << c.block) >> 1;
-        for o in &mut c.ops {
+        let depth = PMS_DEPTH[usize::from(c.pms & 7)];
+        for (i, o) in c.ops.iter_mut().enumerate() {
+            let (fnum, block) = (c.fnum[i], c.block[i]);
+            let kc = Self::keycode(fnum, block);
+            // F ナンバーの揺れ：2^(セント/1200) − 1 ≒ セント × ln2 / 1200（0.1 セントの単位で 17312 ≒ 12000 / ln2）
+            let delta = i32::from(fnum) * depth * pm / (32 * 17_312);
+            let fnum = (i32::from(fnum) + delta).max(0) as u32;
+            let base = (fnum << block) >> 1;
             let d = u32::from(DETUNE[usize::from(o.p.dt & 3)][usize::from(kc)]);
             let detuned = if o.p.dt >= 4 {
                 base.saturating_sub(d)
@@ -447,13 +485,14 @@ impl Synth for Fm4Synth {
 
     fn key_range(&self, _ch: usize) -> (u8, u8) {
         // F ナンバーが 1 以上、ブロック 7 で 2047 以下に収まる音の高さ
+        // 丸める前の値で比べる：1 ≤ 2 × 増分 ≤ 2047 × 2^7。2 × 増分 = Q16.16 の周波数 × 4608 ÷ クロック
+        // （`two_inc` と同じ式で、Q16.16 の 2^16 は 2^21 の一部として約分してある）
+        let clock = u64::from(self.clock);
         let fits = |key: u8| {
-            let two_inc = key_to_hz(key) * (1u64 << 21) as f64 * 144.0 / self.clock as f64;
-            (1.0..=(2047u64 << 7) as f64).contains(&two_inc)
+            let x = hz_q16(key, 0).saturating_mul(144 * 32);
+            clock <= x && x <= (2047u64 << 7) * clock
         };
-        let lo = (0..=127u8).find(|&k| fits(k)).unwrap_or(0);
-        let hi = (0..=127u8).rev().find(|&k| fits(k)).unwrap_or(127);
-        (lo, hi.max(lo))
+        key_range_where(fits)
     }
 
     fn set_patch(&mut self, ch: usize, patch: &[u8]) {
@@ -491,6 +530,16 @@ impl Synth for Fm4Synth {
             param::BITS => {
                 self.bits = value.clamp(u32::from(BITS_MIN), u32::from(BITS_MAX)) as u8;
             }
+            p if (param::SSG1..param::SSG1 + 4).contains(&p) => {
+                if let Some(c) = self.ch.get_mut(ch) {
+                    c.ops[usize::from(p - param::SSG1)].set_ssg(value.min(15) as u8);
+                }
+            }
+            p if (param::SD1..param::SD1 + 4).contains(&p) && ch < self.used => {
+                let cents = value.min(2 * param::SD_CENTER) as i32 - param::SD_CENTER as i32;
+                self.ch[ch].sd[usize::from(p - param::SD1)] = cents as i16;
+                self.update_pitch(ch);
+            }
             _ => {}
         }
     }
@@ -502,6 +551,13 @@ impl Synth for Fm4Synth {
             param::AMS => self.ch.get(ch).map(|c| u32::from(c.ams)),
             param::PMS => self.ch.get(ch).map(|c| u32::from(c.pms)),
             param::BITS => Some(u32::from(self.bits)),
+            p if (param::SSG1..param::SSG1 + 4).contains(&p) => self
+                .ch
+                .get(ch)
+                .map(|c| u32::from(c.ops[usize::from(p - param::SSG1)].ssg)),
+            p if (param::SD1..param::SD1 + 4).contains(&p) => self.ch.get(ch).map(|c| {
+                (i32::from(c.sd[usize::from(p - param::SD1)]) + param::SD_CENTER as i32) as u32
+            }),
             _ => None,
         }
     }
@@ -577,266 +633,4 @@ impl Synth for Fm4Synth {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn render(s: &mut Fm4Synth, n: usize) -> ([f32; 2], f32) {
-        let mut peak = 0.0f32;
-        let mut last = [0.0; 2];
-        for _ in 0..n {
-            last = s.next(u32::MAX);
-            peak = peak.max(last[0].abs());
-        }
-        (last, peak)
-    }
-
-    #[test]
-    fn fnum_block_follows_the_octave() {
-        let s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        let (f1, b1) = s.fnum_block(440.0);
-        let (f2, b2) = s.fnum_block(880.0);
-        // 1 オクターブ上はブロックが 1 つ上がり、F ナンバーはほぼ同じ
-        assert_eq!(b2, b1 + 1);
-        assert!(f1.abs_diff(f2) <= 1, "{f1} {f2}");
-        assert!((1024..2048).contains(&f1));
-    }
-
-    #[test]
-    fn every_builtin_tone_sounds_and_releases() {
-        for tone in 0..TONES as u8 {
-            let mut s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-            s.set_tone(0, tone);
-            s.note_on(0, 60, 15);
-            let (_, peak) = render(&mut s, 24_000);
-            assert!(peak > 0.05, "@{tone} の大きさ {peak}");
-            assert!(peak <= CHANNEL_GAIN + 1e-6);
-            s.note_off(0);
-            let (_, _) = render(&mut s, 48_000 * 4);
-            let (_, tail) = render(&mut s, 4_800);
-            assert!(tail < 1e-3, "@{tone} が離した後も鳴る {tail}");
-            assert_eq!(s.tail_frames(), 0);
-        }
-    }
-
-    #[test]
-    fn volume_scales_only_carriers() {
-        let mut loud = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        let mut soft = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        loud.note_on(0, 69, 15);
-        soft.note_on(0, 69, 11);
-        let (_, a) = render(&mut loud, 4_800);
-        let (_, b) = render(&mut soft, 4_800);
-        // 4 段 = 12dB（約 1/4）
-        let ratio = b / a;
-        assert!((0.2..0.3).contains(&ratio), "{ratio}");
-        let mut mute = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        mute.note_on(0, 69, 0);
-        assert_eq!(render(&mut mute, 480).1, 0.0);
-    }
-
-    #[test]
-    fn sine_tone_has_the_right_pitch() {
-        // @0（サイン波）を 1 秒鳴らし、ゼロを上へ横切る回数で周波数を測る
-        let mut s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        s.note_on(0, 69, 15);
-        let mut prev = 0.0f32;
-        let mut crossings = 0;
-        for _ in 0..48_000 {
-            let x = s.next(1)[0];
-            if prev <= 0.0 && x > 0.0 {
-                crossings += 1;
-            }
-            prev = x;
-        }
-        assert!((438..=442).contains(&crossings), "{crossings}");
-    }
-
-    #[test]
-    fn patch_bytes_round_trip() {
-        for p in patch::BUILTIN {
-            assert_eq!(Patch::from_bytes(&p.to_bytes()), Some(p));
-        }
-        assert_eq!(Patch::from_bytes(&[0; 41]), None);
-        // 範囲の外は収める
-        let p = Patch::from_bytes(&[255; crate::PATCH_LEN]).unwrap();
-        assert_eq!((p.alg, p.fb, p.ops[0].ar, p.ops[0].tl), (7, 7, 31, 127));
-        // バイト列で入れた音色は、構造体で入れたものと同じ音
-        let mut a = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        let mut b = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        a.load_patch(0, &patch::BUILTIN[4]);
-        b.set_patch(0, &patch::BUILTIN[4].to_bytes());
-        a.note_on(0, 60, 15);
-        b.note_on(0, 60, 15);
-        for _ in 0..4800 {
-            assert_eq!(a.next(1), b.next(1));
-        }
-    }
-
-    #[test]
-    fn pan_moves_the_channel() {
-        let mut s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        s.set_param(0, param::PAN, 0);
-        s.note_on(0, 69, 15);
-        let mut r = 0.0f32;
-        for _ in 0..2_000 {
-            r = r.max(s.next(1)[1].abs());
-        }
-        assert_eq!(r, 0.0);
-    }
-
-    /// 10ms ごとの最大の大きさを並べる。
-    fn peaks(s: &mut Fm4Synth, windows: usize) -> ([f32; 64], usize) {
-        let mut out = [0.0f32; 64];
-        let n = windows.min(64);
-        for p in out.iter_mut().take(n) {
-            for _ in 0..480 {
-                *p = p.max(s.next(1)[0].abs());
-            }
-        }
-        (out, n)
-    }
-
-    #[test]
-    fn lfo_off_or_depth_zero_changes_nothing() {
-        let run = |lfo: u32, ams: u32, pms: u32| {
-            let mut s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-            let mut p = patch::BUILTIN[1];
-            for o in &mut p.ops {
-                o.am = 1;
-            }
-            s.load_patch(0, &p);
-            s.set_param(0, param::LFO, lfo);
-            s.set_param(0, param::AMS, ams);
-            s.set_param(0, param::PMS, pms);
-            s.note_on(0, 64, 15);
-            (0..9_600).map(|_| s.next(1)).collect::<std::vec::Vec<_>>()
-        };
-        let plain = run(0, 0, 0);
-        // LFO が止まっていれば深さを選んでも揺れない、深さが 0 なら LFO が動いても揺れない
-        assert_eq!(run(0, 3, 7), plain);
-        assert_eq!(run(8, 0, 0), plain);
-        assert_ne!(run(8, 3, 0), plain);
-        assert_ne!(run(8, 0, 7), plain);
-    }
-
-    #[test]
-    fn ams_wobbles_only_am_operators() {
-        let mut s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        let mut p = patch::BUILTIN[0];
-        for o in &mut p.ops {
-            o.am = 1;
-        }
-        s.load_patch(0, &p);
-        s.set_param(0, param::LFO, 6); // 約 9.6Hz：10ms の窓で山と谷を拾える
-        s.set_param(0, param::AMS, 3);
-        s.note_on(0, 69, 15);
-        let _ = render(&mut s, 4_800);
-        let (w, n) = peaks(&mut s, 40);
-        let (lo, hi) = w[..n]
-            .iter()
-            .fold((f32::MAX, 0.0f32), |(a, b), &x| (a.min(x), b.max(x)));
-        // 11.8dB（約 3.9 倍）の揺れ：大きい窓と小さい窓が 3 倍より離れる
-        assert!(hi / lo > 3.0, "{hi} {lo}");
-        // AM が 0 の音色は揺れない
-        let mut s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        s.set_param(0, param::LFO, 6);
-        s.set_param(0, param::AMS, 3);
-        s.note_on(0, 69, 15);
-        let _ = render(&mut s, 4_800);
-        let (w, n) = peaks(&mut s, 40);
-        let (lo, hi) = w[..n]
-            .iter()
-            .fold((f32::MAX, 0.0f32), |(a, b), &x| (a.min(x), b.max(x)));
-        assert!(hi / lo < 1.05, "{hi} {lo}");
-    }
-
-    #[test]
-    fn pms_wobbles_the_pitch() {
-        // ゆっくりの LFO（約 4Hz）と深い揺れ（80 セント）：1/8 秒ごとのゼロ交差の数が上下する
-        let mut s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        s.set_param(0, param::LFO, 1);
-        s.set_param(0, param::PMS, 7);
-        s.note_on(0, 81, 15); // 880Hz
-        let mut counts = [0u32; 16];
-        let mut prev = 0.0f32;
-        for c in &mut counts {
-            for _ in 0..6_000 {
-                let x = s.next(1)[0];
-                if prev <= 0.0 && x > 0.0 {
-                    *c += 1;
-                }
-                prev = x;
-            }
-        }
-        let lo = *counts.iter().min().unwrap();
-        let hi = *counts.iter().max().unwrap();
-        // 80 セント ≒ ±4.7%：110 回の前後で 6 回以上の差
-        assert!(hi - lo >= 6, "{counts:?}");
-        assert!(
-            (100..=120).contains(&lo) && (100..=120).contains(&hi),
-            "{counts:?}"
-        );
-    }
-
-    #[test]
-    fn bits_coarsen_the_output() {
-        // チャンネルの値（±8191）に戻し、落とした下の桁が 0 か（9 ビットなら 32 の倍数）を数える
-        let off_grid = |bits: u32| {
-            let mut s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-            s.set_param(0, param::BITS, bits);
-            s.note_on(0, 69, 15);
-            (0..4_800)
-                .map(|_| {
-                    let x = s.next(1)[0] / CHANNEL_GAIN * (OUT_MAX + 1) as f32;
-                    (x + 0.5 * x.signum()) as i32
-                })
-                .filter(|v| v % 32 != 0)
-                .count()
-        };
-        assert_eq!(off_grid(9), 0);
-        assert!(off_grid(14) > 1_000);
-        // 範囲の外は収める
-        let mut s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        s.set_param(0, param::BITS, 3);
-        assert_eq!(s.param(0, param::BITS), Some(9));
-        s.reset();
-        assert_eq!(s.param(0, param::BITS), Some(14));
-    }
-
-    /// 続けて弾いた音（前の音のリリースの途中）で、波形が飛ばない（プチノイズにならない）。
-    #[test]
-    fn retrigger_does_not_click() {
-        let mut s = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        s.note_on(0, 45, 15);
-        let mut prev = [0.0f32; 2];
-        let mut max_body = 0.0f32;
-        for _ in 0..4_800 {
-            let x = s.next(1);
-            max_body = max_body.max((x[0] - prev[0]).abs());
-            prev = x;
-        }
-        // 同じ高さ・別の高さで弾き直す（離してすぐ）
-        let mut max_edge = 0.0f32;
-        for key in [45, 52] {
-            s.note_off(0);
-            s.note_on(0, key, 15);
-            for _ in 0..480 {
-                let x = s.next(1);
-                max_edge = max_edge.max((x[0] - prev[0]).abs());
-                prev = x;
-            }
-        }
-        assert!(max_edge < max_body * 2.0, "{max_edge} {max_body}");
-        // 止まった状態から弾いた音は、毎回同じ（位相を 0 から）
-        let first = |s: &mut Fm4Synth| (0..480).map(|_| s.next(1)).collect::<std::vec::Vec<_>>();
-        let mut a = Fm4Synth::new(Fm4Config::default(), 48_000, 1);
-        a.note_on(0, 60, 15);
-        let one = first(&mut a);
-        a.note_off(0);
-        for _ in 0..48_000 * 2 {
-            a.next(1);
-        }
-        a.note_on(0, 60, 15);
-        assert_eq!(first(&mut a), one);
-    }
-}
+mod tests;

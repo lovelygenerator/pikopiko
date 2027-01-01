@@ -1,5 +1,6 @@
 //! ボコーダーの設定と、設定の誤り。
 
+use pikopiko_runtime::kit::m;
 use std::fmt;
 
 /// ノイズゲートを使わないときの `gate_db`（これ以下ではゲートの計算を飛ばす）。
@@ -101,7 +102,7 @@ impl VocoderConfig {
     pub fn cute_voice(sample_rate: f32) -> Self {
         let freq_high = 10_000.0;
         // ずらした最上の帯域をナイキストの 0.95 倍までに収める
-        let fit = 12.0 * (sample_rate * 0.5 * 0.95 / freq_high).log2();
+        let fit = 12.0 * m::log2(sample_rate * 0.5 * 0.95 / freq_high);
         VocoderConfig {
             formant: CUTE_FORMANT.min(fit.max(0.0)),
             emphasis: 4.0,
@@ -144,7 +145,7 @@ impl VocoderConfig {
 
     /// フォルマントシフトの周波数の倍率（`formant` の半音を倍率に直したもの）。
     pub fn formant_ratio(&self) -> f32 {
-        (self.formant / 12.0).exp2()
+        m::exp2(self.formant / 12.0)
     }
 
     /// 値の範囲を確かめる。

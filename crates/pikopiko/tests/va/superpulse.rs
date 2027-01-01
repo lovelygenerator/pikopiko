@@ -5,14 +5,9 @@
 //! スーパーソウと並べて使える大きさであることを確かめる。
 #![cfg(feature = "va")]
 
-const SR: u32 = 48_000;
-const HZ: f32 = 220.0; // o3 の a
+use super::util::{render, SR};
 
-fn render(src: &str) -> Vec<[f32; 2]> {
-    let (song, diags) = pikopiko::synth::compile(src);
-    assert!(diags.is_empty(), "{diags:?}");
-    pikopiko::synth::render(&song.unwrap(), SR, 0)
-}
+const HZ: f32 = 220.0; // o3 の a
 
 fn song(tone: u8, extra: &str) -> String {
     format!("#synth va\nA t120 @{tone} %cutoff=127 %rev=0 %cho=0 %dly=0 {extra} o3 l1 v15 a")

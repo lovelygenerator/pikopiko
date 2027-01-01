@@ -1,0 +1,10 @@
+; SCC の音色集：ベル（#include "@scc/bell"）。トラック A〜E。o5 前後の単音の旋律で使う
+@env scc_bell = 15 13 11 10 9:2 8:2 7:3 6:3 5:4 4:4 3:5 2:6 1:8 0
+@arp scc_bell = 12:2 0
+$scc_bell = @0 @env scc_bell @vib off @arp scc_bell @detune off
+@env scc_glass_bell = 15 10 7 5 4 3 2 1 0
+@arp scc_glass_bell = 24:1 12:1 0
+$scc_glass_bell = @5 @env scc_glass_bell @vib off @arp scc_glass_bell @detune off
+@env scc_chime = 15 11 8 6 5 4 3 2 1 0
+@arp scc_chime = 19 12 7 0
+$scc_chime = @1 @env scc_chime @vib off @arp scc_chime @detune off

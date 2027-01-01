@@ -1,0 +1,9 @@
+; basic の音色集：ギター（#include "@basic/guitar"）。o3 前後のリフで使う
+@env pulse_guitar = 15 14 * 13 / 10:3 7:4 4:6 2:8 1:8
+@vib pulse_guitar = 30 55 15
+$pulse_guitar = @2 @env pulse_guitar @vib pulse_guitar @arp off @detune off
+@env power_guitar = 15 * 14 / 10:3 6:4 3:6 1:8
+@arp power_guitar = * 0 7 12
+$power_guitar = @1 @env power_guitar @vib off @arp power_guitar @detune off
+@env mute_guitar = 15 11 8 6 4 3 2 1 0
+$mute_guitar = @0 @env mute_guitar @vib off @arp off @detune off
